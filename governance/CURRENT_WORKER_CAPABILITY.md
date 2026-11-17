@@ -19,3 +19,11 @@ Policy PAUSED. Automatic approval review rejected real project worker startup pe
 ## Direct data-transfer approval — 17 November 2026
 
 The owner answered: “Approve this OpenAI/Codex project-data transfer and start the bounded workers”. Direct human answer to request_user_input_async call_d3b3ba2947604ee89e1abb58453906ea, question 0, 17 November 2026, supervisor chat 01a1e546-71f7-7681-bf11-c8196bedabff. The preceding startup hold is resolved for this exact content/provider and existing bounded artifact-only policy. No original/runtime acceptance, broader data access, installs, push or release is granted. Read live execution-state for current status/expiry.
+
+## Retained-draft review reconciliation — current 17 November checkpoint
+
+Verified by Security lead chat `01a1e917-3e17-79a3-bee4-3cf78d949a5a` using scoped execution-state. Original policy `f1e2112e-1f55-4409-8254-90365881f246` is now PAUSED. Its original job `db332bd1-f3e6-43f3-b9b0-9c7c449755eb` remains FAILED, retry count 1, resources open 0; all three original receipts remain retained. Earlier admission/dispatch descriptions above are historical, not current dispatch permission.
+
+Successor `6a53fc69-2b22-449b-9f8d-e646d32f8350` is ACTIVE with capability hash `0c7ebb564d5dac627b8725a202799560ad127d6605b1d94c0f114f348bd781e9`. Its continuation permits exactly one review of the retained draft, no implementation. That review is consumed: typed case `83b11c3a-c10c-4e3a-97b0-cbc04ebaa00e` is PARTIAL with independent review PASS receipt `bf6d7a739eeb125b1955a1fba1d67c500d4e42e012e92adedaee50a6f36a2303`, recorded 2026-11-17T17:27:41.303Z, by `codex-review-SECURITY_OS`. ACTIVE status grants no additional attempt beyond the continuation limit.
+
+Artifact SHA256 `cee10f84036f8e5fa4566ebe961df25c160eba2b1ce32029eb05840be81081ba` binds the retained initial draft. The PASS is artifact evidence only; original job/task acceptance is unchanged. No canonical artifact adoption, DESIGN_READY approval or dependency exception is established. DESIGN_READY lifecycle remains PROPOSED/unapproved/unenforced. Product runtime remains HOLD. See `docs/SEC_001_DESIGN_READINESS_PROPOSAL.md` for exact planning handoff and preserved failure hashes.

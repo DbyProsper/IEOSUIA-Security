@@ -155,5 +155,31 @@
     "No staging/production release, real data, live services/messages, money, surveillance or dispatch",
     "No private database integration shortcuts"
   ],
-  "truth": "All initial tasks are PROPOSED/NOT_TESTED. Artifacts in this initialization are planning, not accepted product functionality."
+  "truth": "Initial inventory is historical. SEC-001 original job remains FAILED/unaccepted; a separate retained-draft artifact review passed. Read live PM for current workflow. No product runtime acceptance is established.",
+  "currentReconciliation": {
+    "observedDate": "2026-11-17",
+    "recordedByChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+    "priorExecutionRecord": "execution.policyId/capabilityHash above describe the original historical admission; use this reconciliation and live execution-state for the successor.",
+    "originalPolicyId": "f1e2112e-1f55-4409-8254-90365881f246",
+    "originalPolicyStatus": "PAUSED",
+    "originalJobId": "db332bd1-f3e6-43f3-b9b0-9c7c449755eb",
+    "originalJobState": "FAILED",
+    "originalRetryCount": 1,
+    "originalResourcesOpen": 0,
+    "successorPolicyId": "6a53fc69-2b22-449b-9f8d-e646d32f8350",
+    "successorPolicyStatus": "ACTIVE",
+    "successorCapabilityHash": "0c7ebb564d5dac627b8725a202799560ad127d6605b1d94c0f114f348bd781e9",
+    "successorScope": "One separately authorized retained-draft review only; consumed. No new implementation or further review is authorized by ACTIVE status.",
+    "reviewCaseId": "83b11c3a-c10c-4e3a-97b0-cbc04ebaa00e",
+    "reviewCaseState": "PARTIAL",
+    "artifactReviewOutcome": "PASS",
+    "reviewReceiptHash": "bf6d7a739eeb125b1955a1fba1d67c500d4e42e012e92adedaee50a6f36a2303",
+    "artifactSha256": "cee10f84036f8e5fa4566ebe961df25c160eba2b1ce32029eb05840be81081ba",
+    "reviewWorkerId": "codex-review-SECURITY_OS",
+    "designReadiness": "PROPOSED_UNAPPROVED_UNENFORCED",
+    "dependencyException": "NONE_APPROVED",
+    "originalTaskAccepted": false,
+    "productRuntime": "HOLD",
+    "details": "docs/SEC_001_DESIGN_READINESS_PROPOSAL.md"
+  }
 }
