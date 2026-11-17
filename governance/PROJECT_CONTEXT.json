@@ -54,15 +54,51 @@
   "execution": {
     "enabledLevels": [
       "L0",
-      "L1"
+      "L1",
+      "L2_ARTIFACT_ONLY"
     ],
-    "L2Enabled": false,
-    "approvedBudget": null,
-    "approvedRunCapability": null,
-    "schedulerVerified": false,
-    "durableWorkerConnectorVerified": false,
-    "reviewWorkerVerified": false,
-    "reason": "Actual bounded worker capability, durable lease/recovery, review routing and explicit initial limits must be configured and approved."
+    "L2Enabled": true,
+    "scope": "Only the admitted controller may dispatch exact policy tasks as document synthesis and independent artifact review. This lead chat remains planning/coordinating unless separately assigned a specific capability.",
+    "policyId": "f1e2112e-1f55-4409-8254-90365881f246",
+    "capabilityHash": "79c2fb1e39fc9003c0a8f1ec4b22bbca3746c1400cff340e2c1bf1c856ce3a95",
+    "expiresAt": "2026-11-24T12:57:54.548Z",
+    "limits": {
+      "cpuCores": 2,
+      "heartbeatMs": 5000,
+      "implementationWallMs": 900000,
+      "leaseMs": 45000,
+      "maxDailyImplementationAttempts": 4,
+      "maxDailyReviewAttempts": 8,
+      "maxGlobalActive": 2,
+      "maxOutputBytes": 2097152,
+      "maxProcesses": 32,
+      "maxProjectActive": 1,
+      "maxRetries": 1,
+      "memoryBytes": 2147483648,
+      "reviewWallMs": 600000
+    },
+    "model": "gpt-6.1-sol",
+    "provider": "openai",
+    "implementationWorkerId": "codex-implementation-SECURITY_OS",
+    "reviewWorkerId": "codex-review-SECURITY_OS",
+    "rawNetworkIsolation": true,
+    "hardTokenCap": false,
+    "hardDollarCap": false,
+    "liveStatus": "Retrieve current scoped Project Manager state; this file is a dated admission record, not a live scheduler assertion.",
+    "recordedAt": "2026-11-17T12:58:12.674Z",
+    "initialPlanningState": {
+      "enabledLevels": [
+        "L0",
+        "L1"
+      ],
+      "L2Enabled": false,
+      "approvedBudget": null,
+      "approvedRunCapability": null,
+      "schedulerVerified": false,
+      "durableWorkerConnectorVerified": false,
+      "reviewWorkerVerified": false,
+      "reason": "Actual bounded worker capability, durable lease/recovery, review routing and explicit initial limits must be configured and approved."
+    }
   },
   "initialInventory": {
     "milestones": 6,
@@ -80,7 +116,7 @@
     "candidateTasks": [
       "SEC-001-SPEC"
     ],
-    "executionEligibility": "NONE until admission/capability gates and exact task readiness verified. Zero dependencies is not execution authority.",
+    "executionEligibility": "Exact F0 SPEC contract artifacts under current admitted policy only. Original runtime acceptance and dependencies remain unchanged.",
     "sharedAdmissionIds": [
       "PLAT-001",
       "PLAT-002",
