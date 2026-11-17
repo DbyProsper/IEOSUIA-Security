@@ -54,9 +54,10 @@
   "execution": {
     "enabledLevels": [
       "L0",
-      "L1"
+      "L1",
+      "L2_ARTIFACT_ONLY"
     ],
-    "L2Enabled": false,
+    "L2Enabled": true,
     "scope": "Only the admitted controller may dispatch exact policy tasks as document synthesis and independent artifact review. This lead chat remains planning/coordinating unless separately assigned a specific capability.",
     "policyId": "f1e2112e-1f55-4409-8254-90365881f246",
     "capabilityHash": "79c2fb1e39fc9003c0a8f1ec4b22bbca3746c1400cff340e2c1bf1c856ce3a95",
@@ -98,14 +99,24 @@
       "reviewWorkerVerified": false,
       "reason": "Actual bounded worker capability, durable lease/recovery, review routing and explicit initial limits must be configured and approved."
     },
-    "dispatchState": "PAUSED_AWAITING_PROJECT_DATA_TRANSFER_AUTHORIZATION",
+    "dispatchState": "AUTHORIZED_BOUNDED_ARTIFACT_WORK",
     "hold": {
       "recordedAt": "2026-11-17T13:06:05.221Z",
       "reason": "Automatic approval review rejected actual project worker startup pending direct human authorization to send selected private task planning definitions/acceptance/IDs/source hashes and generated contract artifacts to existing OpenAI/Codex model provider.",
-      "questionPending": true,
+      "questionPending": false,
       "realProjectJobs": 0,
       "controllerStarted": false,
-      "capabilityProofRemainsVerified": true
+      "capabilityProofRemainsVerified": true,
+      "resolvedAt": "2026-11-17T16:53:31.332Z",
+      "resolution": "Approve this OpenAI/Codex project-data transfer and start the bounded workers"
+    },
+    "dataTransferAuthorization": {
+      "approved": true,
+      "recordedAt": "2026-11-17T16:53:31.332Z",
+      "answer": "Approve this OpenAI/Codex project-data transfer and start the bounded workers",
+      "evidence": "Direct human answer to request_user_input_async call_d3b3ba2947604ee89e1abb58453906ea, question 0, 17 November 2026, supervisor chat 01a1e546-71f7-7681-bf11-c8196bedabff",
+      "provider": "OpenAI via existing Codex account",
+      "scope": "Selected task planning/acceptance, project/task IDs, source hashes and generated contract artifacts only; no credentials/customer/live-service data."
     }
   },
   "initialInventory": {
@@ -124,7 +135,7 @@
     "candidateTasks": [
       "SEC-001-SPEC"
     ],
-    "executionEligibility": "No actual project model dispatch until recorded direct data-transfer authorization and policy resume. Verified capability is not that authorization.",
+    "executionEligibility": "Exact current policy F0 SPEC contract artifacts and distinct independent artifact review. Original runtime acceptance/dependencies unchanged.",
     "sharedAdmissionIds": [
       "PLAT-001",
       "PLAT-002",

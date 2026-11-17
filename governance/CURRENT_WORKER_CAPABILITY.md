@@ -15,3 +15,7 @@ Eligible task IDs: SEC-001-SPEC, SEC-002-SPEC, SEC-003-SPEC, SEC-004-SPEC, SEC-0
 ## Startup hold — 17 November 2026
 
 Policy PAUSED. Automatic approval review rejected real project worker startup pending direct human authorization for private planning/artifact transfer to the existing OpenAI/Codex provider. The supervisor has asked the owner; no actual project job/controller/startup task launched. Do not route that data through another worker or infer approval from prior broad delegation. Capability/native/synthetic proof remains valid; read current scoped `execution-state` for policy status and events. Record a later explicit authorization before resuming.
+
+## Direct data-transfer approval — 17 November 2026
+
+The owner answered: “Approve this OpenAI/Codex project-data transfer and start the bounded workers”. Direct human answer to request_user_input_async call_d3b3ba2947604ee89e1abb58453906ea, question 0, 17 November 2026, supervisor chat 01a1e546-71f7-7681-bf11-c8196bedabff. The preceding startup hold is resolved for this exact content/provider and existing bounded artifact-only policy. No original/runtime acceptance, broader data access, installs, push or release is granted. Read live execution-state for current status/expiry.
