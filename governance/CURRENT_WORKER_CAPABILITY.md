@@ -11,3 +11,7 @@ Limits: one job per project/two globally; four implementations/eight reviews per
 Actual workers: codex-implementation-SECURITY_OS; codex-review-SECURITY_OS. Prosper/Jabulani/Lufuno remain assigned roles, without invented contributions or sign-off.
 
 Eligible task IDs: SEC-001-SPEC, SEC-002-SPEC, SEC-003-SPEC, SEC-004-SPEC, SEC-005-SPEC, SEC-006-SPEC. Broader product runtime remains unadmitted. See PM docs/AUTONOMOUS_WORKERS.md and data/execution/admission-proof.json for exact receipts and qualifications.
+
+## Startup hold — 17 November 2026
+
+Policy PAUSED. Automatic approval review rejected real project worker startup pending direct human authorization for private planning/artifact transfer to the existing OpenAI/Codex provider. The supervisor has asked the owner; no actual project job/controller/startup task launched. Do not route that data through another worker or infer approval from prior broad delegation. Capability/native/synthetic proof remains valid; read current scoped `execution-state` for policy status and events. Record a later explicit authorization before resuming.
