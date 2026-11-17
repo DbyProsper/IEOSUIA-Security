@@ -13,7 +13,7 @@
     "retrieve": "& 'C:\\IEOSUIA\\GitHub\\IEOSUIA Project Manager\\scripts\\project-chat.ps1' -ThreadId 01a1e917-3e17-79a3-bee4-3cf78d949a5a -Command portfolio-state | ConvertFrom-Json",
     "codexProjectId": "10696ba8-1460-498a-8b66-61ac25cfab5a",
     "apiScopeVerified": true,
-    "leadSelfReadStatus": "AWAITING_MANAGED_READ_APPROVAL"
+    "leadSelfReadStatus": "VERIFIED_BY_LEAD"
   },
   "source": {
     "portfolioId": "IEOSUIA_FIELD_PROPERTY_PORTFOLIO",
