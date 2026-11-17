@@ -1,0 +1,117 @@
+{
+  "generated": "2026-11-17",
+  "projects": 2,
+  "milestones": 12,
+  "features": 100,
+  "tasks": 879,
+  "dependencies": 1227,
+  "candidate_api_methods": 640,
+  "estimated_hours": 4555,
+  "scope": "Planning-only; no existing PM import or execution",
+  "files": {
+    "IEOSUIA_PM_Security_Tenant_Tracker.xlsx": {
+      "bytes": 102878,
+      "sha256": "5cad39848798a8ba532777ed9fd2cda35d8526cb97d51a329a6761a20455637e"
+    },
+    "README.md": {
+      "bytes": 3912,
+      "sha256": "bc48abdc4de25f56e9aebd3f328ab69a391f637e9c02839b39c1e695b3047d4b"
+    },
+    "import/tasks.csv": {
+      "bytes": 759147,
+      "sha256": "c9f1a853bfdbc206271e76727cf6bff410e938dd9eafb5192dec6b739941dc7e"
+    },
+    "import/api_catalog.csv": {
+      "bytes": 204520,
+      "sha256": "967b002afe54914fe01760d235ae1a2351e155d40420733667cf5e5a856181d8"
+    },
+    "import/features.json": {
+      "bytes": 53244,
+      "sha256": "d5f63c80282d54950834c5443f92d511355e5674239591a1d7dd2631f8061578"
+    },
+    "import/api_catalog.json": {
+      "bytes": 336258,
+      "sha256": "f88dcc456e80d04faf274d6dcb73c68b18829861763220ff0f51050008f0bc5d"
+    },
+    "import/dependencies.csv": {
+      "bytes": 113986,
+      "sha256": "c3134679cb50eec0ce9f18b5cfb0c3a9c34a6dd04f09b5b2db5eec557d6f0121"
+    },
+    "import/shared_admissions.csv": {
+      "bytes": 1470,
+      "sha256": "eeef31e3b6c70bb4017799cbf3ed9e46a8f09188feab3e181dc3f0ddf3325181"
+    },
+    "import/kpis.json": {
+      "bytes": 3089,
+      "sha256": "39117a2008f15b2028ba9f8cee3171003f122ca6881e23b6ff468b82bf0a98c3"
+    },
+    "import/decisions.json": {
+      "bytes": 2978,
+      "sha256": "69fbb1b2ba72eba63da591fac10ef0b7b803c57b868f2b05d990644f2887bfb2"
+    },
+    "import/risk_register.csv": {
+      "bytes": 2278,
+      "sha256": "46d2dec6476363d584d87d7afb1e9096f0cae396819740bc8679748b78c51dfb"
+    },
+    "import/milestones.json": {
+      "bytes": 6912,
+      "sha256": "153be3efa8e02701f7b15798d785e053f116f38523855e66e072194514e99109"
+    },
+    "import/portfolio_full.json": {
+      "bytes": 2068839,
+      "sha256": "974c827d10917c9299a77e2d959f26ed245ecc18617aff37595120fcf6ba3e1c"
+    },
+    "import/features.csv": {
+      "bytes": 24630,
+      "sha256": "7f8556fad698d9281133751b265ea6dce7c966e65a509a1333a17f9f7d1b26b4"
+    },
+    "import/milestones.csv": {
+      "bytes": 3931,
+      "sha256": "fd388d4670f156348b9f1fc2275007da15e3c49a4c5f8269fb3220bd2d30d72b"
+    },
+    "import/dependencies.json": {
+      "bytes": 207207,
+      "sha256": "3b08b3afe1675f975f759fe6d8a152e79f2540ef9159d339ed21f428565f02d3"
+    },
+    "import/decisions.csv": {
+      "bytes": 1362,
+      "sha256": "d722ce505b249541bede562a9618f0901d5c53a570ddf656e86cb3d8b06522f3"
+    },
+    "import/shared_admissions.json": {
+      "bytes": 2455,
+      "sha256": "b1a46bcbaa589fda7747f35ce7f2c9880c5c7db6ccedf0163fe138fe3052f65b"
+    },
+    "import/tasks.json": {
+      "bytes": 1343815,
+      "sha256": "6fe720183c85823ed65654a25f049747b1c8833cac56cc4dc6b799aea027e496"
+    },
+    "import/risk_register.json": {
+      "bytes": 3897,
+      "sha256": "d925433b19f9529b84243aed19327d74a0d9649846ebfc52f36396a9056f2a90"
+    },
+    "prompts/PROJECT_MANAGER_SYSTEM_INSTRUCTION.md": {
+      "bytes": 4258,
+      "sha256": "bfd460d2ed93a907a6f97e1026fcfbde13d18c7714bdaa60b5705ec4239ca071"
+    },
+    "prompts/CODEX_PROJECT_MANAGER_BOOTSTRAP.md": {
+      "bytes": 3986,
+      "sha256": "5a7751a687588ef4596fe107548c3484beb589a018c8557237d1c75b2f33098a"
+    },
+    "docs/PORTFOLIO_PRODUCT_SPEC.md": {
+      "bytes": 40140,
+      "sha256": "33f3f80b421b0a9f0822b5281ff5f87b69210a0e4e6d37efa0acff1c162c171a"
+    },
+    "docs/ARCHITECTURE_AND_DATA_CONTRACTS.md": {
+      "bytes": 8764,
+      "sha256": "427bfd73c8d60a5653073f5c09aff3c25337f064a775a46ee4ba7e8da03ef572"
+    },
+    "docs/PROJECT_MANAGER_IMPORT_AND_EXECUTION.md": {
+      "bytes": 7541,
+      "sha256": "1ce42fff7d5cdf621f6acdf127ccbf80565adb86873f59e6e6d3dda0b23271e9"
+    },
+    "docs/GOVERNANCE_RELEASE_AND_METRICS.md": {
+      "bytes": 4460,
+      "sha256": "8236b319aa3a0eea8d09c5088b39cced2cf709bed41f47276a6222d078f7a96a"
+    }
+  }
+}

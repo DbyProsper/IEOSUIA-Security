@@ -1,0 +1,59 @@
+{
+  "observedDate": "2026-11-17",
+  "method": "Read-only command discovery/version output; no installs or network requests intentionally made.",
+  "tools": {
+    "git": {
+      "path": "C:\\Program Files\\Git\\cmd\\git.exe",
+      "version": "2.51.1.windows.1",
+      "verifiedBy": "git --version"
+    },
+    "node": {
+      "path": "C:\\Program Files\\nodejs\\node.exe",
+      "version": "22.20.0",
+      "verifiedBy": "node --version"
+    },
+    "npm": {
+      "path": "C:\\Program Files\\nodejs\\npm.ps1",
+      "version": "10.9.3",
+      "verifiedBy": "npm --version"
+    },
+    "php": {
+      "path": "C:\\php8\\php.exe",
+      "version": "8.4.25",
+      "verifiedBy": "php --version"
+    },
+    "composer": {
+      "path": "C:\\ProgramData\\ComposerSetup\\bin\\composer.bat",
+      "version": "2.2.25",
+      "verifiedBy": "composer --version --no-interaction output observed"
+    },
+    "dart": {
+      "wrapper": "C:\\flutter\\bin\\dart.bat",
+      "binary": "C:\\flutter\\bin\\cache\\dart-sdk\\bin\\dart.exe",
+      "version": "3.9.2",
+      "verifiedBy": "Direct cached SDK dart.exe --version completed"
+    },
+    "flutter": {
+      "path": "C:\\flutter\\bin\\flutter.bat",
+      "cachedVersion": "3.35.6",
+      "cachedRevision": "9f455d2486bcb28cad87b062475f42edc959f636",
+      "verifiedBy": "Read C:\\flutter\\bin\\cache\\flutter.version.json and version file",
+      "cliVerified": false,
+      "note": "Combined version check stalled after Composer output before Dart/Flutter wrapper output and was cancelled. Existing flutter.bat.lock observed; no lock removed or existing process changed."
+    },
+    "mariadb": {
+      "pathInPATH": null,
+      "serverAvailability": "UNKNOWN",
+      "note": "Get-Command mariadb/mysql found neither client on PATH; no database connection attempted."
+    }
+  },
+  "frameworkVersions": {
+    "laravel": null,
+    "nestjs": null,
+    "react": null,
+    "vite": null
+  },
+  "productTestsExecuted": 0,
+  "productRuntime": "NOT_PROVISIONED",
+  "approval": "Tool presence is not worker execution authority."
+}

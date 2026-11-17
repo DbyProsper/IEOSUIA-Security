@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "canonicalProjectId": "SECURITY_OS",
+  "sourceProjectId": "SECURITY_OS",
+  "displayName": "IEOSUIA Security",
+  "sourceDirectory": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security",
+  "projectManager": {
+    "url": "http://127.0.0.1:3001",
+    "projectId": "8cf0a2c0-02e2-59b7-ae30-00857be3b495",
+    "conversationId": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+    "scopedCredentialProfile": "C:\\IEOSUIA\\GitHub\\IEOSUIA Project Manager\\data\\chat-connections\\01a1e917-3e17-79a3-bee4-3cf78d949a5a.json",
+    "identityState": "BOUND_PENDING_SCOPED_READBACK",
+    "retrieve": "& 'C:\\IEOSUIA\\GitHub\\IEOSUIA Project Manager\\scripts\\project-chat.ps1' -ThreadId 01a1e917-3e17-79a3-bee4-3cf78d949a5a -Command portfolio-state | ConvertFrom-Json",
+    "codexProjectId": "10696ba8-1460-498a-8b66-61ac25cfab5a"
+  },
+  "source": {
+    "portfolioId": "IEOSUIA_FIELD_PROPERTY_PORTFOLIO",
+    "version": "1.0.0",
+    "sha256": "974c827d10917c9299a77e2d959f26ed245ecc18617aff37595120fcf6ba3e1c",
+    "localPlan": "governance/PROJECT_PLAN.json",
+    "authority": "Imported Project Manager state is authoritative for current lifecycle; PROJECT_PLAN is immutable initial planning context."
+  },
+  "architecture": {
+    "backend": "NestJS / TypeScript / Node.js",
+    "database": "MariaDB",
+    "web": "React / TypeScript / Vite",
+    "mobile": "Flutter / Dart",
+    "topology": "Modular monolith",
+    "transport": "REST/JSON with OpenAPI and scoped WebSockets",
+    "jobs": "Controlled Node.js workers and queues",
+    "auth": "IEOSUIA Auth after real sandbox admission",
+    "postgresql": false
+  },
+  "ownership": {
+    "engineer": {
+      "email": "prosper@ieosuia.com",
+      "assignmentOnly": true
+    },
+    "reviewer": {
+      "email": "jabulani@ieosuia.com",
+      "assignmentOnly": true
+    },
+    "releaseOwner": {
+      "email": "lufuno@ieosuia.com",
+      "assignmentOnly": true
+    },
+    "actualContributions": [],
+    "rule": "Record actual human/chat/agent identity separately. An assignment is neither implementation nor review."
+  },
+  "execution": {
+    "enabledLevels": [
+      "L0",
+      "L1"
+    ],
+    "L2Enabled": false,
+    "approvedBudget": null,
+    "approvedRunCapability": null,
+    "schedulerVerified": false,
+    "durableWorkerConnectorVerified": false,
+    "reviewWorkerVerified": false,
+    "reason": "Actual bounded worker capability, durable lease/recovery, review routing and explicit initial limits must be configured and approved."
+  },
+  "initialInventory": {
+    "milestones": 6,
+    "features": 50,
+    "tasks": 439,
+    "dependencyEdges": 611,
+    "estimatedHours": 2274,
+    "doneTasks": 0,
+    "acceptedFeatures": 0,
+    "actualHours": null,
+    "baselineProductTestsExecuted": 0
+  },
+  "next": {
+    "phase": "F0",
+    "candidateTasks": [
+      "SEC-001-SPEC"
+    ],
+    "executionEligibility": "NONE until admission/capability gates and exact task readiness verified. Zero dependencies is not execution authority.",
+    "sharedAdmissionIds": [
+      "PLAT-001",
+      "PLAT-002",
+      "PLAT-003",
+      "PLAT-004",
+      "PLAT-005",
+      "PLAT-006",
+      "PLAT-007",
+      "PLAT-008"
+    ]
+  },
+  "isolation": "Read/write only own PM project and this repository. Shared source documents are context, not permission to change another project. Never count other-project evidence toward acceptance.",
+  "restrictions": [
+    "No third persistent chat",
+    "No framework/dependency installs or product execution under L0/L1",
+    "No remote creation or push without verified authorization",
+    "No staging/production release, real data, live services/messages, money, surveillance or dispatch",
+    "No private database integration shortcuts"
+  ],
+  "truth": "All initial tasks are PROPOSED/NOT_TESTED. Artifacts in this initialization are planning, not accepted product functionality."
+}
