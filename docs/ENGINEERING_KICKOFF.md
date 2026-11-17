@@ -11,7 +11,7 @@ Planning baseline: 50 features; 439 engineering tasks; 611 dependency edges; 227
 - SEC-005: Tenant settings and feature flags. Prerequisites: SEC-003. Acceptance: Company settings apply only to that company; unsafe features default disabled and changes are auditable.
 - SEC-006: Background jobs and notification outbox. Prerequisites: SEC-003, SEC-004. Acceptance: Each scheduled message is idempotent, retryable, dead-lettered and traceable by company.
 
-The earliest dependency-free F0 candidate is SEC-001-SPEC; it remains PROPOSED, not execution-ready. All engineering tasks specify L2 in the package, including SPEC work. Their task evidence/review requirements remain in PROJECT_PLAN.
+The earliest dependency-free F0 candidate is SEC-001-SPEC; it remains PROPOSED, not execution-ready. SPEC/DATA/PERM/CORE/API/WEB specify L2; SEC-001-E2E and SEC-001-OPS carry L1 source labels, which do not override the current prohibition on product/runtime/database execution. Their original task evidence/review requirements remain in PROJECT_PLAN. See [SEC-001 contract readiness](F0_SEC_001_CONTRACT_READINESS.md) for the scoped readback, proposed contract cases, acceptance-sequencing ambiguity and conditional implementation/test plan.
 
 | Candidate | Responsible functional role | Estimate | Task dependencies |
 |---|---|---|---|
