@@ -1,6 +1,6 @@
 # SEC-001 acceptance evidence and future verification specification
 
-2026-11-17. L1 documentation only, author Security lead Codex chat `01a1e917-3e17-79a3-bee4-3cf78d949a5a`. This specification has not been independently reviewed or executed. Product runtime HOLD; no SQL, installation, container, model-worker attempt or live provider call is authorized here.
+2026-11-17. Revision 2, L1 documentation only, author Security lead Codex chat `01a1e917-3e17-79a3-bee4-3cf78d949a5a`. Initial exact-hash independent L1 review returned NEEDS_CORRECTION_DESIGN_ONLY; this correction awaits rereview and has not been executed. Product runtime HOLD; no SQL, installation, container, model-worker attempt or live provider call is authorized here.
 
 Frozen design target: `SEC_001_L1_DATA_PERMISSION_DESIGN.md`, SHA256 `6ad2b853dc6683c3fb72b72ea24d71d690dd9900b81eebc3f3909f0381685485`, based on HEAD `1612c61d685e359d9233b7ec1c1a7abf0e79a093` as an uncommitted document. Actual independent reviewer `/root/execution_review` issued QUALIFIED_PASS_DESIGN_ONLY, closing SEC-L1-REV-001/002; receipt retained at `reviews/SEC_001_L1_DATA_PERMISSION_DESIGN.r2.review.json`, PM review handoff `ff7fe313-e489-4099-9c47-b6b6069826ad` v2 done. This is design review only. The frozen document's earlier awaiting-rereview wording is historical; its bytes are deliberately unchanged.
 
@@ -17,6 +17,7 @@ The original common criterion remains: “An org can create branches; every list
 | PERM: automated actor/operation allow/deny, foreign-org/revoked negatives | Explicit actor scopes, default deny, revocation serialization and replay rules | Actual automated matrix against app plus DB readback; real admitted identity boundary where applicable |
 | CORE: invariants/rollback/duplicate commands | Transaction and replay protocol proposals | Executed domain/DB concurrency, injected failure and retry results |
 | API/WEB/E2E: contracts, responsive/focus and browser/DB journey | Proposed scoped endpoints/errors | Real contract/browser/device/DB evidence and independent decisions for each original task |
+| SEC-001-OPS: Readme/API examples, redacted traces, reproducible commands, review links and owner signoff; verified actual behavior/company scope; signed reviewer decision before Accepted | This future verification/receipt specification only; no completed OPS runbook or operational acceptance | Readme and actual API examples, redacted real test traces, independently reproducible commands tied to exact source/environment, review links, attributable owner signoff, verified behavior/company-scope receipts and signed original-task reviewer decision are all absent |
 
 No evidence cell is satisfied by this test plan. Do not equate planned examples, design PASS, mocked identity or artifact-worker PASS with runtime acceptance. SPEC dependency cycle remains a separate governance issue.
 
@@ -32,11 +33,14 @@ Use a uniquely named disposable instance/schema for one run, an ephemeral least-
 |---|---|
 | Organizations A/B | Fictional active organizations with separate IDs/epochs; legal identifiers absent |
 | Branches A1/A2/B1 | A1 code HQ, A2 WEST, B1 HQ; version 1, ACTIVE; inactive A3 reserved code OLD |
+| Vacant race namespace | For each fresh C1 fixture, canonical RACE01 is absent in both A and B; verify zero rows/reservations by authoritative before-state readback before releasing any worker |
 | Users and memberships | AOwner, AReader, AEditor, BOwner, MultiAB, RevokedA, Unmapped, PlatformOnly; fictional issuer/subjects, distinct local users/memberships |
 | Explicit grants | AOwner org branch read/create/update; AReader read A1 only; AEditor update/read A1 only; BOwner B only; MultiAB separate disjoint grants; RevokedA revoked; PlatformOnly no local grant |
 | Versions | Branch v1; concurrency grant v4 with recorded membership authz_version/org epoch; expected pre/post counters in manifest |
 
 IDs allocated by the future seed procedure, recorded as decimal strings in a fixture manifest; do not hardcode real IDs. E3-authorized revoke/regrant scenarios remain conditional synthetic interfaces, not grant-admin endpoint permission.
+
+Each concurrency case and each repetition starts from its own fresh isolated fixture baseline with recorded before-state hashes/counters; no case inherits another race's code reservation, branch version or revoked grant. C1 uses vacant RACE01 rather than seeded HQ. Keep occupied-code negative N1 separate: attempt another A/HQ against seeded A1/HQ, expect conflict and no new branch/success audit/outbox; it has no winning create. B/HQ remains an independently occupied namespace in that negative.
 
 ## Disposable MariaDB verification sequence
 
@@ -56,7 +60,7 @@ Foreign B1 and forbidden A2 receive equivalent safe not-found shapes for AReader
 
 | Case | Controlled ordering | Required result |
 |---|---|---|
-| C1 duplicate code | Two A creations normalize hq/HQ, release together | One commit, other scoped conflict; B/HQ independent; no orphan success evidence |
+| C1 duplicate vacant code | On a fresh baseline read back A/RACE01 and B/RACE01 absent; two A creations normalize race01/RACE01, release together; independently create B/RACE01 | Exactly one A commit, other scoped conflict; B/RACE01 succeeds independently; one new row per org, matching successful audit/outbox, no orphan success evidence |
 | C2 stale branch edit | Two reads v1, first commit then second compare | First v2, second 409; no overwritten name or extra transition |
 | C3 revoke wins | Revoke locks/checks/commits before business write's authoritative check | Grant version 5 + incremented authz tokens; later write denies despite stale cache |
 | C4 business write wins | Write completes permission-guarded transaction before revoke | One valid write then revoke; subsequent write denies; no claim of retroactive undo |
@@ -74,3 +78,7 @@ Cleanup must reference the recorded exact instance/schema/ephemeral accounts/pro
 ## Unresolved decisions and next permitted step
 
 E1 bootstrap/initial-owner verification; E2 platform support access; E3 owner/grant delegation/regrant authority; E4 lifecycle/retention/deletion; E5 actual issuer/revocation/outage contract remain unresolved. Mark related runtime cases BLOCKED_POLICY, not skipped-pass. Proposed immutable code is a narrowed design choice, not policy signoff. Supervisor must separately resolve checkpoint/dependency eligibility. Next permitted step is independent L1 review of this specification and policy dispositions. No runtime or original acceptance is requested here.
+
+## Correction lineage
+
+Initial specification remains in commit `4aae7f8da127c642ca1c5c45514fa8c77279f9c7`, original file SHA256 `9692fcaed7730d7f6bbfce344887785c3c05894f3d2e992bc16a3115c82cec17`. Supervisor relayed independent exact-hash L1 disposition NEEDS_CORRECTION_DESIGN_ONLY with P2 SEC-VERIFY-001 (seeded A/HQ made C1's winner impossible) and SEC-VERIFY-002 (missing OPS evidence row). Revision 2 addresses these via vacant RACE01/before-state/fresh per-race fixtures plus separate occupied-HQ negative, and an explicit source-aligned OPS row marking evidence absent. Findings are pending independent closure, not self-certified passes. The original review/history and qualified-pass design snapshot are preserved; no original acceptance, DAG/checkpoint adoption or runtime authority is changed.
