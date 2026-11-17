@@ -9,16 +9,20 @@
     "projectId": "8cf0a2c0-02e2-59b7-ae30-00857be3b495",
     "conversationId": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
     "scopedCredentialProfile": "C:\\IEOSUIA\\GitHub\\IEOSUIA Project Manager\\data\\chat-connections\\01a1e917-3e17-79a3-bee4-3cf78d949a5a.json",
-    "identityState": "BOUND_PENDING_SCOPED_READBACK",
+    "identityState": "SCOPED_API_VERIFIED",
     "retrieve": "& 'C:\\IEOSUIA\\GitHub\\IEOSUIA Project Manager\\scripts\\project-chat.ps1' -ThreadId 01a1e917-3e17-79a3-bee4-3cf78d949a5a -Command portfolio-state | ConvertFrom-Json",
-    "codexProjectId": "10696ba8-1460-498a-8b66-61ac25cfab5a"
+    "codexProjectId": "10696ba8-1460-498a-8b66-61ac25cfab5a",
+    "apiScopeVerified": true,
+    "leadSelfReadStatus": "AWAITING_MANAGED_READ_APPROVAL"
   },
   "source": {
     "portfolioId": "IEOSUIA_FIELD_PROPERTY_PORTFOLIO",
     "version": "1.0.0",
     "sha256": "974c827d10917c9299a77e2d959f26ed245ecc18617aff37595120fcf6ba3e1c",
     "localPlan": "governance/PROJECT_PLAN.json",
-    "authority": "Imported Project Manager state is authoritative for current lifecycle; PROJECT_PLAN is immutable initial planning context."
+    "authority": "Imported Project Manager state is authoritative for current lifecycle; PROJECT_PLAN is immutable initial planning context.",
+    "importRevision": "aab45c59797305079d2b0b60ab76ddc331b3f97d7f2b55016a716e4e44735eb7",
+    "manifestHash": "f5c136196c3656279617f4eb92784db5c49067aff23a21b8085aac64c43d46e4"
   },
   "architecture": {
     "backend": "NestJS / TypeScript / Node.js",
