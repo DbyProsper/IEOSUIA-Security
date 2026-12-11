@@ -1,0 +1,89 @@
+{
+  "reviewer": "/root/execution_review",
+  "reviewType": "Independent L1 technical document review",
+  "reviewedAt": "2026-11-17",
+  "disposition": "NEEDS_CORRECTION_DESIGN_ONLY",
+  "artifact": {
+    "path": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\docs\\SEC_001_L1_DATA_PERMISSION_DESIGN.md",
+    "sha256": "042f204a3c85efef529f31a63e145774379dec7d94f7ca7a5c15bf89bb949a39"
+  },
+  "source": {
+    "planPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\governance\\PROJECT_PLAN.json",
+    "planSha256": "357c7b788b3172fabffc34850f8daafc41ffdf322c72db2333f728c845f593d0",
+    "planHashIndependentlyVerified": true,
+    "acceptancePreserved": true,
+    "architectureConsistent": true
+  },
+  "scope": {
+    "runtimeExecuted": false,
+    "productFilesChanged": false,
+    "originalTaskAccepted": false,
+    "checkpointAdopted": false,
+    "dependenciesChanged": false,
+    "policyAdopted": false
+  },
+  "findings": [
+    {
+      "id": "SEC-L1-REV-001",
+      "priority": "P2",
+      "title": "Editable branch codes conflict with the explicit no-reuse rule",
+      "locations": [
+        {
+          "line": 19,
+          "subject": "E4 excludes branch-code reuse"
+        },
+        {
+          "line": 30,
+          "subject": "Only current (organization_id,code) uniqueness is proposed"
+        },
+        {
+          "line": 50,
+          "subject": "Ordinary edit permits changing code"
+        },
+        {
+          "line": 83,
+          "subject": "PATCH permits name/code"
+        },
+        {
+          "line": 100,
+          "subject": "Future tests must refuse code reuse"
+        }
+      ],
+      "defect": "With only UNIQUE(org,current code), changing A/HQ to A/WEST frees HQ. A later create can use HQ again while all stated constraints still pass, contradicting the no-reuse exclusion and planned evidence. An audit entry records the old code but does not reserve it.",
+      "requiredCorrection": "For this narrow proposal, make code immutable after creation and allow PATCH of name only, or explicitly propose a permanent organization-scoped code-reservation/alias registry updated atomically on renames. Keep the same no-reuse rule and identify the choice as proposed policy; do not silently remove it.",
+      "plannedEvidence": "Create HQ; attempt rename and/or reserved-code replacement according to the chosen contract; a second branch cannot acquire historical HQ. Inactivation does not release the code. Another organization may independently use HQ."
+    },
+    {
+      "id": "SEC-L1-REV-002",
+      "priority": "P2",
+      "title": "Grant revocation requires a version absent from the proposed grant schema",
+      "locations": [
+        {
+          "line": 32,
+          "subject": "role_grants columns omit version"
+        },
+        {
+          "line": 45,
+          "subject": "Writes must compare an expected version"
+        },
+        {
+          "line": 55,
+          "subject": "Grant revocation precondition says current version"
+        }
+      ],
+      "defect": "The proposed role_grants row has no version/authz generation, yet the transition requires its current version. It is unclear which authoritative token the caller compares and what increments on grant changes/regrant. Row locks serialize operations but do not define optimistic conflict behavior for stale grant-admin commands.",
+      "requiredCorrection": "Add an explicit positive grant version with expected-version comparison and atomic increment for every grant mutation, or specify that the transition compares a named membership/org authorization token instead and define its increment/ETag semantics. Preserve existing scope/FKs and E3 exclusion; this is an interface clarification, not permission to expose grant administration.",
+      "plannedEvidence": "Two separately authorized synthetic revoke/regrant commands using the same expected token cannot both report a new successful transition. A stale command conflicts with no extra state/audit/outbox effect; current revocation still invalidates effective authorization under the shared lock order."
+    }
+  ],
+  "positiveFindings": [
+    "Organization and branch resolution is explicit; composite membership/branch FKs and normalized grant target key handle cross-company references and nullable ORG scope without relying on NULL uniqueness.",
+    "Grant unions stay within their attached organization/branch scopes; unknown roles/actions and platform-admin bypass default to deny.",
+    "Lists filter before counts/pagination, bind cursors to scope and recheck current authorization; cached permission state is not authoritative.",
+    "Revocation and sensitive writes share transaction lock ordering, authoritative rechecks and safe error behavior.",
+    "POST idempotency binds actor/org/operation/fingerprint, includes normalized request intent, reauthorizes stored outcome and commits receipt with effects; no unsupported exactly-once claim is made.",
+    "Bootstrap, grant administration, support access, lifecycle policy, identity-provider SLA and runtime/DDL adoption remain explicitly excluded.",
+    "Source acceptance, MariaDB/NestJS modular-monolith constraints, original FAILED jobs and separate artifact PASS remain distinct."
+  ],
+  "qualification": "No product runtime, database/schema execution, API requests, model-worker attempts, policy grants, checkpoint/DAG adoption or original acceptance were performed. Findings are concrete internal design inconsistencies, not observed deployed vulnerabilities. E1-E5 policy decisions remain unresolved and are not enlarged by this review."
+}

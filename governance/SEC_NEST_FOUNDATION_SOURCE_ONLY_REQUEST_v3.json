@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "status": "PROPOSED_FUTURE_AUTHORIZATION_NOT_GRANTED",
+  "localSliceId": "SEC-NEST-FOUNDATION-SOURCE-001",
+  "project": "SECURITY_OS",
+  "projectId": "8cf0a2c0-02e2-59b7-ae30-00857be3b495",
+  "workOrder": "9dcfd5c7-42a4-4440-8d9a-9a6d49712128",
+  "authorChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+  "actualApprover": null,
+  "approvedAt": null,
+  "capabilityReceiptId": null,
+  "currentSourceReview": "Supervisor-relayed /root/execution_review SOURCE_PASS, exact four corrected hashes,26testsNOT_RUN; original findings closed but runtime unverified",
+  "base": {
+    "gitCommit": "7fcbbed1919150fbc91d71a01d651e6b9f629192",
+    "proposedBranch": "codex/security-nest-foundation-source-v1",
+    "overlayQualification": "Four reviewed files still uncommitted; exact read-only overlay required on base. No implicit commit/merge approval; supervisor must choose and record source identity before admission.",
+    "currentBranch": "codex/security-branch-policy-source-v1",
+    "frozenSourceOverlay": [
+      {
+        "sha256": "fa84c8372abf1a1ae594d6e3f5dc6b899e5b994009d025d09633fe4937cee75d",
+        "bytes": 8119,
+        "path": "backend/src/platform/branches/branch.contracts.ts"
+      },
+      {
+        "sha256": "379b457cc9a9049cc052378d13e08a59c99766d99e50fbc388a5ddfc61cae26e",
+        "bytes": 2620,
+        "path": "backend/src/platform/branches/branch.policy.ts"
+      },
+      {
+        "sha256": "ecd331e779a0353b2b5085794a827b66529c4ac729b83c4a341aa81ac57b801f",
+        "bytes": 6713,
+        "path": "backend/src/platform/branches/branch.contracts.spec.ts"
+      },
+      {
+        "sha256": "f04e94898f6420b2bfe1687b97cd826665256f1f985f6cba4a4c68f18034f599",
+        "bytes": 8412,
+        "path": "backend/src/platform/branches/branch.policy.spec.ts"
+      }
+    ]
+  },
+  "allowedNewPaths": [
+    "backend/package.json",
+    "backend/tsconfig.json",
+    "backend/src/main.ts",
+    "backend/src/app.module.ts",
+    "backend/src/platform/branches/branches.module.ts",
+    "backend/src/platform/branches/branch-policy.service.ts",
+    "backend/src/platform/branches/branch-policy.service.spec.ts"
+  ],
+  "readOnlySourcePaths": [
+    "backend/src/platform/branches/branch.contracts.ts",
+    "backend/src/platform/branches/branch.policy.ts",
+    "backend/src/platform/branches/branch.contracts.spec.ts",
+    "backend/src/platform/branches/branch.policy.spec.ts"
+  ],
+  "dependencyProvenance": {
+    "currentMetadataEvidence": {
+      "reportedCoreVersion": "12.5.1",
+      "independentlyRefetchedByLead": false,
+      "verifiedBy": "Supervisor,relayed18November2026",
+      "leadNetworkRequests": 0,
+      "reportedCorePublished": "17November2026 as reported by supervisor",
+      "urls": [
+        "https://www.npmjs.com/package/%40nestjs/core?activeTab=versions",
+        "https://docs.nestjs.com/faq/versions",
+        "https://docs.nestjs.com/migration-guide"
+      ],
+      "runtimeMinimumReported": "Node20.19+ or22.12+; higher CLI generator requirements do not imply runtime incompatibility"
+    },
+    "packageJsonAuthoringCandidate": {
+      "packageJsonWriteGate": "Do not create an incomplete manifest or silently adopt candidate versions. backend/package.json is conditional until supervisor supplies/admits exact verified companion/tool declarations and minimal contents. No metadata fetch allowed under source-edit authorization.",
+      "private": true,
+      "type": "module",
+      "unconditionalSourcePaths": [
+        "backend/tsconfig.json",
+        "backend/src/main.ts",
+        "backend/src/app.module.ts",
+        "backend/src/platform/branches/branches.module.ts",
+        "backend/src/platform/branches/branch-policy.service.ts",
+        "backend/src/platform/branches/branch-policy.service.spec.ts"
+      ],
+      "name": "ieosuia-security-backend",
+      "forbidden": "Historical12.4package/lock, Observe/Mau, CLI/generators, placeholders or invented version/integrity values, lock resolution/writes/install/fetch",
+      "mandatoryBeforeAuthoring": [
+        "@nestjs/common exact version+peer+engine metadata",
+        "@nestjs/platform-express exact version+peer+engine metadata",
+        "@nestjs/testing exact version+peer+engine metadata",
+        "reflect-metadata and rxjs exact versions compatible with selected core peers",
+        "typescript and @types/node exact versions with approved compiler/Node profile"
+      ],
+      "scripts": "None executed; no lifecycle/provider/deploy scripts proposed",
+      "verifiedBy": "Supervisor official npm/docs metadata check relayed18November2026, not fetched by lead",
+      "verifiedVersionDeclarations": {
+        "@nestjs/core": "12.5.1"
+      }
+    },
+    "historicalOnly": {
+      "request": "governance/SEC_NEST_FOUNDATION_SOURCE_ONLY_REQUEST_v1.json",
+      "packageSha256": "1749b4b71ae641736d1072461453f6122a1bfd7c025166d59923f67c7dcac36a",
+      "starterCommit": "a191537e0c93c3912189797499239e5ad8519f8c",
+      "metadataReceipt": "docs/SEC_001_BACKEND_METADATA_RECEIPT_v1.json",
+      "adopted": false,
+      "lockSha256": "87a13310e5a52ffc17e40f9903ed254b2681d272552971fbe41bfbf6257d0b55",
+      "copyPermitted": false
+    },
+    "lockResolutionStage": {
+      "status": "SEPARATE_REVIEW_REQUIRED_NOT_AUTHORIZED",
+      "forbidOldLockCopy": true,
+      "futureEvidence": "After separate approval, fresh exact current registry/peer/engine metadata and controlled dependency resolution create newlock bound to approved package.json hash, toolchain, registry/integrities/hooks/platform and independent review. No resolver/package fetch/install occurs in current authoring scope.",
+      "allowedLockWrites": 0
+    },
+    "providerDependencies": "Observe/Mau and upstream telemetry/deploy scripts omitted from fresh package.json proposal. No copied lock needing silent edits; no telemetry or deployment dependency adoption.",
+    "unverifiedCandidateDeclarations": {
+      "devDependencies": {
+        "@types/node": "24.13.3",
+        "@nestjs/testing": "12.5.1",
+        "typescript": "6.0.3"
+      },
+      "dependencies": {
+        "reflect-metadata": "0.2.2",
+        "@nestjs/platform-express": "12.5.1",
+        "@nestjs/common": "12.5.1",
+        "rxjs": "7.8.2"
+      },
+      "qualification": "Historical/candidate reference only; none copied automatically into foundation package.json. Only core12.5.1 supervisor metadata verified; remaining declared versions require exact version/peer/engine evidence."
+    }
+  },
+  "foundationDesign": {
+    "module": "AppModule imports BranchesModule; module provides/exports a pure policy-service adapter delegating to frozen evaluator",
+    "framework": "Nest core12.5.1 candidate verified by supervisor metadata only. Companion/tool versions not adopted; package manifest authoring waits for exact supervisor-admitted metadata. Source-only TS imports do not prove buildability.",
+    "database": "MariaDB mandated; no driver/schema/query/migration in this scope",
+    "focusedTestSource": "Nest testing module/service delegation and allow/deny fixture test source only,NOT_RUN; testing12.5.1 declaration is candidate, not acquired/resolved.",
+    "configs": "Fresh strict ESM/NodeNext tsconfig source only; no Nest CLI configuration or generator. No compiler/build/test execution or validated compatibility claim.",
+    "factory": "main.ts exports an explicit Nest application factory only; no top-level bootstrap/listen/process/network/provider invocation; invoking factory requires later runtime authorization",
+    "serviceBoundary": "Accept already-authoritatively-resolved DTO inputs only. No public controller/HTTP route accepting caller grants, no fake authentication or database. Service must not widen returned evaluator scopes."
+  },
+  "proposedLimits": {
+    "usageQualification": "Existing interactive account observed usage only; no hard token/dollar enforcement, requires explicit acceptance",
+    "externalPurchases": 0,
+    "aggregateNewBytes": 65536,
+    "implementationMinutes": 45,
+    "correctionMinutes": 20,
+    "concurrency": 1,
+    "maxNewFiles": 7,
+    "independentReviewMinutes": 30,
+    "correctionSessions": 1,
+    "newModelWorkerJobs": 0,
+    "expiry": "2026-11-19T23:59:59+02:00"
+  },
+  "acceptance": [
+    "Exactly7existing-v2 allowlisted paths, never9; backend/package.json conditionally gated pending exact verified companion metadata; frozen4policy files unchanged",
+    "No unverified companion/tool declarations adopted, no incomplete manifest or placeholder versions; no historical package/lock copy",
+    "No lock/CLI/generator/resolver/install/fetch/test/build/product command/runtime/commit/push; focused source tests remainNOT_RUN",
+    "Six conditional foundation source/config files integrate reviewed evaluator via NestDI with no public grant/identity endpoint or top-level listener; exact source review required",
+    "Any remaining companion metadata or gate requires supervisor decision; proposal cannot authorize network or source edits itself"
+  ],
+  "laterCapabilitiesNeeded": [
+    "Separate public-artifact acquisition/signature/profile admission for isolated Node24.22.3, not a global upgrade; existing unknown dispatch reconciled first",
+    "Separate package acquisition/install/lock/native-hook/OS/runtime compatibility environment with exact source/tool hashes, network/limits/expiry/reviewer; prior metadata comparisons are insufficient",
+    "Separate compiler/build/lint/test execution for frozen source using admitted Node/npm and disposable synthetic profile; source-only review is not typecheck",
+    "Separate real Auth+local authorization contract and MariaDB driver/schema/migration/transaction/integration test capability before branch HTTP endpoints",
+    "Original SPEC/DAG/checkpoint sequencing disposition and independently verified enforcement before original DATA/PERM runtime task acceptance",
+    "Separate owner release/DNS/hosting/TLS authorization/evidence; security.ieosuia.com future actual app target only"
+  ],
+  "forbidden": [
+    "Editing frozen four reviewed files",
+    "Any acquisition/download/install/resolver/generator/Node/npm/compiler/test/build/lint/service/provider/DB execution",
+    "Live identities/data/secrets, grants/bootstrap/support/retention policy changes",
+    "New worker/controller/model job or consumed case reuse",
+    "Commit/push/merge/remotes/deploy/DNS/hosting without separate explicit decision",
+    "Original SPEC/DATA/PERM acceptance,DAG,historical failure mutation",
+    "Writing/copying backend/package-lock.json or any lockfile",
+    "Adopting historical12.4 package or lock as current foundation",
+    "Registry/source metadata fetch in this revision; all current core metadata attributed to supervisor"
+  ],
+  "nextSupervisorAction": "Record actual independent v2reviewer identity; review/admit exactv3 seven-path future authorization with package manifest gated until companion/tool metadata verified. New approval required; no foundation edit/fetch/install/runtime/commit allowed now.",
+  "revision": 3,
+  "revisionLineage": {
+    "priorSha256": "8b03f0befe9b7792f53ad880586d5d1ce132c26508935dd55ce88f8725ea93d6",
+    "reason": "Exact prior scope is7paths, not9; preserve narrow allowlist. Do not adopt unverified package companion versions during authoring.",
+    "priorRequest": "governance/SEC_NEST_FOUNDATION_SOURCE_ONLY_REQUEST_v2.json",
+    "priorDisposition": "QUALIFIED_SOURCE/DESIGN_PASS, supervisor-relayed",
+    "reviewerQualification": "Independent reviewer identity not supplied in supervisor message or matching scoped receipt; do not reuse previous source reviewer identity by assumption",
+    "independentReviewerId": null
+  },
+  "implementationAuthorizationPayload": {
+    "implementationAuthor": "Security lead chat01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+    "limits": {
+      "usageQualification": "Existing interactive account observed usage only; no hard token/dollar enforcement, requires explicit acceptance",
+      "externalPurchases": 0,
+      "aggregateNewBytes": 65536,
+      "implementationMinutes": 45,
+      "correctionMinutes": 20,
+      "concurrency": 1,
+      "maxNewFiles": 7,
+      "independentReviewMinutes": 30,
+      "correctionSessions": 1,
+      "newModelWorkerJobs": 0,
+      "expiry": "2026-11-19T23:59:59+02:00"
+    },
+    "packageJsonGate": "Do not create an incomplete manifest or silently adopt candidate versions. backend/package.json is conditional until supervisor supplies/admits exact verified companion/tool declarations and minimal contents. No metadata fetch allowed under source-edit authorization.",
+    "approvedAt": null,
+    "testExecution": "FORBIDDEN_NOT_RUN",
+    "mode": "DIRECT_LEAD_SOURCE_EDIT_ONLY",
+    "sourceBase": {
+      "gitCommit": "7fcbbed1919150fbc91d71a01d651e6b9f629192",
+      "proposedBranch": "codex/security-nest-foundation-source-v1",
+      "overlayQualification": "Four reviewed files still uncommitted; exact read-only overlay required on base. No implicit commit/merge approval; supervisor must choose and record source identity before admission.",
+      "currentBranch": "codex/security-branch-policy-source-v1",
+      "frozenSourceOverlay": [
+        {
+          "sha256": "fa84c8372abf1a1ae594d6e3f5dc6b899e5b994009d025d09633fe4937cee75d",
+          "bytes": 8119,
+          "path": "backend/src/platform/branches/branch.contracts.ts"
+        },
+        {
+          "sha256": "379b457cc9a9049cc052378d13e08a59c99766d99e50fbc388a5ddfc61cae26e",
+          "bytes": 2620,
+          "path": "backend/src/platform/branches/branch.policy.ts"
+        },
+        {
+          "sha256": "ecd331e779a0353b2b5085794a827b66529c4ac729b83c4a341aa81ac57b801f",
+          "bytes": 6713,
+          "path": "backend/src/platform/branches/branch.contracts.spec.ts"
+        },
+        {
+          "sha256": "f04e94898f6420b2bfe1687b97cd826665256f1f985f6cba4a4c68f18034f599",
+          "bytes": 8412,
+          "path": "backend/src/platform/branches/branch.policy.spec.ts"
+        }
+      ]
+    },
+    "lockfile": "FORBIDDEN",
+    "independentReviewer": "Supervisor must name actual distinct reviewer in new approval",
+    "approvalReceiptId": null,
+    "actionsBeforeEditing": [
+      "Supervisor resolves7-versus9scope by exactallowlist, supplies actual sourcebase/overlay and verified package companion declarations or withholds package path",
+      "Supervisor issues exact requesthash-bound approval and actual receipt/time/expiry/limits/reviewer",
+      "Lead records samePMworkorder approval and reads back before editing anyfoundationfile"
+    ],
+    "state": "PROPOSED_DO_NOT_EXECUTE",
+    "allowedPaths": [
+      "backend/package.json",
+      "backend/tsconfig.json",
+      "backend/src/main.ts",
+      "backend/src/app.module.ts",
+      "backend/src/platform/branches/branches.module.ts",
+      "backend/src/platform/branches/branch-policy.service.ts",
+      "backend/src/platform/branches/branch-policy.service.spec.ts"
+    ],
+    "actualApprover": null
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "project": "SECURITY_OS",
+  "authorChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+  "workOrder": "9dcfd5c7-42a4-4440-8d9a-9a6d49712128",
+  "status": "PREPARED_NOT_INVOKED_ACQUISITION_HOLD",
+  "priorDispatch": "No confirmed acquisition delivery; not inferred or retried",
+  "helperPath": "docs/helpers/Acquire-SecurityNode24Archive.ps1",
+  "helperSha256": "d220bb922dcaf2967864515657214ed787ac6a3522915a9cdee589aab7613d8d",
+  "staticValidation": "PowerShell AST parse only;0 syntax errors. No helper invocation or HTTP request",
+  "sourceCandidate": "docs/SEC_001_NODE24_PORTABLE_CANDIDATE_v1.json",
+  "candidateSha256": "235362a93157a93c689a3b5dc6e3fe107def874b7cb9e9e3c023a390f5834439",
+  "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip",
+  "expectedArtifactSha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f",
+  "bounds": {
+    "privateHeaders": false,
+    "auth": false,
+    "cookies": false,
+    "retry": 0,
+    "redirects": false,
+    "seconds": 120,
+    "get": 1,
+    "streamBytes": 67108864
+  },
+  "leaf": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\.artifacts\\public-acquisition\\node24-24.22.3-one-shot-v1",
+  "behavior": [
+    "Refuse existing attempt leaf; preserve previous receipts and partials",
+    "Check workspace containment and existing ancestor directory/reparse attributes before writes",
+    "Exclusive claim marker, fresh partial FileMode.CreateNew, no wildcard cleanup",
+    "Reject non200 and redirects; header and streamed64MiB caps; cancellation deadline",
+    "Retain partial and terminal status/bytes/SHA/error on failure, never automatic retry",
+    "Publish opaque ZIP only after exact SHA/length; no ZIP listing/extraction/execution"
+  ],
+  "receipt": "Exact leaf/terminal-receipt.json plus stdout receipt for pre-leaf refusal; signature/runtime acceptance false",
+  "authority": "Helper source does not establish authority; actual invocation requires reconciled acquisition admission and independent exact-source review",
+  "nextBackendSourceTask": {
+    "currentEligibleWork": "L1 prepare exact per-blob acquisition manifest from already-retained complete pinned tree and review exclusions",
+    "executionEligibility": "ACQUISITION_NOT_ADMITTED; no original DATA/PERM/SPEC downstream task made eligible",
+    "localProposalId": "SEC-FOUNDATION-SOURCE-001",
+    "importedTask": false,
+    "acceptance": "Exact paths/types/byte counts/Gitblob hashes, independent source review incl upstream AGENTS.md as untrusted project material, no telemetry/deploy/runtime adoption",
+    "exclusions": "No generator/npm install/resolver/node_modules/framework execution, no MariaDB, no archive extraction, no policy/DAG acceptance",
+    "pin": "a191537e0c93c3912189797499239e5ad8519f8c",
+    "title": "Bind and stage exact pinned Nest starter source blobs as inert source",
+    "futureAcquisition": "Only after separate admission: acquire reviewed exact18starterblobs into fresh isolated source leaf, verify Gitblob IDs against pinned tree, preserve package/lock metadata and source notices"
+  },
+  "holds": {
+    "consumedCases": "NO_REUSE",
+    "originalTasks": "UNCHANGED",
+    "failedReceipts": "PRESERVED",
+    "runtime": "HOLD"
+  }
+}

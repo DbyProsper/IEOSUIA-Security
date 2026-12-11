@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "recordType": "PROPOSED_EXACT_SOURCE_ONLY_SLICE_APPROVAL",
+  "status": "PENDING_SUPERVISOR_ADMISSION",
+  "localSliceId": "SEC-BRANCH-POLICY-SOURCE-001",
+  "importedTaskId": null,
+  "projectId": "8cf0a2c0-02e2-59b7-ae30-00857be3b495",
+  "canonicalProjectId": "SECURITY_OS",
+  "workOrderId": "9dcfd5c7-42a4-4440-8d9a-9a6d49712128",
+  "preparedByChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+  "authorityEvidence": {
+    "sourceThreadId": "01a1e546-71f7-7681-bf11-c8196bedabff",
+    "decisionRelayed": "Owner direct instruction to build both product apps; supervisor directs a separately authorized bounded branch evaluator/contracts source-only slice with focused test source and independent review, preserving original SPEC failure and all runtime/provider/migration/release holds.",
+    "actualApproverId": null,
+    "approvedAt": null,
+    "approvalReceiptId": null,
+    "approvalReceiptHash": null,
+    "rule": "These null fields are not approvals. Supervisor must record actual delegated admission and issued expiry before product source edits."
+  },
+  "owningControlFinding": {
+    "source": "C:/IEOSUIA/GitHub/IEOSUIA Project Manager/server/execution.mjs",
+    "admitPolicyLines": [90, 94],
+    "observedConstraint": "Only artifact-synthesis-v1, execution tools disabled, and exact docs/work *.json/*.md/*.txt paths are admitted; backend TypeScript is rejected.",
+    "oldPolicyId": "f1e2112e-1f55-4409-8254-90365881f246",
+    "oldPolicyState": "PAUSED",
+    "reviewOnlySuccessor": "6a53fc69-2b22-449b-9f8d-e646d32f8350",
+    "successorReviewConsumed": true,
+    "notAControllerPolicyPayload": true,
+    "proposedRoute": "Explicit supervisor-admitted direct lead source-edit capability recorded in project governance/current context and scoped PM; independent source review. Do not pass this document to artifact-only admitPolicy or repurpose consumed policies."
+  },
+  "source": {
+    "repository": "C:/IEOSUIA/GitHub/IEOSUIA Security",
+    "baseBranch": "develop",
+    "baseCommit": "7fcbbed1919150fbc91d71a01d651e6b9f629192",
+    "targetBranch": "codex/security-branch-policy-source-v1",
+    "branchRule": "Create exact branch from verified base without deleting/stashing unrelated files; refuse if branch/path identity conflicts; no push/merge/remotes.",
+    "planSha256": "357c7b788b3172fabffc34850f8daafc41ffdf322c72db2333f728c845f593d0",
+    "reviewedModelSha256": "6ad2b853dc6683c3fb72b72ea24d71d690dd9900b81eebc3f3909f0381685485",
+    "transactionDesignSha256": "cbd833789be9eb1c5fc86f665ad51d21f2a567799e9eafc91a31824ff027f101",
+    "preserveUnrelatedUntrackedFiles": true
+  },
+  "allowedSourcePaths": [
+    "backend/src/platform/branches/branch.contracts.ts",
+    "backend/src/platform/branches/branch.policy.ts",
+    "backend/src/platform/branches/branch.contracts.spec.ts",
+    "backend/src/platform/branches/branch.policy.spec.ts"
+  ],
+  "scope": {
+    "implementation": "Pure TypeScript contracts and side-effect-free permission evaluator only; deny by default, explicit operation allowlist, actor/org/membership/grant/resource scope checks; no framework/provider/DB imports or I/O.",
+    "operations": ["branches.read", "branches.create", "branches.update"],
+    "createRule": "Requires an effective org-wide create grant in resolved organization; branch-scoped grant cannot create.",
+    "readUpdateRule": "Allow only the operation intersection with active actor/membership, selected organization and each effective grant scope; resource organization mismatch denies; role labels alone never authorize.",
+    "testSource": "Focused synthetic allow/deny cases for org/branch grant union, foreign resource, wrong operation, unknown/revoked/inactive actor/membership/grant, platform_admin label without grants, multi-org non-union, and org-only create. Tests authored only; no test-run authority.",
+    "excludePolicies": "Bootstrap, ownership/grant administration/regrant, support bypass, inactive historical access, retention, identity verification and transport revocation. Input identity/grants are explicitly resolved test inputs, never proof of live Auth admission.",
+    "runtimeTestEnvironment": "NONE. Source review only; synthetic in-memory test definitions are not executed. No fixture identity acquisition."
+  },
+  "proposedLimits": {
+    "maxImplementationSessions": 1,
+    "implementationWallMinutes": 45,
+    "reviewWallMinutes": 30,
+    "maxCorrectionSessions": 1,
+    "correctionWallMinutes": 20,
+    "maxConcurrentImplementers": 1,
+    "maxConcurrentReviewers": 1,
+    "maxSourceFiles": 4,
+    "maxTotalSourceBytes": 65536,
+    "expiry": "2026-11-19T23:59:59+02:00",
+    "processModel": "Existing interactive lead chat only; no new worker/controller/subprocess/model job launched by this approval. Supervisor arranges distinct independent reviewer under separate source-review scope.",
+    "externalAcquisitionBytes": 0,
+    "incrementalExternalPurchaseBudget": 0,
+    "usageQualification": "Existing interactive Codex account usage is observed; this proposal asserts no hard token/dollar enforcement. Supervisor must explicitly accept this qualification or supply a real cap before admission."
+  },
+  "permittedLocalActions": [
+    "Read exact project sources/governance and scoped local PM coordination",
+    "Create exact Git branch, write four allowed files, inspect diffs and file hashes",
+    "Commit only approved source files with actual lead authorship after source review as required by admission"
+  ],
+  "forbiddenActions": [
+    "Any product/Node/npm/TypeScript/compiler/test/lint/build execution",
+    "Package/lock/scaffold creation or changes, dependency installation, source/archive acquisition, generator",
+    "Network/provider access except explicitly scoped local PM coordination",
+    "DB/SQL/migration/container/service, real data/identity, secrets, money/messages",
+    "Acquisition helper invocation or unknown-dispatch retry",
+    "DNS/hosting/TLS/deployment, push/merge/remotes, launch readiness",
+    "Original SPEC/DATA/PERM state, original acceptance/DAG or historical evidence mutation"
+  ],
+  "reviewAndEvidence": {
+    "implementer": "Security lead chat 01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+    "requiredReviewer": "Distinct actual independent reviewer arranged by supervisor; prior /root/execution_review is candidate, not presumed new signoff.",
+    "evidence": "Exact base/branch/diff, per-file SHA256 and bytes, case names/inputs/expected outcomes, actual implementer and reviewer identities, original failures retained, NOT_EXECUTED test status, reviewer exact-source decision/qualifications.",
+    "acceptance": "Four scoped source files meet side-effect-free contract/policy and focused case requirements with distinct source review. This is source-only slice evidence, not buildability, test PASS, original SPEC/PERM acceptance or real authorization enforcement.",
+    "noSelfApproval": true
+  },
+  "preciseSupervisorAction": [
+    "Approve or revise this exact request hash under delegated authority; record actual approver/time/receipt and expiry, selected branch/paths/limits, named implementer and distinct reviewer, explicitly no execution.",
+    "Update own-project CURRENT_WORKER_CAPABILITY/PROJECT_CONTEXT or equivalent owner-approved capability record to grant this lead only the four-file source-edit scope; do not broaden old artifact policies or reset failed jobs.",
+    "Record this as separate SEC-BRANCH-POLICY-SOURCE-001 with SPEC FAILED/DATA-PERM PROPOSED and original DAG unchanged; confirm it is not original task acceptance or an implicit runtime dependency exception.",
+    "Return the admitted record ID/hash and actual approval receipt to this lead; then source edits and independent source review can proceed. If controller route is mandatory instead, supervisor must first add and independently admit a genuinely source-only connector mode/validator; current artifact-only mode cannot dispatch it."
+  ]
+}

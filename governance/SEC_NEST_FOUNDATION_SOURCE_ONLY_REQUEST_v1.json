@@ -1,0 +1,324 @@
+{
+  "schemaVersion": 1,
+  "status": "PROPOSED_FUTURE_SCOPE_NOT_APPROVED",
+  "localSliceId": "SEC-NEST-FOUNDATION-SOURCE-001",
+  "project": "SECURITY_OS",
+  "projectId": "8cf0a2c0-02e2-59b7-ae30-00857be3b495",
+  "workOrder": "9dcfd5c7-42a4-4440-8d9a-9a6d49712128",
+  "authorChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+  "actualApprover": null,
+  "approvedAt": null,
+  "capabilityReceiptId": null,
+  "currentSourceReview": "Supervisor-relayed /root/execution_review SOURCE_PASS, exact four corrected hashes,26testsNOT_RUN; original findings closed but runtime unverified",
+  "base": {
+    "gitCommit": "7fcbbed1919150fbc91d71a01d651e6b9f629192",
+    "proposedBranch": "codex/security-nest-foundation-source-v1",
+    "overlayQualification": "Four reviewed files still uncommitted; exact read-only overlay required on base. No implicit commit/merge approval; supervisor must choose and record source identity before admission.",
+    "currentBranch": "codex/security-branch-policy-source-v1",
+    "frozenSourceOverlay": [
+      {
+        "sha256": "fa84c8372abf1a1ae594d6e3f5dc6b899e5b994009d025d09633fe4937cee75d",
+        "bytes": 8119,
+        "path": "backend/src/platform/branches/branch.contracts.ts"
+      },
+      {
+        "sha256": "379b457cc9a9049cc052378d13e08a59c99766d99e50fbc388a5ddfc61cae26e",
+        "bytes": 2620,
+        "path": "backend/src/platform/branches/branch.policy.ts"
+      },
+      {
+        "sha256": "ecd331e779a0353b2b5085794a827b66529c4ac729b83c4a341aa81ac57b801f",
+        "bytes": 6713,
+        "path": "backend/src/platform/branches/branch.contracts.spec.ts"
+      },
+      {
+        "sha256": "f04e94898f6420b2bfe1687b97cd826665256f1f985f6cba4a4c68f18034f599",
+        "bytes": 8412,
+        "path": "backend/src/platform/branches/branch.policy.spec.ts"
+      }
+    ]
+  },
+  "allowedNewPaths": [
+    "backend/package.json",
+    "backend/package-lock.json",
+    "backend/tsconfig.json",
+    "backend/nest-cli.json",
+    "backend/src/main.ts",
+    "backend/src/app.module.ts",
+    "backend/src/platform/branches/branches.module.ts",
+    "backend/src/platform/branches/branch-policy.service.ts",
+    "backend/src/platform/branches/branch-policy.service.spec.ts"
+  ],
+  "readOnlySourcePaths": [
+    "backend/src/platform/branches/branch.contracts.ts",
+    "backend/src/platform/branches/branch.policy.ts",
+    "backend/src/platform/branches/branch.contracts.spec.ts",
+    "backend/src/platform/branches/branch.policy.spec.ts"
+  ],
+  "dependencyProvenance": {
+    "receiptSha256": "fae98bb24cbbaf5172db6a6a94854663a8a54a3d1d4206db11f2185bd0f79d57",
+    "directDependencies": [
+      {
+        "name": "@nestjs/cli",
+        "declaredRange": "^12.0.0",
+        "resolvedVersion": "12.0.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/cli/-/cli-12.0.0.tgz",
+        "integrity": "sha512-DxgGUKA4gj92lU2lF23Mlvm6y7AQBKEBuanNKNcmHeP6Cn3yqPZxN0LqyaJys25JCqO1bN8KgE3LICrvYlB93g==",
+        "engines": {
+          "node": ">= 20.11"
+        }
+      },
+      {
+        "name": "@nestjs/common",
+        "declaredRange": "^12.4.0",
+        "resolvedVersion": "12.4.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/common/-/common-12.4.0.tgz",
+        "integrity": "sha512-waVAKCvUJtH9icwnNOxLcx9MDV5hKMpftts3D25SGDIRR5n23jTi53q0lQapc5qmZHLFzNR1jxDsF2g6OdyJIQ==",
+        "engines": null
+      },
+      {
+        "name": "@nestjs/core",
+        "declaredRange": "^12.4.0",
+        "resolvedVersion": "12.4.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/core/-/core-12.4.0.tgz",
+        "integrity": "sha512-gUH66sFy9gaZrmwMWC2LfM3R0Tacxautms+NgoIJ05J6YtvBbCyRlNslqtDC2f0wDVduswRWErIrJtIHtKon4w==",
+        "engines": {
+          "node": ">= 20"
+        }
+      },
+      {
+        "name": "@nestjs/mau",
+        "declaredRange": "^0.2.6",
+        "resolvedVersion": "0.2.6",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/mau/-/mau-0.2.6.tgz",
+        "integrity": "sha512-fp+zZbvKka7ntnT+97jhxYk6JzUwTd/LrI4TRW1Ncczb7ZUzNScmZBJcbifOow4PwWpE+GP4pr8s8yn2J/8tzw==",
+        "engines": {
+          "node": ">= 20.0.0"
+        }
+      },
+      {
+        "name": "@nestjs/observe",
+        "declaredRange": "^0.3.0",
+        "resolvedVersion": "0.3.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/observe/-/observe-0.3.0.tgz",
+        "integrity": "sha512-YIZHUqx/k5GOsArgPf2DR8Gkx53EzdQFRKOKehc9MquueKT6Wh9YNUpzTSLKGvydAZ0skIr6KFY6uaZjEtx2jw==",
+        "engines": {
+          "node": ">= 20.19.0"
+        }
+      },
+      {
+        "name": "@nestjs/platform-express",
+        "declaredRange": "^12.4.0",
+        "resolvedVersion": "12.4.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/platform-express/-/platform-express-12.4.0.tgz",
+        "integrity": "sha512-jclVP5Ncv6SnYF84HOJzIixXrsazn1228OdckJyG2KbeaWEdXS74Xnxi2iaVwqo8jcmVLia1SN6YGyj2nY+FWA==",
+        "engines": null
+      },
+      {
+        "name": "@nestjs/schematics",
+        "declaredRange": "^12.0.0",
+        "resolvedVersion": "12.0.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/schematics/-/schematics-12.0.0.tgz",
+        "integrity": "sha512-ilsxam7i+SWd2psr12faLVSk86FYKnxRUGO6jAGNi1P9+O0kRaYVOScyrKeIj97W9T9UJoJF38fg+7KgjY/nOg==",
+        "engines": {
+          "node": ">=22.12.0"
+        }
+      },
+      {
+        "name": "@nestjs/testing",
+        "declaredRange": "^12.4.0",
+        "resolvedVersion": "12.4.0",
+        "resolvedUrl": "https://registry.npmjs.org/@nestjs/testing/-/testing-12.4.0.tgz",
+        "integrity": "sha512-jRnK2OwXABrhkqrGL+hCxHO5IO1gpz0Zhew/ga3ND4dNqgTUAwLmntbnQo17uKo1V2oj2H5VsYamMqkixTma3g==",
+        "engines": null
+      },
+      {
+        "name": "@types/express",
+        "declaredRange": "^5.0.0",
+        "resolvedVersion": "5.0.6",
+        "resolvedUrl": "https://registry.npmjs.org/@types/express/-/express-5.0.6.tgz",
+        "integrity": "sha512-sKYVuV7Sv9fbPIt/442koC7+IIwK5olP1KWeD88e/idgoJqDm3JV/YUiPwkoKK92ylff2MGxSz1CSjsXelx0YA==",
+        "engines": null
+      },
+      {
+        "name": "@types/node",
+        "declaredRange": "^24.0.0",
+        "resolvedVersion": "24.13.3",
+        "resolvedUrl": "https://registry.npmjs.org/@types/node/-/node-24.13.3.tgz",
+        "integrity": "sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==",
+        "engines": null
+      },
+      {
+        "name": "@types/supertest",
+        "declaredRange": "^7.0.0",
+        "resolvedVersion": "7.2.1",
+        "resolvedUrl": "https://registry.npmjs.org/@types/supertest/-/supertest-7.2.1.tgz",
+        "integrity": "sha512-4CbBvoYVLHL7+yhbYrZET0vsvuyXTC05aRe7dNQkwMzm56auceoy6Yu3K50uZmwfHna1os3CMSgM/3QVkUtPTw==",
+        "engines": null
+      },
+      {
+        "name": "@vitest/coverage-v8",
+        "declaredRange": "^4.1.2",
+        "resolvedVersion": "4.1.11",
+        "resolvedUrl": "https://registry.npmjs.org/@vitest/coverage-v8/-/coverage-v8-4.1.11.tgz",
+        "integrity": "sha512-8MVGEFnJIcdGjcbfKmeq8z0pZHH0JlVtoVZH9Q/qwUp6wyFnEJUBMrw9DCaj+ra3vShGmhavjalMIhPNxZAUcw==",
+        "engines": null
+      },
+      {
+        "name": "oxlint",
+        "declaredRange": "^1.58.0",
+        "resolvedVersion": "1.80.0",
+        "resolvedUrl": "https://registry.npmjs.org/oxlint/-/oxlint-1.80.0.tgz",
+        "integrity": "sha512-5nTiSps4qdbCWLbxzuO00alHkEO2exR9YMN/ig6QXWrLsYSG0KaObOAM+l6oU2LcKPWoSAGYbkZIGEu1ViiWKA==",
+        "engines": {
+          "node": "^20.19.0 || >=22.12.0"
+        }
+      },
+      {
+        "name": "prettier",
+        "declaredRange": "^3.4.2",
+        "resolvedVersion": "3.9.6",
+        "resolvedUrl": "https://registry.npmjs.org/prettier/-/prettier-3.9.6.tgz",
+        "integrity": "sha512-OpN0zzVdiaiAhxpuuj5efpIS4sY9j7bY6uR5mnj5yPzGkdkjNKSJeUThPb60Jw29QuAZgA4o+/iB49kFiaBX6g==",
+        "engines": {
+          "node": ">=14"
+        }
+      },
+      {
+        "name": "reflect-metadata",
+        "declaredRange": "^0.2.2",
+        "resolvedVersion": "0.2.2",
+        "resolvedUrl": "https://registry.npmjs.org/reflect-metadata/-/reflect-metadata-0.2.2.tgz",
+        "integrity": "sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==",
+        "engines": null
+      },
+      {
+        "name": "rxjs",
+        "declaredRange": "^7.8.1",
+        "resolvedVersion": "7.8.2",
+        "resolvedUrl": "https://registry.npmjs.org/rxjs/-/rxjs-7.8.2.tgz",
+        "integrity": "sha512-dhKf903U/PQZY6boNNtAGdWbG85WAbjT/1xYoZIC7FAY0yWapOBQVsVrDl58W86//e1VpMNBtRV4MaXfdMySFA==",
+        "engines": null
+      },
+      {
+        "name": "source-map-support",
+        "declaredRange": "^0.5.21",
+        "resolvedVersion": "0.5.21",
+        "resolvedUrl": "https://registry.npmjs.org/source-map-support/-/source-map-support-0.5.21.tgz",
+        "integrity": "sha512-uBHU3L3czsIyYXKX88fdrGovxdSCoTGDRZ6SYXtSRxLZUzHg5P/66Ht6uoUlHu9EZod+inXhKo3qQgwXUT/y1w==",
+        "engines": null
+      },
+      {
+        "name": "supertest",
+        "declaredRange": "^7.0.0",
+        "resolvedVersion": "7.2.2",
+        "resolvedUrl": "https://registry.npmjs.org/supertest/-/supertest-7.2.2.tgz",
+        "integrity": "sha512-oK8WG9diS3DlhdUkcFn4tkNIiIbBx9lI2ClF8K+b2/m8Eyv47LSawxUzZQSNKUrVb2KsqeTDCcjAAVPYaSLVTA==",
+        "engines": {
+          "node": ">=14.18.0"
+        }
+      },
+      {
+        "name": "tslib",
+        "declaredRange": "^2.8.1",
+        "resolvedVersion": "2.9.1",
+        "resolvedUrl": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+        "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+        "engines": null
+      },
+      {
+        "name": "typescript",
+        "declaredRange": "^6.0.2",
+        "resolvedVersion": "6.0.3",
+        "resolvedUrl": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+        "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+        "engines": {
+          "node": ">=14.17"
+        }
+      },
+      {
+        "name": "vite-tsconfig-paths",
+        "declaredRange": "^5.1.4",
+        "resolvedVersion": "5.1.4",
+        "resolvedUrl": "https://registry.npmjs.org/vite-tsconfig-paths/-/vite-tsconfig-paths-5.1.4.tgz",
+        "integrity": "sha512-cYj0LRuLV2c2sMqhqhGpaO3LretdtMn/BVX4cPLanIZuwwrkVl+lK84E/miEXkCHWXuq65rhNN4rXsBcOB3S4w==",
+        "engines": null
+      },
+      {
+        "name": "vitest",
+        "declaredRange": "^4.1.2",
+        "resolvedVersion": "4.1.11",
+        "resolvedUrl": "https://registry.npmjs.org/vitest/-/vitest-4.1.11.tgz",
+        "integrity": "sha512-fhACrNXUidIbGSBr5FlbuBkO7VWC1ZyLl0DO4CU2DrQoAPxX84Ysxs+HeGQpii5lZWV1Q4gBZTTu49mF+A6Edw==",
+        "engines": {
+          "node": "^20.0.0 || ^22.0.0 || >=24.0.0"
+        }
+      }
+    ],
+    "commit": "a191537e0c93c3912189797499239e5ad8519f8c",
+    "providerRisk": "Upstream package includes @nestjs/observe and @nestjs/mau. No provider import/instrumentation/configuration/link/deploy allowed; presence in proposed copied metadata is not integration approval. Removing them would change package/lock and needs a separately reviewed lock-generation scope.",
+    "retainedMetadataReceipt": "docs/SEC_001_BACKEND_METADATA_RECEIPT_v1.json",
+    "excludedExistingScripts": "deploy/start/build/lint/test/format scripts are inert metadata, NEVER invoked in source-only scope",
+    "package": {
+      "bytes": 1460,
+      "sha256": "1749b4b71ae641736d1072461453f6122a1bfd7c025166d59923f67c7dcac36a",
+      "body": "requests[1].bodyBase64",
+      "gitBlob": "717cb77f06febdae1c6d6912d9ba5e9f472890d3"
+    },
+    "officialRepository": "https://github.com/nestjs/typescript-starter",
+    "lock": {
+      "bytes": 191338,
+      "sha256": "87a13310e5a52ffc17e40f9903ed254b2681d272552971fbe41bfbf6257d0b55",
+      "body": "requests[2].bodyBase64",
+      "gitBlob": "434b51a8848502256e408a0973c3f6f4164d31a0",
+      "lockfileVersion": 3
+    },
+    "copyRule": "Only if newly admitted: decode retained exact package/lock bytes into approved paths; no network/resolver/generator/install. Do not normalize/change locked ranges or claim transitive integrity verified."
+  },
+  "foundationDesign": {
+    "module": "AppModule imports BranchesModule; module provides/exports a pure policy-service adapter delegating to frozen evaluator",
+    "framework": "NestJS12.4.0/TypeScript6.0.2 declared; exact lock versions retained in directDependencies",
+    "database": "MariaDB mandated; no driver/schema/query/migration in this scope",
+    "focusedTestSource": "Nest testing-module/service delegation and allow/deny fixtures as test source only; NOT_RUN. No new dependencies.",
+    "configs": "New source-authored ESM/NodeNext strict TS config and Nest CLI configuration; review for declared compiler6 and lock12 CLI compatibility, unverified until later permitted tooling",
+    "factory": "main.ts exports an explicit Nest application factory only; no top-level bootstrap/listen/process/network/provider invocation; invoking factory requires later runtime authorization",
+    "serviceBoundary": "Accept already-authoritatively-resolved DTO inputs only. No public controller/HTTP route accepting caller grants, no fake authentication or database. Service must not widen returned evaluator scopes."
+  },
+  "proposedLimits": {
+    "usageQualification": "Existing interactive account observed usage only; no hard token/dollar enforcement, requires explicit acceptance",
+    "externalPurchases": 0,
+    "aggregateNewBytes": 262144,
+    "implementationMinutes": 45,
+    "correctionMinutes": 20,
+    "concurrency": 1,
+    "maxNewFiles": 9,
+    "independentReviewMinutes": 30,
+    "correctionSessions": 1,
+    "newModelWorkerJobs": 0,
+    "expiry": "2026-11-19T23:59:59+02:00"
+  },
+  "acceptance": [
+    "Exact package/lock bytes match retained hashes;9approved paths only, frozen4policy files unchanged",
+    "No source adoption beyond explicitly admitted two retained metadata bodies; no16unavailable upstream bodies fabricated or fetched",
+    "Nest DI/service adapter delegates exact reviewed evaluator, preserves explicit scoped allow/defaultdeny, introduces no provider/DB/public auth bypass",
+    "Application factory is inert until explicitly called; no top-level service/listener/source execution",
+    "Focused adapter test definitions authored,NOT_RUN; exact-source independent review required; no buildable/testPASS/original acceptance claim"
+  ],
+  "laterCapabilitiesNeeded": [
+    "Separate public-artifact acquisition/signature/profile admission for isolated Node24.22.3, not a global upgrade; existing unknown dispatch reconciled first",
+    "Separate package acquisition/install/lock/native-hook/OS/runtime compatibility environment with exact source/tool hashes, network/limits/expiry/reviewer; prior metadata comparisons are insufficient",
+    "Separate compiler/build/lint/test execution for frozen source using admitted Node/npm and disposable synthetic profile; source-only review is not typecheck",
+    "Separate real Auth+local authorization contract and MariaDB driver/schema/migration/transaction/integration test capability before branch HTTP endpoints",
+    "Original SPEC/DAG/checkpoint sequencing disposition and independently verified enforcement before original DATA/PERM runtime task acceptance",
+    "Separate owner release/DNS/hosting/TLS authorization/evidence; security.ieosuia.com future actual app target only"
+  ],
+  "forbidden": [
+    "Editing frozen four reviewed files",
+    "Any acquisition/download/install/resolver/generator/Node/npm/compiler/test/build/lint/service/provider/DB execution",
+    "Live identities/data/secrets, grants/bootstrap/support/retention policy changes",
+    "New worker/controller/model job or consumed case reuse",
+    "Commit/push/merge/remotes/deploy/DNS/hosting without separate explicit decision",
+    "Original SPEC/DATA/PERM acceptance,DAG,historical failure mutation"
+  ],
+  "nextSupervisorAction": "Review/admit or revise exact future nine-file source-only scope, base+frozen overlay, dependency-copy provenance/risks and limits with actual receipt/time/reviewer. This proposal is not permission to edit foundation code."
+}

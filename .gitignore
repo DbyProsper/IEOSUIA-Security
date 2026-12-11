@@ -9,3 +9,6 @@ dist/
 coverage/
 *.log
 .local/
+.artifacts/
+.npm-cache/
+.npm-cache-*/

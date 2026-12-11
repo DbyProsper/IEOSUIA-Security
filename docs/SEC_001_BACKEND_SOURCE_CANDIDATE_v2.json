@@ -1,0 +1,649 @@
+{
+  "schemaVersion": 1,
+  "status": "PROPOSED_METADATA_ONLY_NOT_ADMITTED",
+  "observedDate": "2026-11-17",
+  "authorChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a",
+  "independentReviewer": null,
+  "project": "SECURITY_OS",
+  "projectId": "8cf0a2c0-02e2-59b7-ae30-00857be3b495",
+  "workOrder": "9dcfd5c7-42a4-4440-8d9a-9a6d49712128",
+  "sourceBaseline": "7fcbbed1919150fbc91d71a01d651e6b9f629192",
+  "packageSourceHash": "974c827d10917c9299a77e2d959f26ed245ecc18617aff37595120fcf6ba3e1c",
+  "architecture": {
+    "backend": "NestJS/TypeScript/Node modular monolith",
+    "database": "MariaDB only",
+    "source": "docs/ARCHITECTURE_DECISIONS.md",
+    "databaseDriver": "NOT_SELECTED",
+    "postgresqlAllowed": false
+  },
+  "localInventory": {
+    "root": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security",
+    "backend": "backend/.gitkeep only",
+    "backendGitkeepSha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+    "packageJson": "ABSENT_RECURSIVE_STATIC_SCAN",
+    "lockfiles": "ABSENT_RECURSIVE_STATIC_SCAN",
+    "nestScaffold": "ABSENT",
+    "nodeModules": "ABSENT",
+    "projectNpmrc": "ABSENT",
+    "envExampleSha256": "f7bc50e6622b4a1d1da9f0ddf8f1ece7d6c185e4ade86601faa9f6706172f879"
+  },
+  "candidate": {
+    "repository": "https://github.com/nestjs/typescript-starter",
+    "ref": "a191537e0c93c3912189797499239e5ad8519f8c",
+    "immutableUrl": "https://github.com/nestjs/typescript-starter/tree/a191537e0c93c3912189797499239e5ad8519f8c",
+    "provenance": "Official nestjs organization repository; currentOid read from official GitHub page, pinned package JSON fetched as public metadata; not signature verification",
+    "manifestMethod": "Root and pinned src/test directory JSON path listings; no content archive or source code acquired",
+    "manifest": [
+      {
+        "repositoryPath": ".gitignore",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/.gitignore",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\.gitignore",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": ".oxlintrc.json",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/.oxlintrc.json",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\.oxlintrc.json",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": ".prettierrc",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/.prettierrc",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\.prettierrc",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "AGENTS.md",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/AGENTS.md",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\AGENTS.md",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "nest-cli.json",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/nest-cli.json",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\nest-cli.json",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "package-lock.json",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/package-lock.json",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\package-lock.json",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "package.json",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/package.json",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\package.json",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "README.md",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/README.md",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\README.md",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "src/app.controller.spec.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/src/app.controller.spec.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\src\\app.controller.spec.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "src/app.controller.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/src/app.controller.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\src\\app.controller.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "src/app.module.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/src/app.module.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\src\\app.module.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "src/app.service.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/src/app.service.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\src\\app.service.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "src/main.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/src/main.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\src\\main.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "test/app.e2e-spec.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/test/app.e2e-spec.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\test\\app.e2e-spec.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "tsconfig.build.json",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/tsconfig.build.json",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\tsconfig.build.json",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "tsconfig.json",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/tsconfig.json",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\tsconfig.json",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "vitest.config.e2e.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/vitest.config.e2e.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\vitest.config.e2e.ts",
+        "targetApproved": false
+      },
+      {
+        "repositoryPath": "vitest.config.ts",
+        "sourceUrl": "https://github.com/nestjs/typescript-starter/blob/a191537e0c93c3912189797499239e5ad8519f8c/vitest.config.ts",
+        "proposedLocalPath": "C:\\IEOSUIA\\GitHub\\IEOSUIA Security\\backend\\vitest.config.ts",
+        "targetApproved": false
+      }
+    ],
+    "manifestQualification": "18 regular-file paths observed; API recursive tree unavailable due rate limit, so independent completeness/type/blob-hash verification remains required",
+    "package": {
+      "name": "nest-typescript-starter",
+      "version": "1.0.0",
+      "description": "Nest TypeScript starter repository",
+      "private": true,
+      "license": "MIT",
+      "type": "module",
+      "scripts": {
+        "build": "nest build",
+        "deploy": "nest deploy",
+        "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+        "start": "nest start",
+        "start:dev": "nest start --watch",
+        "start:debug": "nest start --debug --watch",
+        "start:prod": "node dist/main",
+        "lint": "oxlint src/ test/",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "test:cov": "vitest run --coverage",
+        "test:debug": "vitest --inspect-brk --no-file-parallelism",
+        "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+      },
+      "dependencies": {
+        "@nestjs/common": "^12.4.0",
+        "@nestjs/core": "^12.4.0",
+        "@nestjs/observe": "^0.3.0",
+        "@nestjs/platform-express": "^12.4.0",
+        "reflect-metadata": "^0.2.2",
+        "rxjs": "^7.8.1"
+      },
+      "devDependencies": {
+        "@nestjs/cli": "^12.0.0",
+        "@nestjs/mau": "^0.2.6",
+        "@nestjs/schematics": "^12.0.0",
+        "@nestjs/testing": "^12.4.0",
+        "@types/express": "^5.0.0",
+        "@types/node": "^24.0.0",
+        "@types/supertest": "^7.0.0",
+        "@vitest/coverage-v8": "^4.1.2",
+        "oxlint": "^1.58.0",
+        "prettier": "^3.4.2",
+        "source-map-support": "^0.5.21",
+        "supertest": "^7.0.0",
+        "tslib": "^2.8.1",
+        "typescript": "^6.0.2",
+        "vite-tsconfig-paths": "^5.1.4",
+        "vitest": "^4.1.2"
+      }
+    },
+    "packageEngines": "No root engines field",
+    "packageManager": "No root packageManager field",
+    "lock": "package-lock.json exists upstream; bytes/transitive closure not acquired or verified",
+    "license": "Root package metadata says MIT; license-file/legal verification not complete",
+    "directRequirements": [
+      {
+        "name": "@nestjs/common",
+        "declaredRange": "^12.4.0",
+        "metadataVersion": "12.4.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fcommon/12.4.0",
+        "engines": null,
+        "peerDependencies": {
+          "rxjs": "^7.1.0",
+          "class-validator": ">=0.13.2",
+          "reflect-metadata": "^0.1.12 || ^0.2.0",
+          "class-transformer": ">=0.4.1"
+        },
+        "registryIntegrity": "sha512-waVAKCvUJtH9icwnNOxLcx9MDV5hKMpftts3D25SGDIRR5n23jTi53q0lQapc5qmZHLFzNR1jxDsF2g6OdyJIQ==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "@nestjs/core",
+        "declaredRange": "^12.4.0",
+        "metadataVersion": "12.4.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fcore/12.4.0",
+        "engines": {
+          "node": ">= 20"
+        },
+        "peerDependencies": {
+          "rxjs": "^7.1.0",
+          "@nestjs/common": "^12.0.0",
+          "reflect-metadata": "^0.1.12 || ^0.2.0",
+          "@nestjs/websockets": "^12.0.0",
+          "@nestjs/microservices": "^12.0.0",
+          "@nestjs/platform-express": "^12.0.0"
+        },
+        "registryIntegrity": "sha512-gUH66sFy9gaZrmwMWC2LfM3R0Tacxautms+NgoIJ05J6YtvBbCyRlNslqtDC2f0wDVduswRWErIrJtIHtKon4w==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "@nestjs/observe",
+        "declaredRange": "^0.3.0",
+        "metadataVersion": "0.3.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fobserve/0.3.0",
+        "engines": {
+          "node": ">= 20.19.0"
+        },
+        "peerDependencies": {
+          "bull": "^3.3.0 || ^4.0.0",
+          "rxjs": "^7.0.0",
+          "bullmq": "^5.0.0 || ^6.0.0",
+          "@nestjs/bull": "^11.0.0 || ^12.0.0",
+          "@nestjs/core": "^11.0.0 || ^12.0.0",
+          "@nestjs/bullmq": "^11.0.0 || ^12.0.0",
+          "@nestjs/common": "^11.0.0 || ^12.0.0",
+          "@nestjs/graphql": "^13.0.0 || ^14.0.0",
+          "@nestjs/schedule": "^4.0.0 || ^5.0.0 || ^6.0.0 || ^12.0.0",
+          "reflect-metadata": "^0.1.12 || ^0.2.0",
+          "@nestjs/websockets": "^11.0.0 || ^12.0.0",
+          "@nestjs/microservices": "^11.0.0 || ^12.0.0"
+        },
+        "registryIntegrity": "sha512-YIZHUqx/k5GOsArgPf2DR8Gkx53EzdQFRKOKehc9MquueKT6Wh9YNUpzTSLKGvydAZ0skIr6KFY6uaZjEtx2jw==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepare",
+            "value": "husky"
+          }
+        ]
+      },
+      {
+        "name": "@nestjs/platform-express",
+        "declaredRange": "^12.4.0",
+        "metadataVersion": "12.4.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fplatform-express/12.4.0",
+        "engines": null,
+        "peerDependencies": {
+          "rxjs": "^7.1.0",
+          "@nestjs/core": "^12.0.0",
+          "@nestjs/common": "^12.0.0"
+        },
+        "registryIntegrity": "sha512-jclVP5Ncv6SnYF84HOJzIixXrsazn1228OdckJyG2KbeaWEdXS74Xnxi2iaVwqo8jcmVLia1SN6YGyj2nY+FWA==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "reflect-metadata",
+        "declaredRange": "^0.2.2",
+        "metadataVersion": "0.2.2",
+        "metadataUrl": "https://registry.npmjs.org/reflect-metadata/0.2.2",
+        "engines": null,
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepublishOnly",
+            "value": "gulp prepublish"
+          }
+        ]
+      },
+      {
+        "name": "rxjs",
+        "declaredRange": "^7.8.1",
+        "metadataVersion": "7.8.1",
+        "metadataUrl": "https://registry.npmjs.org/rxjs/7.8.1",
+        "engines": null,
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-AA3TVj+0A2iuIoQkWEK/tqFjBq2j+6PO6Y0zJcvzLAFhEFIO3HL0vls9hWLncZbAAbK0mar7oZ4V079I/qPMxg==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepublishOnly",
+            "value": "npm run build:package && npm run lint && npm run test && npm run test:circular && npm run dtslint && npm run test:side-effects"
+          }
+        ]
+      },
+      {
+        "name": "@nestjs/cli",
+        "declaredRange": "^12.0.0",
+        "metadataVersion": "12.0.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fcli/12.0.0",
+        "engines": {
+          "node": ">= 20.11"
+        },
+        "peerDependencies": {
+          "webpack": "^5.105.4",
+          "@swc/cli": "^0.8.0",
+          "@swc/core": "^1.15.18",
+          "ts-loader": "^9.5.4",
+          "@rspack/core": "^1.7.7 || ^2.1.10",
+          "webpack-node-externals": "^3.0.0",
+          "tsconfig-paths-webpack-plugin": "^4.2.0",
+          "fork-ts-checker-webpack-plugin": "^9.1.0"
+        },
+        "registryIntegrity": "sha512-DxgGUKA4gj92lU2lF23Mlvm6y7AQBKEBuanNKNcmHeP6Cn3yqPZxN0LqyaJys25JCqO1bN8KgE3LICrvYlB93g==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepare",
+            "value": "husky && node tools/postinstall.cjs"
+          }
+        ]
+      },
+      {
+        "name": "@nestjs/mau",
+        "declaredRange": "^0.2.6",
+        "metadataVersion": "0.2.6",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fmau/0.2.6",
+        "engines": {
+          "node": ">= 20.0.0"
+        },
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-fp+zZbvKka7ntnT+97jhxYk6JzUwTd/LrI4TRW1Ncczb7ZUzNScmZBJcbifOow4PwWpE+GP4pr8s8yn2J/8tzw==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepare",
+            "value": "husky install"
+          }
+        ]
+      },
+      {
+        "name": "@nestjs/schematics",
+        "declaredRange": "^12.0.0",
+        "metadataVersion": "12.0.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Fschematics/12.0.0",
+        "engines": {
+          "node": ">=22.12.0"
+        },
+        "peerDependencies": {
+          "prettier": "^3.0.0",
+          "typescript": ">=6.0.0"
+        },
+        "registryIntegrity": "sha512-ilsxam7i+SWd2psr12faLVSk86FYKnxRUGO6jAGNi1P9+O0kRaYVOScyrKeIj97W9T9UJoJF38fg+7KgjY/nOg==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepare",
+            "value": "husky"
+          }
+        ]
+      },
+      {
+        "name": "@nestjs/testing",
+        "declaredRange": "^12.4.0",
+        "metadataVersion": "12.4.0",
+        "metadataUrl": "https://registry.npmjs.org/%40nestjs%2Ftesting/12.4.0",
+        "engines": null,
+        "peerDependencies": {
+          "@nestjs/core": "^12.0.0",
+          "@nestjs/common": "^12.0.0",
+          "@nestjs/microservices": "^12.0.0",
+          "@nestjs/platform-express": "^12.0.0"
+        },
+        "registryIntegrity": "sha512-jRnK2OwXABrhkqrGL+hCxHO5IO1gpz0Zhew/ga3ND4dNqgTUAwLmntbnQo17uKo1V2oj2H5VsYamMqkixTma3g==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "@types/express",
+        "declaredRange": "^5.0.0",
+        "metadataVersion": "5.0.0",
+        "metadataUrl": "https://registry.npmjs.org/%40types%2Fexpress/5.0.0",
+        "engines": null,
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-DvZriSMehGHL1ZNLzi6MidnsDhUZM/x2pRdDIKdwbUNqqwHxMlRdkxtn6/EPKyqKpHqTl/4nRZsRNLpZxZRpPQ==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "@types/node",
+        "declaredRange": "^24.0.0",
+        "metadataVersion": "24.0.0",
+        "metadataUrl": "https://registry.npmjs.org/%40types%2Fnode/24.0.0",
+        "engines": null,
+        "peerDependencies": {},
+        "registryIntegrity": "sha512-yZQa2zm87aRVcqDyH5+4Hv9KYgSdgwX1rFnGvpbzMaC7YAljmhBET93TPiTd3ObwTL+gSpIzPKg5BqVxdCvxKg==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "@types/supertest",
+        "declaredRange": "^7.0.0",
+        "metadataVersion": null,
+        "metadataUrl": "https://registry.npmjs.org/%40types%2Fsupertest/7.0.0",
+        "engines": null,
+        "peerDependencies": null,
+        "registryIntegrity": null,
+        "metadataError": "Response status code does not indicate success: 404 (Not Found).",
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "@vitest/coverage-v8",
+        "declaredRange": "^4.1.2",
+        "metadataVersion": "4.1.2",
+        "metadataUrl": "https://registry.npmjs.org/%40vitest%2Fcoverage-v8/4.1.2",
+        "engines": null,
+        "peerDependencies": {
+          "vitest": "4.1.2",
+          "@vitest/browser": "4.1.2"
+        },
+        "registryIntegrity": "sha512-sPK//PHO+kAkScb8XITeB1bf7fsk85Km7+rt4eeuRR3VS1/crD47cmV5wicisJmjNdfeokTZwjMk4Mj2d58Mgg==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "oxlint",
+        "declaredRange": "^1.58.0",
+        "metadataVersion": "1.58.0",
+        "metadataUrl": "https://registry.npmjs.org/oxlint/1.58.0",
+        "engines": {
+          "node": "^20.19.0 || >=22.12.0"
+        },
+        "peerDependencies": {
+          "oxlint-tsgolint": ">=0.18.0"
+        },
+        "registryIntegrity": "sha512-t4s9leczDMqlvOSjnbCQe7gtoLkWgBGZ7sBdCJ9EOj5IXFSG/X7OAzK4yuH4iW+4cAYe8kLFbC8tuYMwWZm+Cg==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "prettier",
+        "declaredRange": "^3.4.2",
+        "metadataVersion": "3.4.2",
+        "metadataUrl": "https://registry.npmjs.org/prettier/3.4.2",
+        "engines": {
+          "node": ">=14"
+        },
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-e9MewbtFo+Fevyuxn/4rrcDAaq0IYxPGLvObpQjiZBMAzB9IGmzlnG9RZy3FFas+eBMu2vA0CszMeduow5dIuQ==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "source-map-support",
+        "declaredRange": "^0.5.21",
+        "metadataVersion": "0.5.21",
+        "metadataUrl": "https://registry.npmjs.org/source-map-support/0.5.21",
+        "engines": null,
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-uBHU3L3czsIyYXKX88fdrGovxdSCoTGDRZ6SYXtSRxLZUzHg5P/66Ht6uoUlHu9EZod+inXhKo3qQgwXUT/y1w==",
+        "metadataError": null,
+        "reportedLifecycleScripts": [
+          {
+            "name": "prepublish",
+            "value": "npm run build"
+          }
+        ]
+      },
+      {
+        "name": "supertest",
+        "declaredRange": "^7.0.0",
+        "metadataVersion": "7.0.0",
+        "metadataUrl": "https://registry.npmjs.org/supertest/7.0.0",
+        "engines": {
+          "node": ">=14.18.0"
+        },
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-qlsr7fIC0lSddmA3tzojvzubYxvlGtzumcdHgPwbFWMISQwL22MhM2Y3LNt+6w9Yyx7559VW5ab70dgphm8qQA==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "tslib",
+        "declaredRange": "^2.8.1",
+        "metadataVersion": "2.8.1",
+        "metadataUrl": "https://registry.npmjs.org/tslib/2.8.1",
+        "engines": null,
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "typescript",
+        "declaredRange": "^6.0.2",
+        "metadataVersion": "6.0.2",
+        "metadataUrl": "https://registry.npmjs.org/typescript/6.0.2",
+        "engines": {
+          "node": ">=14.17"
+        },
+        "peerDependencies": null,
+        "registryIntegrity": "sha512-bGdAIrZ0wiGDo5l8c++HWtbaNCWTS4UTv7RaTH/ThVIgjkveJt83m74bBHMJkuCbslY8ixgLBVZJIOiQlQTjfQ==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "vite-tsconfig-paths",
+        "declaredRange": "^5.1.4",
+        "metadataVersion": "5.1.4",
+        "metadataUrl": "https://registry.npmjs.org/vite-tsconfig-paths/5.1.4",
+        "engines": null,
+        "peerDependencies": {
+          "vite": "*"
+        },
+        "registryIntegrity": "sha512-cYj0LRuLV2c2sMqhqhGpaO3LretdtMn/BVX4cPLanIZuwwrkVl+lK84E/miEXkCHWXuq65rhNN4rXsBcOB3S4w==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      },
+      {
+        "name": "vitest",
+        "declaredRange": "^4.1.2",
+        "metadataVersion": "4.1.2",
+        "metadataUrl": "https://registry.npmjs.org/vitest/4.1.2",
+        "engines": {
+          "node": "^20.0.0 || ^22.0.0 || >=24.0.0"
+        },
+        "peerDependencies": {
+          "vite": "^6.0.0 || ^7.0.0 || ^8.0.0",
+          "jsdom": "*",
+          "happy-dom": "*",
+          "@vitest/ui": "4.1.2",
+          "@types/node": "^20.0.0 || ^22.0.0 || >=24.0.0",
+          "@edge-runtime/vm": "*",
+          "@opentelemetry/api": "^1.9.0",
+          "@vitest/browser-preview": "4.1.2",
+          "@vitest/browser-playwright": "4.1.2",
+          "@vitest/browser-webdriverio": "4.1.2"
+        },
+        "registryIntegrity": "sha512-xjR1dMTVHlFLh98JE3i/f/WePqJsah4A0FK9cc8Ehp9Udk0AZk6ccpIZhh1qJ/yxVWRZ+Q54ocnD8TXmkhspGg==",
+        "metadataError": null,
+        "reportedLifecycleScripts": []
+      }
+    ],
+    "hookQualification": "Registry script metadata only; prepare/prepublish scripts are not evidence they execute on registry install. Published tarball content/native/install hooks and entire transitive closure uninspected."
+  },
+  "staticToolchain": {
+    "nodeVersionResource": "22.20.0",
+    "nodeExecutableBytes": 85588976,
+    "npmPackageVersion": "10.9.3",
+    "npmDeclaredNodeEngine": "^18.17.0 || >=20.5.0",
+    "files": [
+      {
+        "path": "C:\\Program Files\\nodejs\\node.exe",
+        "sha256": "fdddbf4581e046b8102815d56208d6a248950bb554570b81519a8a5dacfee95d"
+      },
+      {
+        "path": "C:\\Program Files\\nodejs\\npm.cmd",
+        "sha256": "21b46c69ad6e2f231f02a9e120f4ba6c8e75fef5a45637103002eab99f888ab8"
+      },
+      {
+        "path": "C:\\Program Files\\nodejs\\npm.ps1",
+        "sha256": "c7df1bdc2d9268a02ce678da221ae1e8471c6597a019674af7480fa9cb2f6ae2"
+      },
+      {
+        "path": "C:\\Program Files\\nodejs\\node_modules\\npm\\package.json",
+        "sha256": "972586791bd0e1ed4848addbb457889cdc5a45f4a3afc5911b1cd233f0d87458"
+      },
+      {
+        "path": "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
+        "sha256": "3ce7cba6f5128dd5f54c98b6a5036b0f850496878cc2e21044b675fe3c594e3e"
+      },
+      {
+        "path": "C:\\Program Files\\nodejs\\node_modules\\npm\\npmrc",
+        "sha256": "7766240e8b776a73e171752eefea357293336b1208837cff11dbb20c5a3ba17b"
+      },
+      {
+        "path": "C:\\Users\\venda\\.npmrc",
+        "state": "ABSENT"
+      }
+    ],
+    "configurationQualification": "Hashes only; no private configuration values disclosed. Effective env/global/user/project npm config merging, NODE_OPTIONS, signature/signer and PATH wrappers not fully admitted."
+  },
+  "officialDocumentation": {
+    "url": "https://docs.nestjs.com/first-steps",
+    "observedRuntimeMinimum": "20.19+ or 22.12+ on 22.x",
+    "observedGeneratorMinimum": "22.22.3+ or 24.15+ or 26+",
+    "compatibility": "Local 22.20.0 satisfies observed runtime floor but not current documented 22.x generator floor. Registry lower-bound @nestjs/cli 12.0.0 engine differs from current docs. No resolved compatibility claim."
+  },
+  "testRequirements": {
+    "declared": "Vitest unit/e2e/coverage scripts, Nest testing, Supertest, TypeScript/CLI build, oxlint",
+    "nativeCompatibility": "UNVERIFIED_windows_optional_native_dependencies",
+    "typescriptNodeTypes": "^24 Node typings with local Node22 needs review",
+    "projectAcceptance": "Starter hello-world tests cannot satisfy tenant/permission/MariaDB original acceptance",
+    "execution": "NONE"
+  },
+  "blockedAdmissions": [
+    "No archive/package acquisition/install/extraction or scaffold authorization",
+    "Official API rate limit prevented independent recursive Git tree/blob manifest binding",
+    "Direct @types/supertest 7.0.0 metadata returned 404; declared ^7 range not resolved",
+    "Upstream lock bytes, exact versions/integrities, engines/hooks and full transitive closure unverified",
+    "Observe runtime and Mau deploy dependencies/scripts require explicit exclusion/admission; no telemetry or deploy allowed",
+    "No MariaDB driver/ORM/migration choice, pinned DB profile or synthetic runtime fixture authority",
+    "No approved exact runtime command/branch/path/environment/budget/expiry/cleanup capability",
+    "No original SPEC acceptance or approved/enforced dependency/checkpoint eligibility"
+  ],
+  "failedEvidence": [
+    "web open api.github.com commits endpoint inaccessible",
+    "GitHub REST commits/tree returned unauthenticated rate-limit errors; no credentials used",
+    "Failed null-ref raw package metadata request returned 404 before pinned page fallback",
+    "@types/supertest 7.0.0 registry metadata returned 404"
+  ],
+  "nextAction": "Supervisor independent review of this exact packet; separately scope immutable source/lock acquisition and compatibility/profile inspection. No install or runtime permission implied.",
+  "holds": {
+    "productRuntime": "HOLD",
+    "originalAcceptance": "UNCHANGED",
+    "dag": "UNCHANGED",
+    "failedReceipts": "PRESERVED",
+    "workerAttempt": "NONE",
+    "consumedCaseReuse": false
+  },
+  "correctionReceipt": {
+    "priorArtifact": "docs/SEC_001_BACKEND_SOURCE_CANDIDATE_v1.json",
+    "priorSha256": "dad64f1e23c928a5e3c06540d5c73de6872f6d9acffcc3347c0b70628fb1ed37",
+    "reviewDisposition": "QUALIFIED_METADATA_ONLY_WITH_ONE_NARROW_ACCURACY_CORRECTION",
+    "finding": "Declared range was incorrectly null after failed registry metadata lookup",
+    "correction": "@types/supertest declaredRange restored to exact ^7.0.0 from embedded pinned package.devDependencies",
+    "preserved": "404, metadataVersion=null, registryIntegrity=null unchanged; no remote reauthentication, compatibility or security approval inferred",
+    "authorChat": "01a1e917-3e17-79a3-bee4-3cf78d949a5a"
+  }
+}
