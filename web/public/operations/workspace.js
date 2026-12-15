@@ -11,7 +11,9 @@ let communicationActors,unmountCommunications;
 let streamProfiles,unmountStream;
 let inspectionActors;
 let visitorActors;
+let equipmentActors;
 const paths = {
+  equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
   pass: '<rect x="2" y="5" width="20" height="15" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16q3-4 6 0m3-6h5m-5 4h3"/>',
   inspect: '<path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 13l3 3 5-6"/>',
   pulse: '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
@@ -49,6 +51,7 @@ labels.communications = 'Messages & radio';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
+labels.equipment = 'Equipment custody';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
 const dialog = document.querySelector('#detail');
@@ -358,7 +361,8 @@ function sitePage(i) {
     '<section class="panel below">' + head('Site patrols', 'report/' + (i + 1), 'View shift report') + patrolTable(row => row.site === i) + '</section>' +
     (communicationActors ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
     (inspectionActors ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
-    (visitorActors ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '');
+    (visitorActors ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '') +
+    (equipmentActors ? '<section class="panel below">' + head('Equipment custody','equipment/' + (i + 1),'View equipment') + '</section>' : '');
 }
 function shiftFollowUps(records) {
   return followUpOwners ? captureFollowUps(shiftId, records, sites) : undefined;
@@ -1115,7 +1119,8 @@ function render() {
   unmountCommunications = undefined;
   unmountStream?.();
   unmountStream = undefined;
-  const requested = location.hash.startsWith('#visitors/') ? 'visitors' :
+  const requested = location.hash.startsWith('#equipment/') ? 'equipment' :
+    location.hash.startsWith('#visitors/') ? 'visitors' :
     location.hash.startsWith('#inspections/') ? 'inspections' :
     location.hash.startsWith('#communications/') ? 'communications' :
     location.hash.startsWith('#responses/') ? 'responses' : location.hash.slice(1);
@@ -1155,6 +1160,7 @@ function render() {
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
+  if (view === 'equipment') renderEquipment();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
@@ -1337,6 +1343,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderEquipment() {
+  content.innerHTML = '<div class="equipment"><p role="status">Loading equipment…</p></div>';
+  const root = content.firstElementChild;
+  try {
+    if (!equipmentActors) throw new Error();
+    const {mountEquipment} = await import('./equipment.js');
+    if (root.isConnected) mountEquipment(root,{api,shiftId,sites,escapeText,badge,icon,actors:equipmentActors});
+  } catch {
+    root.innerHTML = '<p role="alert">Equipment requires the local preview server. Reload the shift to continue.</p>';
+  }
+}
+
 async function renderVisitors() {
   content.innerHTML = '<div class="visitors"><p role="status">Loading visitor log…</p></div>';
   const root = content.firstElementChild;
@@ -1911,6 +1929,15 @@ function applyShift(shift) {
   streamProfiles = shift.streamProfiles;
   inspectionActors = shift.inspectionActors;
   visitorActors = shift.visitorActors;
+  equipmentActors = shift.equipmentActors;
+  document.querySelector('a[data-view="equipment"]').hidden = !equipmentActors;
+  if (equipmentActors && !document.querySelector('#equipment-style')) {
+    const link = document.createElement('link');
+    link.id = 'equipment-style';
+    link.rel = 'stylesheet';
+    link.href = './equipment.css';
+    document.head.append(link);
+  }
   document.querySelector('a[data-view="visitors"]').hidden = !visitorActors;
   if (visitorActors && !document.querySelector('#visitors-style')) {
     const link = document.createElement('link');

@@ -12,6 +12,7 @@ import { communicationsPreview } from './communications-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
+import { equipmentPreview } from './equipment-preview.mjs';
 
 const root = new URL('../../web/public/operations/', import.meta.url);
 const api = '/api/preview/operations';
@@ -152,6 +153,8 @@ const assets = new Map([
   ['inspections.css', 'text/css'],
   ['visitors.js', 'text/javascript'],
   ['visitors.css', 'text/css'],
+  ['equipment.js', 'text/javascript'],
+  ['equipment.css', 'text/css'],
   ['example.cjs', 'text/javascript'],
 ]);
 
@@ -293,6 +296,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const communications = communicationsPreview(shift,readForm);
   const inspections = inspectionsPreview(shift,readForm,inspectionOptions);
   const visitors = visitorsPreview(shift,readForm,drillClock);
+  const equipment = equipmentPreview(shift,readForm,drillClock);
   const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
@@ -326,6 +330,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (inspectionSite) return inspections(request,Number(inspectionSite[1])-1,json);
     const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);
     if (visitorPost) return visitors(request,visitorPost[1],json);
+    const equipmentSite = /^\/api\/preview\/operations\/equipment\/([1-9]\d*)$/.exec(request.url);
+    if (equipmentSite) return equipment(request,Number(equipmentSite[1])-1,json);
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
     if (channel) return communications(request,Number(channel[1])-1,json);
     const evidenceRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/evidence(?:\/(EV-\d+)\/(preview|download))?$/.exec(request.url);
