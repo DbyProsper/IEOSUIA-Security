@@ -9,7 +9,8 @@
     "npm": "10.9.3"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.json"
+    "build": "tsc --project tsconfig.json",
+    "preview:operations": "node scripts/operations-preview.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.5.1",

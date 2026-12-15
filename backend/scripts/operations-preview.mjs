@@ -1,0 +1,480 @@
+import { createServer } from 'node:http';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import createOperationsExample from '../../web/public/operations/example.cjs';
+import { evidencePreview } from './evidence-preview.mjs';
+import { investigationPreview } from './investigation-preview.mjs';
+import { sosPreview } from './sos-preview.mjs';
+import { alertsPreview } from './alerts-preview.mjs';
+import { responsePreview } from './response-preview.mjs';
+import { communicationsPreview } from './communications-preview.mjs';
+import { eventStreamPreview } from './event-stream-preview.mjs';
+import { inspectionsPreview } from './inspections-preview.mjs';
+import { visitorsPreview } from './visitors-preview.mjs';
+
+const root = new URL('../../web/public/operations/', import.meta.url);
+const api = '/api/preview/operations';
+const priorities = ['Low', 'Medium', 'High'];
+const priorityReasons = ['New information', 'Impact reassessed', 'Initial priority corrected'];
+const reviewOutcomes = ['Issue addressed', 'No further action needed', 'Duplicate report'];
+const followUpOwners = ['Operations desk', 'Site supervisor', 'Maintenance lead'];
+const desk = 'Operations desk (demo)';
+
+// SEC-026. The desk is the simulated operator. Only the server selects its identity.
+function assignIncident(shift, incident, input) {
+  const {assigneeId, reason, version} = input;
+  if (Object.keys(input).some(key => !['shiftId','version','assigneeId','reason'].includes(key)) ||
+      typeof assigneeId !== 'string' || typeof reason !== 'string' || !reason.trim() ||
+      reason.length > 160 || /[\x00-\x1f\x7f]/.test(reason)) return 400;
+  const member = shift.incidentStaff.find(row => row.id === assigneeId && row.sites.includes(incident.site));
+  if (!member) return 403;
+  // The shift, case and history index identify the command even after later changes.
+  const prior = incident.history[version];
+  if (prior?.kind === 'assignment' && prior.assigneeId === assigneeId && prior.reason === reason.trim()) return 200;
+  if (incident.history.length !== version || incident.assignee === member.label ||
+      !['Acknowledged','Assigned','In review'].includes(incident.state)) return 409;
+  const state = incident.state === 'In review' ? 'In review' : 'Assigned';
+  incident.history.push({kind:'assignment', assigneeId, from:incident.assignee ?? null, to:member.label,
+    previousState:incident.state, state, priority:incident.priority, reason:reason.trim(),
+    actor:desk, at:new Date().toISOString()});
+  incident.state = state;
+  incident.assignee = member.label;
+  return 200;
+}
+
+// SEC-028 preview. The latest event for an action is its current state.
+function changeFollowUp(incident, version, actionId, operation, input) {
+  const prior = incident.history[version];
+  const creating = !actionId;
+  const id = creating ? 'FU-' + (version + 1) : actionId;
+  const verb = operation ?? 'create';
+  const text = (value, max) => typeof value === 'string' && value.trim().length > 0 &&
+    value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
+  let fields;
+  if (creating) {
+    const {title, owner, due} = input;
+    const date = typeof due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(due) ? Date.parse(due) : NaN;
+    if (!text(title, 100) || !followUpOwners.includes(owner) || !Number.isFinite(date) ||
+        new Date(date).toISOString().slice(0, 10) !== due || due < '2000-01-01') return 400;
+    fields = {title: title.trim(), owner, due};
+  } else {
+    const key = verb === 'close' ? 'evidence' : 'reason';
+    if (!text(input[key], 160)) return 400;
+    fields = {[key]: input[key].trim()};
+  }
+  if (prior?.kind === 'followup' && prior.actionId === id && prior.operation === verb &&
+      Object.entries(fields).every(([key, value]) => prior[key] === value)) return 200;
+  if (incident.history.length !== version) return 409;
+  if (['Awaiting review','Closed'].includes(incident.investigation?.state)) return 409;
+  if (!creating) {
+    const last = incident.history.findLast(event => event.kind === 'followup' && event.actionId === id);
+    if (!last) return 404;
+    if ((last.operation === 'close') !== (verb === 'reopen')) return 409;
+    Object.assign(fields, {title: last.title, owner: last.owner, due: last.due});
+  }
+  incident.history.push({kind: 'followup', actionId: id, operation: verb, ...fields,
+    actor: 'Operations desk (demo)', at: new Date().toISOString()});
+  return 200;
+}
+
+// SEC-025 local simulation. The actors are fixtures, never authenticated users.
+function acknowledgeBriefing(shift, input, briefing) {
+  const {staff, records, items} = briefing;
+  const {shiftId, actor, step, version, digest, commandId, note = ''} = input ?? {};
+  if (!staff.includes(actor) || !['outgoing','incoming'].includes(step) ||
+      !Number.isSafeInteger(version) || version < 0 || typeof commandId !== 'string' ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(commandId) ||
+      typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest) ||
+      typeof note !== 'string' || note.length > 500 || (step === 'incoming' && note !== '') ||
+      input.reviewed !== true) return 400;
+  if (shiftId !== shift.shiftId) return 409;
+  const prior = records.find(row => row.outgoing.commandId === commandId || row.incoming?.commandId === commandId);
+  if (prior) {
+    const ack = prior[step];
+    return ack?.commandId === commandId && ack.actor === actor && ack.version === version &&
+      ack.digest === digest && (step === 'incoming' || prior.note === note) ? 200 : 409;
+  }
+
+  const last = records.at(-1);
+  const currentVersion = last ? (last.incoming || last.outgoing).version + 1 : 0;
+  if (version !== currentVersion) return 409;
+  const reviewed = briefing.site === undefined ? items : {site:briefing.site,items};
+  const currentDigest = createHash('sha256').update(JSON.stringify(reviewed)).digest('hex');
+  if (currentDigest !== digest) return 409;
+  const ack = {actor, at:new Date().toISOString(), commandId, version, digest};
+  if (step === 'outgoing') {
+    // A changed list needs a fresh outgoing review. Keep the earlier receipt.
+    if (last && !last.incoming && last.outgoing.digest === digest) return 409;
+    if (records.length >= 100) return 409;
+    records.push({items, note, outgoing:ack});
+  } else {
+    if (!last || last.incoming || last.outgoing.actor === actor || last.outgoing.digest !== digest) return 409;
+    last.incoming = ack;
+  }
+  return 200;
+}
+
+async function readForm(request, limit = 1024) {
+  if (request.headers['content-type'] !== 'application/json') return { status: 415, error: 'JSON required' };
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > limit) return { status: 413, error: 'Form too large' };
+      chunks.push(chunk);
+    }
+    return { input: JSON.parse(Buffer.concat(chunks).toString('utf8')) };
+  } catch { return { status: 400, error: 'Invalid form' }; }
+}
+const shiftTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit',
+});
+const assets = new Map([
+  ['index.html', 'text/html'],
+  ['workspace.css', 'text/css'],
+  ['workspace.js', 'text/javascript'],
+  ['evidence.js', 'text/javascript'],
+  ['investigations.js', 'text/javascript'],
+  ['follow-up-report.js', 'text/javascript'],
+  ['sos.js', 'text/javascript'],
+  ['sos.css', 'text/css'],
+  ['alerts.js', 'text/javascript'],
+  ['alerts.css', 'text/css'],
+  ['responses.js', 'text/javascript'],
+  ['responses.css', 'text/css'],
+  ['communications.js', 'text/javascript'],
+  ['communications.css', 'text/css'],
+  ['event-stream.js', 'text/javascript'],
+  ['event-stream.css', 'text/css'],
+  ['inspections.js', 'text/javascript'],
+  ['inspections.css', 'text/css'],
+  ['visitors.js', 'text/javascript'],
+  ['visitors.css', 'text/css'],
+  ['example.cjs', 'text/javascript'],
+]);
+
+// A signed correction or status note belongs to its original occurrence.
+// Build new arrays for each review so historical receipts cannot grow on append.
+function bookThreads(entries) {
+  const roots = new Map(), byId = new Map();
+  for (const row of entries) {
+    const parent = row.correctionOf || row.handoverOf;
+    const thread = parent ? byId.get(parent) : {id:row.id, history:[], state:null};
+    if (!parent) roots.set(row.id, thread);
+    thread.history.push(row);
+    if (row.handoverState) thread.state = row.handoverState;
+    byId.set(row.id, thread);
+  }
+  return roots;
+}
+
+function shiftBriefing(shift, site, entries, records) {
+  const {incidents, sites, handover} = shift;
+  const atSite = row => site === undefined || row.site === site;
+  const items = createOperationsExample.briefingItems(incidents.filter(atSite), handover.alerts.filter(atSite), sites);
+  if (site === undefined) return {staff:handover.staff, records:handover.records, items};
+  const staff = shift.bookActors.filter(actor => actor.canWrite && actor.sites.includes(site)).map(actor => actor.label);
+  for (const thread of bookThreads(entries).values()) {
+    if (thread.state === 'Open') items.push({id:thread.id, site:sites[site].name, state:thread.state,
+      name:'Occurrence book', history:thread.history});
+  }
+  return {site, staff, records, items};
+}
+
+// SEC-024. Keep entries and site briefing receipts out of the general shift projection.
+// The caller selects a demo fixture. This does not authenticate a person.
+function occurrenceBook(shift) {
+  shift.bookActors = [
+    {id:'guard-01', label:'Guard 01', sites:[3], canWrite:true},
+    {id:'guard-02', label:'Guard 02', sites:[4], canWrite:true},
+    {id:'supervisor-01', label:'Supervisor 01', sites:shift.sites.map((_, i) => i), canWrite:true},
+    {id:'supervisor-02', label:'Supervisor 02', sites:shift.sites.map((_, i) => i), canWrite:true},
+    {id:'client-01', label:'Client 01', sites:[3], canWrite:false},
+  ];
+  const books = shift.sites.map(() => []);
+  const siteRecords = shift.sites.map(() => []);
+  const receipts = new Map();
+  return async function handleBook(request, site, json, briefing) {
+    const actor = shift.bookActors.find(row => row.id === request.headers['x-demo-actor']);
+    if (!actor?.sites.includes(site) || !books[site]) return json(403, {error:'Site unavailable'});
+    const entries = books[site];
+    if (briefing) {
+      if (!actor.canWrite) return json(403, {error:'Staff only'});
+      if (!['GET','POST'].includes(request.method)) return json(405, {error:'Method unavailable'});
+      const command = request.method === 'POST' ? await readForm(request,4096) : null;
+      if (command?.error) return json(command.status, {error:command.error});
+      const current = shiftBriefing(shift, site, entries, siteRecords[site]);
+      if (command) {
+        const input = command.input;
+        if (input?.actor !== actor.label || input.site !== site) return json(403, {error:'Invalid staff or site'});
+        const status = acknowledgeBriefing(shift, input, current);
+        if (status !== 200) return json(status, {error:'Site acknowledgment unavailable'});
+      }
+      return json(200, {shiftId:shift.shiftId, site, actor:actor.id, ...current});
+    }
+    const result = saved => ({shiftId:shift.shiftId, site, actor:actor.id, entries, saved,
+      threads:[...bookThreads(entries).values()].map(({id,state,history}) => ({id,state,lastEntry:history.at(-1).id}))});
+    if (request.method === 'GET') return json(200, result());
+    if (request.method !== 'POST') return json(405, {error:'Method unavailable'});
+    if (!actor.canWrite) return json(403, {error:'Read only'});
+    const key = request.headers['idempotency-key'];
+    const {input, status, error} = await readForm(request, 8192);
+    if (error) return json(status, {error});
+    const {shiftId, text, correctionOf = null, handoverOf = null, handoverState = null} = input ?? {};
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key) ||
+        typeof text !== 'string' || !text.trim() || text.length > 1000 ||
+        /[\x00-\x09\x0b-\x1f\x7f]/.test(text) ||
+        (correctionOf !== null && typeof correctionOf !== 'string') ||
+        (handoverOf !== null && typeof handoverOf !== 'string') ||
+        (correctionOf !== null && (handoverOf !== null || handoverState !== null)) ||
+        (handoverOf !== null ? !['Open','Resolved'].includes(handoverState) :
+          handoverState !== null && handoverState !== 'Open') ||
+        (handoverOf !== null ? typeof input.lastEntry !== 'string' : input.lastEntry !== undefined) ||
+        Object.keys(input).some(field => !['shiftId','text','correctionOf','handoverOf','handoverState','lastEntry'].includes(field))) {
+      return json(400, {error:'Invalid entry'});
+    }
+    if (shiftId !== shift.shiftId) return json(409, {error:'Shift changed'});
+    // Allocate and append synchronously after the entire command arrives.
+    const fingerprint = JSON.stringify([actor.id,site,shiftId,text,correctionOf,handoverOf,handoverState,input.lastEntry]);
+    const prior = receipts.get(key);
+    if (prior) return prior.fingerprint === fingerprint
+      ? json(200, result(prior.id)) : json(409, {error:'Submission changed'});
+    if (correctionOf !== null && !entries.some(row => row.id === correctionOf)) {
+      return json(404, {error:'Original unavailable'});
+    }
+    if (handoverOf !== null) {
+      const thread = bookThreads(entries).get(handoverOf);
+      if (!thread) return json(404, {error:'Original unavailable'});
+      if (handoverState !== (thread.state === 'Open' ? 'Resolved' : 'Open') ||
+          input.lastEntry !== thread.history.at(-1).id) return json(409, {error:'Occurrence changed'});
+    }
+    const id = 'OB-' + String(site + 1).padStart(2,'0') + '-' + String(entries.length + 1).padStart(4,'0');
+    entries.push(Object.freeze({id, author:actor.label, at:new Date().toISOString(), text:text.trim(), correctionOf,
+      ...(handoverState ? {handoverOf, handoverState} : {})}));
+    receipts.set(key, {id, fingerprint});
+    return json(201, result(id));
+  };
+}
+
+/** One local synthetic shift per server. No database, external services or credentials. */
+export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions) {
+  const creations = new Map();
+  shift.shiftId = randomUUID();
+  const handleBook = occurrenceBook(shift);
+  const eligible = new Set(['guard-01','guard-02','supervisor-01','supervisor-02']);
+  shift.incidentStaff = shift.bookActors.filter(row => eligible.has(row.id)).map(({id,label,sites}) => ({id,label,sites}));
+  const handleEvidence = evidencePreview(shift, readForm);
+  const handleInvestigation = investigationPreview(shift, readForm, createOperationsExample.tasksFor);
+  shift.priorityReasons = priorityReasons;
+  shift.reviewOutcomes = reviewOutcomes;
+  shift.followUpOwners = followUpOwners;
+  shift.handover = {
+    siteBriefings:true,
+    staff: ['Guard 01', 'Guard 02', 'Supervisor 01'],
+    alerts: [],
+    records: [],
+  };
+  // Keep the sample clock times and bind them to their most recent SAST date.
+  const now = new Date();
+  for (const incident of shift.incidents) {
+    if (incident.loggedAt) continue;
+    const reference = incident.history.length ? new Date(incident.history[0].at) : now;
+    const [hour, minute] = incident.time.split(':').map(Number);
+    const logged = new Date(reference);
+    logged.setUTCHours((hour + 24 - 2) % 24, minute, 0, 0);
+    if (logged > reference) logged.setUTCDate(logged.getUTCDate() - 1);
+    incident.loggedAt = logged.toISOString();
+  }
+  const stream = eventStreamPreview(shift,readForm,sessions);
+  const alerts = alertsPreview(shift,readForm,stream.announce);
+  const responses = responsePreview(shift,readForm,alerts);
+  const communications = communicationsPreview(shift,readForm);
+  const inspections = inspectionsPreview(shift,readForm,inspectionOptions);
+  const visitors = visitorsPreview(shift,readForm,drillClock);
+  const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
+  // Older demo shifts store the checkpoint counts in their display string.
+  shift.patrols.forEach((patrol, index) => {
+    const counts = /^(\d+) of (\d+)$/.exec(patrol.progress);
+    if (!counts || Number(counts[1]) > Number(counts[2]) || !Number(counts[2])) {
+      throw new Error('Invalid demo patrol progress');
+    }
+    patrol.id ??= 'PAT-' + String(index + 1).padStart(3, '0');
+    patrol.completed = Number(counts[1]);
+    patrol.total = Number(counts[2]);
+  });
+  const server = createServer(async (request, response) => {
+    const authority = '127.0.0.1:' + server.address().port;
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'DENY');
+    response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    function json(status, value) {
+      response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      response.end(JSON.stringify(value));
+    }
+    if (request.headers.host !== authority) return json(403, { error: 'Unexpected host' });
+    if (request.method === 'POST' && request.headers.origin !== 'http://' + authority) {
+      return json(403, { error: 'Same origin required' });
+    }
+    if (request.url === api + '/sos-drill') return sos.handle(request,json);
+    if (request.url === api + '/alerts') return alerts.handle(request,json);
+    if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
+    if (request.url === api + '/response-drill') return responses.handle(request,json);
+    const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
+    if (inspectionSite) return inspections(request,Number(inspectionSite[1])-1,json);
+    const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);
+    if (visitorPost) return visitors(request,visitorPost[1],json);
+    const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
+    if (channel) return communications(request,Number(channel[1])-1,json);
+    const evidenceRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/evidence(?:\/(EV-\d+)\/(preview|download))?$/.exec(request.url);
+    if (evidenceRoute) return handleEvidence(request,json,...evidenceRoute.slice(1));
+    if (request.url === api + '/investigations/report') return handleInvestigation(request,json,'report');
+    const investigationRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/investigation$/.exec(request.url);
+    if (investigationRoute) return handleInvestigation(request,json,investigationRoute[1]);
+    const bookRoute = /^\/api\/preview\/operations\/occurrence-book\/([1-9]\d*)(\/briefing)?$/.exec(request.url);
+    if (bookRoute) return handleBook(request, Number(bookRoute[1]) - 1, json, bookRoute[2]);
+    if (request.method === 'POST') {
+      if (request.url === api + '/handovers/acknowledge') {
+        const {input, status, error} = await readForm(request, 4096);
+        if (error) return json(status, {error});
+        if (input?.site !== undefined) return json(400, {error:'Use the site briefing'});
+        const result = acknowledgeBriefing(shift, input, shiftBriefing(shift));
+        return json(result, result === 200 ? shift : {error:'Handover acknowledgment unavailable'});
+      }
+      const changeRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/(priority|review|complete-review|follow-ups|assign)(?:\/(FU-[1-9]\d*)\/(close|reopen))?$/.exec(request.url);
+      if (changeRoute) {
+        const { input, status, error } = await readForm(request);
+        if (error) return json(status, { error });
+        const [, id, action, actionId, operation] = changeRoute;
+        if (actionId && action !== 'follow-ups') return json(404, { error: 'Unknown action' });
+        const { priority, reason, version, shiftId, outcome } = input ?? {};
+        if (!Number.isSafeInteger(version) || version < 0 || typeof shiftId !== 'string') {
+          return json(400, { error: 'Invalid incident revision' });
+        }
+        const incident = shift.incidents.find(row => row.id === id);
+        if (!incident) return json(404, { error: 'Incident not found' });
+        if (shiftId !== shift.shiftId) return json(409, { error: 'Shift changed' });
+        if (action === 'assign') {
+          const result = assignIncident(shift, incident, input);
+          return json(result, result === 200 ? shift : {error:'Incident assignment unavailable'});
+        }
+        if (action === 'follow-ups') {
+          const result = changeFollowUp(incident, version, actionId, operation, input);
+          return json(result, result === 200 ? shift : {error: 'Follow-up change unavailable'});
+        }
+        // The append-only history position binds retries to the original change.
+        const prior = incident.history[version];
+        if (action !== 'priority') {
+          const completing = action === 'complete-review';
+          if (completing ? !reviewOutcomes.includes(outcome) : outcome !== undefined) {
+            return json(400, { error: 'Invalid review outcome' });
+          }
+          const state = completing ? 'Resolved' : 'In review';
+          if (prior && !prior.kind && prior.state === state && prior.outcome === outcome) return json(200, shift);
+          const allowed = completing ? ['In review'] : ['Assigned', 'Acknowledged'];
+          if (incident.history.length !== version || !allowed.includes(incident.state)) {
+            return json(409, { error: 'Review action unavailable' });
+          }
+          incident.history.push({ state, ...(completing ? { outcome } : {}), actor:desk, at: new Date().toISOString() });
+          incident.state = state;
+          return json(200, shift);
+        }
+        if (!priorities.includes(priority) || !priorityReasons.includes(reason)) {
+          return json(400, { error: 'Invalid priority change' });
+        }
+        if (prior?.kind === 'priority' && prior.to === priority && prior.reason === reason) return json(200, shift);
+        if (incident.history.length !== version || incident.state === 'Resolved' || incident.priority === priority) {
+          return json(409, { error: 'Priority change unavailable' });
+        }
+        incident.history.push({ kind: 'priority', from: incident.priority, to: priority, reason, actor:desk, at: new Date().toISOString() });
+        incident.priority = priority;
+        return json(200, shift);
+      }
+      if (request.url === api + '/incidents') {
+        const key = request.headers['idempotency-key'];
+        if (typeof key !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
+          return json(400, { error: 'Invalid submission key' });
+        }
+        const { input, status, error } = await readForm(request);
+        if (error) return json(status, { error });
+        const { site, name, priority } = input ?? {};
+        if (!Number.isInteger(site) || !shift.sites[site] || !shift.incidentTypes.includes(name) ||
+            !priorities.includes(priority)) return json(400, { error: 'Invalid incident details' });
+        const prior = creations.get(key);
+        if (prior) {
+          if (prior.site !== site || prior.name !== name || prior.priority !== priority) {
+            return json(409, { error: 'Submission key already used' });
+          }
+          return json(200, { ...shift, createdIncidentId: prior.id });
+        }
+        if (creations.size >= 500) return json(409, { error: 'Demo shift is full' });
+        const id = 'INC-' + String(shift.incidents.length + 1).padStart(3, '0');
+        const loggedAt = new Date();
+        const record = { id, site, name, priority, state: 'Open', loggedBy:desk, time: shiftTime.format(loggedAt), loggedAt: loggedAt.toISOString(), history: [] };
+        shift.incidents.unshift(record);
+        alerts.intake(record);
+        creations.set(key, { id, site, name, priority });
+        return json(201, { ...shift, createdIncidentId: id });
+      }
+      const patrolRoute = /^\/api\/preview\/operations\/patrols\/(PAT-\d+)\/(start|checkpoints\/([1-9]\d*))$/.exec(request.url);
+      if (patrolRoute) {
+        const patrol = shift.patrols.find(row => row.id === patrolRoute[1]);
+        if (!patrol) return json(404, { error: 'Patrol not found' });
+        if (patrolRoute[2] === 'start') {
+          if (patrol.state === 'Scheduled') patrol.state = 'In progress';
+          return json(200, shift);
+        }
+        const checkpoint = Number(patrolRoute[3]);
+        if (patrol.state === 'Scheduled' || checkpoint > patrol.total || checkpoint > patrol.completed + 1) {
+          return json(409, { error: 'Checkpoint is unavailable' });
+        }
+        if (checkpoint > patrol.completed) {
+          patrol.completed = checkpoint;
+          patrol.progress = checkpoint + ' of ' + patrol.total;
+          if (checkpoint === patrol.total) patrol.state = 'Complete';
+        }
+        return json(200, shift);
+      }
+      const match = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/(acknowledge|resolve)$/.exec(request.url);
+      const incident = match && shift.incidents.find(i => i.id === match[1]);
+      if (!incident) return json(404, { error: 'Incident not found' });
+      const [from, to] = match[2] === 'resolve' ? ['Acknowledged', 'Resolved'] : ['Open', 'Acknowledged'];
+      if (incident.state === to) return json(200, shift);
+      if (incident.state !== from) return json(409, { error: 'The incident status has changed' });
+      incident.history.push({ state: to, actor:desk, at: new Date().toISOString() });
+      incident.state = to;
+      return json(200, shift);
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method unavailable' });
+    if (request.url === api) return json(200, shift);
+    const pathname = request.url.split('?')[0];
+    const key = pathname === '/' || pathname === '/operations/' ? 'index.html'
+      : pathname.replace(/^\/(?:operations\/)?/, '');
+    const mime = assets.get(key);
+    if (!mime) return json(404, { error: 'Page not found' });
+    try {
+      let body = await readFile(new URL(key, root), 'utf8');
+      if (key === 'index.html') {
+        body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
+      }
+      response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
+      response.end(request.method === 'HEAD' ? undefined : body);
+    } catch {
+      return json(503, { error: 'Preview asset unavailable' });
+    }
+  });
+  server.once('close',sos.dispose);
+  stream.attach(server);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', resolve);
+  });
+  return server;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const server = await startOperationsPreview();
+  console.log('Security operations preview at http://127.0.0.1:' + server.address().port + '/');
+}

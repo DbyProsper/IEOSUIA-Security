@@ -1,0 +1,54 @@
+.rail nav a[data-view="sos"] {color:#ffd6c8;background:#402f28}
+.rail nav a[data-view="sos"]:hover,.rail nav a[data-view="sos"][aria-current] {background:#643e30;color:#fff}
+.sos {font-size:14px;line-height:1.5}
+.drill-banner,.drill-alert {border:1px solid #e5ceaf;background:#fffaee;color:#64401b;padding:14px 18px;border-radius:10px}
+.drill-banner {display:flex;gap:12px;align-items:center}
+.drill-banner svg {width:25px;height:25px;flex:none}
+.drill-tools,.drill-heading {display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.drill-tools {margin:18px 0}
+.sos label {font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px}
+.sos select,.sos .filter {padding:9px 12px;border:1px solid #bfcfc5;border-radius:6px;background:white;font-size:14px;font-weight:500;color:#193a2d}
+.drill-switch {margin-right:auto}
+.drill-switch input {width:18px;height:18px;accent-color:var(--green)}
+.sos button:disabled,.sos select:disabled {opacity:.65;cursor:default}
+#drill-notice:not(:empty) {margin-bottom:16px}
+#drill-notice>p {font-weight:600;padding:8px 0}
+.drill-alert {background:#fff0ed;color:#802d20;border-color:#edc3b9}
+.drill-alert button {margin-top:10px}
+.drill-grid {display:grid;gap:18px;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}
+.drill-grid>div {display:grid;gap:16px;min-width:0}
+.drill-card,.drill-policy,.drill-past {padding:22px}
+.drill-card {border-top:4px solid #ac4233}
+.drill-card h3 {font-size:23px;letter-spacing:-.04em;margin-top:22px}
+.drill-card p,.drill-policy p,.drill-events p {color:#53665b}
+.drill-stage {font-weight:600;background:#f4f7f4;padding:13px 15px;margin:20px 0;border-radius:7px}
+#drill-countdown {font-size:18px;color:#873821;font-variant-numeric:tabular-nums}
+.drill-raise {display:flex;justify-content:center;gap:12px;align-items:center;padding:20px 12px;font-size:21px;font-weight:650;color:white;background:#aa392e;border:0;border-radius:9px;width:100%}
+.drill-raise:hover {background:#902e23}
+.drill-raise svg {width:26px;height:26px}
+.drill-raise+p {margin-top:9px;text-align:center;font-size:13px}
+.drill-card .primary-action {width:100%;padding:14px;font-size:16px}
+.drill-card form {display:grid;gap:14px}
+.drill-card label {display:grid;gap:5px}
+.drill-card select {width:100%;min-width:0}
+.drill-grid .pill {font-size:12px;padding:3px 10px}
+.drill-policy p,.drill-past details {margin-top:10px}
+.drill-past summary {cursor:pointer;color:var(--green);font-weight:600}
+.drill-events {list-style:none;margin:6px 22px 22px;padding:0}
+.drill-events li {padding:0 0 22px 22px;position:relative;border-left:2px solid #d9e6dd}
+.drill-events li:last-child {padding-bottom:0;border-color:transparent}
+.drill-events li::before {content:"";position:absolute;left:-6px;top:5px;width:10px;height:10px;background:var(--green);border-radius:50%}
+.drill-events p {margin-top:3px;font-size:13px}
+.drill-past .drill-events {margin:15px 6px}
+@media(max-width:890px) {
+  .drill-grid {grid-template-columns:minmax(0,1fr)}
+  .drill-grid>div:first-child {display:contents}
+  .drill-policy {order:2}
+}
+@media(max-width:550px) {
+  .drill-tools label:first-child {width:100%}
+  .drill-tools select {flex:1}
+  .drill-banner {align-items:start;padding:12px}
+  .drill-card,.drill-policy,.drill-past {padding:16px}
+  .drill-tools {gap:10px}
+}

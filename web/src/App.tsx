@@ -77,6 +77,7 @@ export function App({ fixtureMode }: { fixtureMode: boolean }) {
       <a className="brand" href="#main" aria-label="IEOSUIA Security branches"><span className="brand-mark" aria-hidden="true">S</span>
         <span>IEOSUIA <strong>Security</strong></span></a>
       <p className="nav-caption">WORKSPACE</p>
+      <a className="brand" href="/operations/index.html" style={{ fontSize: 13, marginBottom: 14 }}>Operations overview</a>
       <a className="nav-active" href="#main" aria-current="page"><span aria-hidden="true">▦</span> Branches</a>
       <div className="sidebar-note"><span className="status-dot" aria-hidden="true"></span> Local foundation
         <p>Active branches only. Live identity integration is pending.</p></div>

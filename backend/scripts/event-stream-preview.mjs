@@ -1,0 +1,133 @@
+// SEC-033. In-memory published events for selectable demo sessions only.
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { acceptStream } from './stream-socket.mjs';
+
+const pageSize = 6;
+const actions = {new:'Alert raised',claim:'Alert claimed',acknowledge:'Alert acknowledged',
+  resolve:'Alert resolved',reopen:'Alert reopened',reassign:'Alert reassigned',escalate:'Alert escalated',note:'Alert note added'};
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const samples = ['Shift briefing available','Training register updated','Equipment check logged','Site report received'];
+
+export function demoSessions(sites) {
+  const all = sites.map(({name},index) => ({id:String(index+1),name}));
+  return [
+    {id:'operator-01',company:'A',label:'Operator 01',sites:[all[3],all[0]]},
+    {id:'manager-01',company:'A',label:'Operations manager',sites:all},
+    {id:'manager-02',company:'B',label:'Operations manager',sites:[{id:'1',name:'Hillcrest Plaza'}]},
+  ];
+}
+
+export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.sites)) {
+  const secret = randomBytes(32), log = [], clients = new Set(), commands = new Map();
+  const path = '/api/preview/operations/events';
+  // Only the demo selector is public. Site lists travel on the scoped socket.
+  shift.streamProfiles = sessions.map(({id,company,label}) => ({id,company,label}));
+  function scope(session,site) {
+    const p = sessions.find(s => s.id === session && !s.revoked);
+    if (!p || !p.sites.length || (site !== 'all' && !p.sites.some(s => s.id === site))) return;
+    const allowed = p.sites.filter(s => site === 'all' || s.id === site);
+    const identity = JSON.stringify([shift.shiftId,p.company,session,site,p.sites.map(s => s.id)]);
+    return {identity,company:p.company,session,site,allowed};
+  }
+  const cursor = (s,n) => n + '.' + createHmac('sha256',secret).update(s.identity + ':' + n).digest('base64url');
+  function position(s,token) {
+    const n = Number(token.split('.')[0]);
+    return Number.isSafeInteger(n) && n >= 0 && token === cursor(s,n) ? n : -1;
+  }
+  function visible(s,e) {
+    return s.company === e.company && s.allowed.some(site => site.id === e.site);
+  }
+  function packet(s,rows,start,end,type) {
+    return {type,session:s.session,site:s.site,shiftId:shift.shiftId,company:s.company,
+      ...(['snapshot','ready'].includes(type) ? {sites:s.allowed} : {}),
+      start,end,cursor:cursor(s,end),older:start ? cursor(s,start) : null,
+      rows:rows.slice(start,end).map(({company,...row},i) => ({...row,seq:start+i+1,
+        siteName:s.allowed.find(site => site.id === row.site).name}))};
+  }
+  function active(client) {
+    const {s,ws} = client;
+    if (scope(s.session,s.site)?.identity === s.identity) return true;
+    clients.delete(client);
+    ws.close(4403);
+    return false;
+  }
+  function publish(company,site,fields) {
+    const event = {company,site,id:randomUUID(),publishedAt:new Date().toISOString(),...fields};
+    log.push(event);
+    for (const client of clients) {
+      if (!active(client) || !visible(client.s,event)) continue;
+      client.rows.push(event);
+      const n = client.rows.length;
+      client.ws.send(packet(client.s,client.rows,n-1,n,'update'));
+    }
+    return event.id;
+  }
+  // Project only approved display fields. Exclude note contents and all command keys.
+  function announce(row,response) {
+    const event = response ?? row.history.at(-1);
+    publish('A',String(row.site+1),{category:response ? 'Response' : 'Alert',
+      title:response ? 'Response ' + response.state.toLowerCase().replaceAll('_',' ') : actions[event.action],
+      reference:response?.reference ?? row.id,detail:row.name,priority:row.priority,
+      at:event.at,version:event.version,actor:event.actor});
+  }
+  function sample(company,site) {
+    const index = log.filter(e => e.company === company && e.site === site && e.category === 'Training').length;
+    return publish(company,site,{category:'Training',title:samples[index%samples.length],
+      reference:'DEMO-' + site + '-' + (index+1),detail:'Simulated site update',priority:null,
+      at:new Date().toISOString(),version:1,actor:'Demo feed'});
+  }
+  sample('B','1');
+
+  async function handle(request,json) {
+    if (request.method !== 'POST') return json(405,{error:'Method unavailable'});
+    const {input,error,status} = await readForm(request);
+    if (error) return json(status,{error});
+    const {shiftId,site,before} = input ?? {};
+    const s = scope(request.headers['x-demo-actor'],site);
+    if (!s || shiftId !== shift.shiftId) return json(403,{error:'Stream unavailable'});
+    const invalid = () => json(400,{error:'Invalid stream request'});
+    if (request.url === path + '/history') {
+      if (typeof before !== 'string' || Object.keys(input).length !== 3) return invalid();
+      const end = position(s,before);
+      const rows = log.filter(e => visible(s,e));
+      if (end <= 0 || end > rows.length) return json(409,{error:'Invalid history position'});
+      return json(200,packet(s,rows,Math.max(0,end-pageSize),end,'history'));
+    }
+    const key = request.headers['idempotency-key'];
+    if (!uuid.test(key ?? '') || Object.keys(input).length !== 2) return invalid();
+    const prior = commands.get(key);
+    if (prior && prior.identity !== s.identity || !prior && commands.size >= 1000)
+      return json(409,{error:'Sample unavailable'});
+    if (!prior) commands.set(key,{identity:s.identity,id:sample(s.company,s.allowed[0].id)});
+    return json(200,{id:commands.get(key).id});
+  }
+  function attach(server) {
+    server.on('upgrade',(request,socket,head) => {
+      if (!request.url.startsWith(path + '?') || clients.size >= 32) return socket.destroy();
+      const ws = acceptStream(request,socket,head,'127.0.0.1:' + server.address().port);
+      if (!ws) return;
+      const params = new URLSearchParams(request.url.slice(path.length+1));
+      const s = scope(params.get('session'),params.get('site'));
+      if (!s || params.get('shift') !== shift.shiftId || params.size !== 4 || !params.has('after')) return ws.close(4403);
+      const rows = log.filter(e => visible(s,e));
+      const after = params.get('after');
+      const start = after ? position(s,after) : Math.max(0,rows.length-pageSize);
+      if (start < 0 || start > rows.length) return ws.close(4409);
+      // Snapshot, replay and registration are synchronous. Catch up in bounded batches.
+      for (let i=start;i<rows.length;i+=pageSize) {
+        if (!ws.send(packet(s,rows,i,Math.min(i+pageSize,rows.length),after ? 'replay' : 'snapshot'))) return;
+      }
+      if (!ws.send(packet(s,rows,rows.length,rows.length,'ready'))) return;
+      const client = {s,ws,rows,socket};
+      clients.add(client);
+      socket.on('close',() => clients.delete(client));
+    });
+    const heartbeat = setInterval(() => {
+      for (const c of clients) if (active(c)) c.ws.send({type:'heartbeat',end:c.rows.length});
+    },3000);
+    heartbeat.unref();
+    server.once('close',() => clearInterval(heartbeat));
+    server.on('preview-stop',() => { for (const c of clients) c.socket.destroy(); });
+  }
+  return {handle,announce,attach};
+}

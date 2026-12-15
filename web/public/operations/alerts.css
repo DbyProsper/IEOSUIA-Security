@@ -1,0 +1,64 @@
+.alerts {font-size:14px}
+#aq-response:empty {display:none}
+.alerts button:not(.primary-action),.alerts select,.alerts input:not([type=checkbox]) {color:#203f32;background:white;border:1px solid #cddad1;border-radius:7px;padding:9px 13px;font:inherit;min-width:0}
+.alerts button:not(:disabled):not(.primary-action):hover {background:#f5f8f2}
+.alerts button:disabled,.alerts input:disabled,.alerts select:disabled {cursor:default;opacity:.62}
+.aq-toolbar,.aq-toolbar label,.aq-actions,.aq-heading,.aq-owner,#aq-filters,.aq-row>span:first-child {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.aq-toolbar {gap:18px;margin-bottom:18px}
+.aq-toolbar label {font-size:13px;font-weight:600}
+.aq-toolbar select {font-weight:400}
+.aq-toolbar input {accent-color:var(--green);width:17px;height:17px;margin:0}
+#aq-sync {margin-left:auto;color:var(--green);font-size:12px;font-weight:600}
+#aq-sync::before {content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin-right:7px}
+#aq-sync.aq-paused {color:#a04d20}
+#aq-message:not(:empty) {padding:11px 16px;margin-bottom:14px;border-radius:8px;background:#e4f3e8;color:#18553a}
+#aq-message.aq-warning {background:#fff1db;color:#764215}
+.aq-layout {display:grid;grid-template-columns:minmax(335px, 2fr) minmax(0,3fr);gap:18px;align-items:start}
+.aq-inbox {overflow:hidden}
+#aq-filters {padding:12px;gap:4px}
+#aq-filters button {border:0;padding:8px 10px;color:var(--muted);font-weight:600;font-size:13px}
+#aq-filters b {font-size:12px;margin-left:3px}
+#aq-filters [aria-pressed=true] {background:var(--rail);color:white}
+#aq-rows {max-height:64vh;overflow:auto}
+#aq-rows .aq-row {width:100%;padding:17px 20px;display:block;border:0;border-radius:0;border-top:1px solid var(--line);text-align:left;color:var(--muted);font-size:13px}
+#aq-rows .aq-row[aria-pressed=true] {background:#edf5eb;box-shadow:inset 4px 0 var(--green)}
+#aq-rows .aq-row:focus-visible {outline-offset:-4px}
+.aq-row>span:first-child,.aq-heading {font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.aq-row time {margin-left:auto;font-weight:400}
+.aq-row strong {display:block;margin:9px 0 2px;color:var(--rail);font-size:16px}
+.aq-line {display:block;margin-top:10px;color:#295440;font-weight:600;font-size:12px}
+.aq-detail {padding:22px;overflow-wrap:anywhere}
+.aq-heading {justify-content:space-between;color:var(--muted)}
+.aq-heading a {color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.aq-detail h2 {font-size:23px;letter-spacing:-.035em;margin:14px 0 4px}
+.aq-detail p,.aq-owner,.aq-guide,.aq-detail small {color:var(--muted);font-size:13px}
+.aq-owner {margin-top:18px;gap:6px}
+.aq-owner strong {color:var(--rail)}
+.aq-work {padding:15px;background:#f5f8f3;border-radius:8px;margin:15px 0 22px;display:grid;gap:12px}
+.aq-work label {display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.aq-work #aq-note {font-weight:400;width:100%}
+.aq-work button {justify-self:start;font-weight:600}
+.aq-detail h3 {font-size:15px}
+.aq-detail ol {padding:0;margin:16px 0 0;list-style:none}
+.aq-detail li {position:relative;padding:0 0 15px 16px;margin-left:4px;border-left:2px solid var(--line);font-size:13px}
+.aq-detail li:last-child {border-color:transparent;padding-bottom:0}
+.aq-detail li::before {content:"";position:absolute;top:5px;left:-5px;width:8px;height:8px;border-radius:50%;background:var(--green)}
+.aq-detail li p {color:var(--rail);margin:3px 0}
+.aq-detail small {display:block;margin-top:2px;font-size:12px}
+.aq-guide {margin-top:16px}
+@media (max-width:900px) {
+  .aq-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+  .aq-toolbar {gap:12px}
+  #aq-rows {max-height:245px}
+  #aq-rows .aq-row {padding:12px 16px}
+}
+@media (max-width:560px) {
+  .aq-toolbar label:first-child {width:100%}
+  .aq-toolbar select {flex:1}
+  #aq-sync {margin-left:0;order:3;width:100%}
+  #aq-refresh {margin-left:auto}
+  #aq-filters {gap:2px;padding:8px}
+  #aq-filters button {padding:8px}
+  .aq-detail {padding:16px}
+  .aq-work {padding:12px}
+}

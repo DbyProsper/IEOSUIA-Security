@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#132821">
+  <title>Operations overview · IEOSUIA Security</title>
+  <link rel="stylesheet" href="./workspace.css">
+  <script defer src="./example.cjs"></script>
+  <script defer src="./workspace.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="rail">
+      <a class="brand" href="#overview" aria-label="IEOSUIA Security overview"><span class="crest" data-icon="shield"></span><span>IEOSUIA<small>SECURITY</small></span></a>
+      <div class="rail-group"><p class="label">WORKSPACE</p><nav id="nav" aria-label="Workspace">
+        <a href="#overview" data-view="overview"><i data-icon="dashboard"></i>Overview</a>
+        <a href="#stream" data-view="stream" hidden><i data-icon="pulse"></i>Live feed</a>
+        <a href="#sos" data-view="sos" hidden><i data-icon="alert"></i>SOS drill</a>
+        <a href="#alerts" data-view="alerts" hidden><i data-icon="bell"></i>Alert queue</a>
+        <a href="#responses" data-view="responses" hidden><i data-icon="people"></i>Response drill</a>
+        <a href="#communications" data-view="communications" hidden><i data-icon="chat"></i>Messages &amp; radio</a>
+        <a href="#sites" data-view="sites"><i data-icon="sites"></i>Sites</a>
+        <a href="#inspections" data-view="inspections" hidden><i data-icon="inspect"></i>Inspections</a>
+        <a href="#visitors" data-view="visitors" hidden><i data-icon="pass"></i>Visitor log</a>
+        <a href="#incidents" data-view="incidents"><i data-icon="alert"></i>Incident log</a>
+        <a href="#board" data-view="board"><i data-icon="board"></i>Incident board</a>
+        <a href="#activity" data-view="activity"><i data-icon="activity"></i>Incident activity</a>
+        <a href="#investigations" data-view="investigations" hidden><i data-icon="investigate"></i>Investigations</a>
+        <a href="#follow-ups" data-view="follow-ups" hidden><i data-icon="tasks"></i>Follow-ups</a>
+        <a href="#patrols" data-view="patrols"><i data-icon="route"></i>Patrols</a>
+        <a href="#occurrence-book" data-view="occurrence-book" hidden><i data-icon="book"></i>Occurrence book</a>
+        <a href="#handover" data-view="handover"><i data-icon="handover"></i>Shift handover</a>
+        <a href="#report" data-view="report"><i data-icon="report"></i>Shift report</a>
+      </nav></div>
+      <div class="rail-bottom"><span class="avatar">OD</span><div>Operations desk<small>Local workspace</small></div></div>
+    </aside>
+    <div class="body">
+      <header class="top"><div>Workspace <span>/</span> <b id="crumb">Overview</b></div><div class="preview"><span></span>Design preview</div></header>
+      <main id="main" tabindex="-1">
+        <div class="intro"><div><p class="label accent">CONTROL ROOM</p><h1 id="title">Operations overview</h1></div><div class="intro-actions"><div class="date"><i data-icon="calendar"></i>12 Dec 2026</div><button id="new-incident" class="primary-action" hidden>Log incident</button></div></div>
+        <div id="content"></div>
+        <footer>IEOSUIA Security <span>Simulated operations data · SAST</span></footer>
+      </main>
+    </div>
+  </div>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-top"><p class="label accent" id="detail-type"></p><button id="close" class="icon-button" aria-label="Close details">×</button></div>
+    <h2 id="detail-title"></h2>
+    <div id="detail-body"></div>
+    <div id="review-fields" hidden>
+      <label for="review-outcome">Review outcome</label>
+      <select id="review-outcome" required aria-describedby="review-help"></select>
+      <small id="review-help">Completing the review resolves this incident.</small>
+    </div>
+    <p id="action-status" role="status"></p>
+    <div class="detail-actions">
+      <button id="assign-detail" class="primary-action" hidden>Assign incident</button>
+      <button id="acknowledge" hidden>Acknowledge incident</button>
+      <button id="start-review" class="filter" hidden>Start review</button>
+      <button id="follow-incident" class="filter" hidden>Follow incident</button>
+    </div>
+  </dialog>
+  <template id="book-form">
+  <dialog id="book-editor" aria-labelledby="book-title">
+    <div class="dialog-top"><h2 id="book-title">Add entry</h2><button class="icon-button" aria-label="Cancel entry">×</button></div>
+    <p class="meta"></p>
+    <blockquote hidden></blockquote>
+    <form>
+      <fieldset>
+        <label>Entry details<textarea rows="5" required maxlength="1000" aria-describedby="book-help" placeholder="Describe what happened at this site"></textarea></label>
+        <label class="carry-check" hidden><input type="checkbox"> Carry into handover until resolved</label>
+        <small id="book-help">Use fictional details only. Your demo name and the time will be recorded. Corrections create a separate entry.</small>
+        <button class="primary-action" type="submit">Sign and save</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
+  </dialog>
+  </template>
+  <dialog id="briefing-editor" aria-labelledby="briefing-title">
+    <div class="dialog-top"><h2 id="briefing-title">Review handover</h2><button class="icon-button" aria-label="Cancel acknowledgment">×</button></div>
+    <p class="meta" id="briefing-context"></p>
+    <div id="briefing-items"></div>
+    <form>
+      <fieldset>
+        <label id="briefing-note">Briefing note (optional)<textarea rows="2" maxlength="500" placeholder="Use fictional details only"></textarea></label>
+        <label><span id="briefing-role"></span><select required aria-labelledby="briefing-role"></select></label>
+        <label class="briefing-check"><input type="checkbox" required> I have reviewed all items in this briefing.</label>
+        <button class="primary-action" type="submit">Confirm acknowledgment</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="follow-up-editor" aria-labelledby="follow-up-title">
+    <div class="dialog-top"><h2 id="follow-up-title">Add follow-up</h2><button class="icon-button" aria-label="Cancel follow-up">×</button></div>
+    <p id="follow-up-context"></p>
+    <form>
+      <fieldset>
+        <div id="new-task">
+          <label>Incident<select name="incident" required></select></label>
+          <label>Action<input name="title" required maxlength="100" placeholder="Check the repair log"></label>
+          <label>Owner<select name="owner" required></select></label>
+          <label>Due date (SAST)<input type="date" name="due" required min="2000-01-01" max="9999-12-31"></label>
+        </div>
+        <label id="task-detail"><span></span><input name="detail" required maxlength="160"></label>
+        <small>Use fictional details only. Saved for this demo shift. No notifications are sent.</small>
+        <button class="primary-action" type="submit">Save follow-up</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="assignment-editor" aria-labelledby="assignment-title" aria-describedby="assignment-context">
+    <div class="dialog-top"><h2 id="assignment-title">Assign incident</h2><button class="icon-button" aria-label="Cancel assignment">×</button></div>
+    <p id="assignment-context"></p>
+    <form>
+      <fieldset>
+        <label>Assign to<select name="assigneeId" required autofocus></select></label>
+        <label>Reason<input name="reason" required maxlength="160" placeholder="e.g. Taking over the evening shift"></label>
+        <small>Only demo staff for this site are listed. Operations desk will appear in case history. No notifications are sent.</small>
+        <button type="submit" class="primary-action">Save assignment</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="priority-editor" aria-labelledby="priority-title">
+    <div class="dialog-top"><h2 id="priority-title">Change priority</h2><button type="button" id="cancel-priority" class="icon-button" aria-label="Cancel priority change">×</button></div>
+    <p id="priority-context"></p>
+    <form id="priority-form">
+      <fieldset>
+        <label>New priority<select name="priority" required></select></label>
+        <label>Reason for change<select name="reason" required></select></label>
+        <button class="primary-action" type="submit">Save priority</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="intake" aria-labelledby="intake-title">
+    <div class="dialog-top"><h2 id="intake-title">Log incident</h2><button type="button" id="cancel-intake" class="icon-button" aria-label="Close incident form">×</button></div>
+    <form id="intake-form">
+      <fieldset>
+        <label>Site<select name="site" required></select></label>
+        <label>Incident type<select name="name" required></select></label>
+        <label>Priority<select name="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
+        <button class="primary-action" type="submit">Save incident</button>
+      </fieldset>
+      <p id="intake-status" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>

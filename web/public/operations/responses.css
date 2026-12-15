@@ -1,0 +1,70 @@
+.responses {font-size:14px}
+.rd-tools,.rd-info,.rd-buttons,.rd-ref,.rd-tools label {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rd-tools {gap:18px}
+.rd-tools label {font-size:13px;font-weight:600;min-width:0}
+.responses button:not(.primary-action),.rd-tools select {padding:9px 12px;font:inherit;font-weight:500;background:white;border:1px solid #cbd8cf;color:#203f32;border-radius:7px;min-width:0}
+.rd-tools button,.rd-info a {margin-left:auto}
+.responses button:hover:not(:disabled) {filter:brightness(.95)}
+.responses :disabled {opacity:.6;cursor:default}
+.rd-info {color:var(--muted);font-size:13px;margin:14px 0 20px}
+#rd-feedback:not(:empty) {padding:10px 14px;background:#e5efe1;color:#254931;border-radius:7px;margin-bottom:14px}
+#rd-board {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(360px,1fr);align-items:start;gap:18px}
+.rd-case {overflow:hidden}
+.rd-status,.rd-summary,.rd-empty {padding:22px}
+.rd-empty {grid-column:1/-1}
+.rd-ref {color:var(--green);font-size:12px;font-weight:650;letter-spacing:.025em}
+.responses h2 {margin:12px 0 6px;font-size:23px;line-height:1.2;letter-spacing:-.035em;overflow-wrap:anywhere}
+.responses p,.rd-meta {font-size:13px;color:var(--muted)}
+.rd-summary svg {width:15px;height:15px;vertical-align:-2px}
+.rd-map {position:relative;height:clamp(185px,17vw,295px)}
+.rd-map canvas {width:100%;height:100%;display:block}
+.rd-map span {position:absolute;display:grid;place-items:center;transform:translate(-50%,-60%);background:var(--rail);border:2px solid white;border-radius:50%;color:white;width:31px;height:31px;box-shadow:0 0 0 6px #15664925}
+.rd-map small {position:absolute;bottom:9px;left:10px;padding:4px 8px;border-radius:4px;background:white;color:var(--muted)}
+.rd-meta {display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:18px 22px}
+.rd-meta strong {display:block;color:var(--rail);font-size:16px;margin-top:4px}
+.rd-meta small {font-size:12px}
+.rd-steps,.rd-log {list-style:none;padding:0;margin:16px 0 0}
+.rd-steps {display:flex;gap:4px}
+.rd-steps li {flex:1;text-align:center;color:var(--muted);font-size:11px}
+.rd-steps li::before {display:block;content:"";height:5px;margin-bottom:7px;border-radius:5px;background:#e4eae3}
+.rd-steps .reached::before,.rd-log li::before {background:var(--green)}
+.rd-steps [aria-current] {font-weight:700;color:var(--green)}
+.rd-action {padding:16px;margin:20px 0;background:#f2f6ef;border-radius:8px}
+.rd-action p {color:#2b4d3e}
+.rd-action button {margin-top:12px}
+.rd-status h3 {font-size:15px;margin-bottom:8px}
+.rd-log li {position:relative;border-left:2px solid var(--line);padding:0 0 14px 16px;margin-left:4px;font-size:13px}
+.rd-log li:last-child {padding-bottom:0;border-color:transparent}
+.rd-log li::before {content:"";position:absolute;border-radius:50%;width:8px;height:8px;top:5px;left:-5px}
+.rd-log small {display:block;font-size:12px;color:var(--muted);margin-top:3px}
+.responses dialog h2 {margin:0}
+.responses dialog p {margin:16px 0}
+.rd-buttons {justify-content:flex-end}
+@media(max-width:960px) {
+  #rd-board {grid-template-columns:minmax(0,1fr)}
+  .rd-tools {gap:10px}
+  .rd-tools label:nth-child(2) {order:3;width:100%}
+  .rd-tools select {flex:1}
+  .rd-map {height:160px}
+  .rd-status,.rd-summary,.rd-empty,.rd-meta {padding:16px}
+  .rd-info {margin-bottom:12px}
+}
+@media(max-width:540px) {
+  .rd-case,.rd-status {display:contents}
+  #rd-board {gap:0}
+  #rd-board .rd-summary {background:white;border:1px solid var(--line);border-radius:10px 10px 0 0}
+  .rd-status>.rd-ref {display:none}
+  #rd-state,.rd-steps,.rd-action,.rd-history,.rd-meta {margin:0;padding:12px 16px;background:white;border-inline:1px solid var(--line)}
+  .rd-steps {padding-block:0}
+  .rd-action {border-radius:0}
+  .rd-map {order:1}
+  .rd-meta {order:2;border-bottom:1px solid var(--line);border-radius:0 0 10px 10px}
+  .rd-history {order:3;border:1px solid var(--line);border-radius:10px;margin-top:12px}
+  .rd-tools label {flex-wrap:nowrap}
+  .rd-info svg {display:none}
+  .rd-info a {margin-left:0}
+  .rd-steps li {font-size:10px}
+  .rd-map {height:133px}
+  .rd-meta strong {font-size:14px}
+  .rd-meta {padding:12px 16px}
+}
