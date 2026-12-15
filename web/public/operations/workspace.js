@@ -13,6 +13,7 @@ let inspectionActors;
 let visitorActors;
 let equipmentActors;
 let fleetActors;
+let tripActors,unmountTrips;
 const paths = {
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
   equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
@@ -55,6 +56,7 @@ labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
 labels.equipment = 'Equipment custody';
 labels.vehicles = 'Vehicle register';
+labels.trips = 'Vehicle trips';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
 const dialog = document.querySelector('#detail');
@@ -1122,6 +1124,8 @@ function render() {
   unmountCommunications = undefined;
   unmountStream?.();
   unmountStream = undefined;
+  unmountTrips?.();
+  unmountTrips = undefined;
   const requested = location.hash.startsWith('#equipment/') ? 'equipment' :
     location.hash.startsWith('#visitors/') ? 'visitors' :
     location.hash.startsWith('#inspections/') ? 'inspections' :
@@ -1165,6 +1169,7 @@ function render() {
   if (view === 'visitors') renderVisitors();
   if (view === 'equipment') renderEquipment();
   if (view === 'vehicles') renderVehicles();
+  if (view === 'trips') renderTrips();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
@@ -1347,13 +1352,25 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderTrips() {
+  content.innerHTML = '<div class="trips"><p role="status">Loading trips…</p></div>';
+  const root = content.firstElementChild;
+  try {
+    if (!tripActors) throw new Error();
+    const {mountTrips} = await import('./trips.js');
+    if (root.isConnected) unmountTrips = mountTrips(root,{api,shiftId,sites,escapeText,badge,icon,drawMap,actors:tripActors});
+  } catch {
+    root.innerHTML = '<p role="alert">Vehicle trips unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderVehicles() {
   content.innerHTML = '<div class="fleet"><p role="status">Loading vehicles…</p></div>';
   const root = content.firstElementChild;
   try {
     if (!fleetActors) throw new Error();
     const {mountVehicles} = await import('./vehicles.js');
-    if (root.isConnected) mountVehicles(root,{api,shiftId,escapeText,badge,icon,actors:fleetActors});
+    if (root.isConnected) mountVehicles(root,{api,shiftId,escapeText,badge,icon,actors:fleetActors,hasTrips:!!tripActors});
   } catch {
     root.innerHTML = '<p role="alert">Vehicle register unavailable. Reload the local preview.</p>';
   }
@@ -1947,6 +1964,15 @@ function applyShift(shift) {
   visitorActors = shift.visitorActors;
   equipmentActors = shift.equipmentActors;
   fleetActors = shift.fleetActors;
+  tripActors = shift.tripActors;
+  document.querySelector('a[data-view="trips"]').hidden = !tripActors;
+  if (tripActors && !document.querySelector('#trips-style')) {
+    const link = document.createElement('link');
+    link.id = 'trips-style';
+    link.rel = 'stylesheet';
+    link.href = './trips.css';
+    document.head.append(link);
+  }
   document.querySelector('a[data-view="vehicles"]').hidden = !fleetActors;
   if (fleetActors && !document.querySelector('#fleet-style')) {
     const link = document.createElement('link');

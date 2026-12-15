@@ -51,7 +51,7 @@ function seed(now) {
   return ledger;
 }
 
-export function vehiclesPreview(shift,readForm,clock) {
+export function vehiclesPreview(shift,readForm,clock,reservations=new Map()) {
   let ledger;
   const receipts=new Map();
   shift.fleetActors=[
@@ -59,7 +59,12 @@ export function vehiclesPreview(shift,readForm,clock) {
     {id:'fleet-02',label:'Fleet officer · South',role:'fleet_officer',branches:['south'],company},
     {id:'manager-01',label:'Operations manager',role:'operations_manager',branches:['north','south'],company},
   ];
-  return async (request,branch,json)=>{
+  function list(branch,now) {
+    ledger??=seed(now);
+    return [...ledger.values()].filter(r=>r.company===company && r.branch===branch)
+      .map(r=>({plate:r.plate,model:r.model,version:r.version,state:condition(r,sastDay(now)).state}));
+  }
+  const handle=async (request,branch,json)=>{
     const requestId=randomUUID();
     const fail=(status,error)=>json(status,{requestId,error});
     const denied=()=>fail(403,'Vehicle or action unavailable for this branch and role.');
@@ -84,11 +89,11 @@ export function vehiclesPreview(shift,readForm,clock) {
       if (!row.hold) choices.push('hold');
       else if (condition({...row,hold:null},today).state==='Active') choices.push('release');
       choices.push('retire');
-      return choices;
+      return reservations.has(row.plate)?choices.filter(k=>k!=='transfer' && k!=='retire'):choices;
     }
     function result(receipt=null) {
       const rows=[...ledger.values()].filter(row=>visible(row) && row.branch===branch).map(row=>({
-        ...row,...condition(row,today),actions:actions(row),
+        ...row,...condition(row,today),actions:actions(row),reserved:reservations.has(row.plate),
         history:row.history.filter(h=>actor.branches.includes(h.branch) &&
           (!h.destination || actor.branches.includes(h.destination))),
       }));
@@ -146,4 +151,5 @@ export function vehiclesPreview(shift,readForm,clock) {
     receipts.set(key,{signature,receipt:event});
     result(event);
   };
+  return {handle,list};
 }

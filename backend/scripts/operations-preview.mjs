@@ -14,6 +14,7 @@ import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
 import { equipmentPreview } from './equipment-preview.mjs';
 import { vehiclesPreview } from './vehicles-preview.mjs';
+import { tripsPreview } from './trips-preview.mjs';
 
 const root = new URL('../../web/public/operations/', import.meta.url);
 const api = '/api/preview/operations';
@@ -158,6 +159,8 @@ const assets = new Map([
   ['equipment.css', 'text/css'],
   ['vehicles.js', 'text/javascript'],
   ['vehicles.css', 'text/css'],
+  ['trips.js', 'text/javascript'],
+  ['trips.css', 'text/css'],
   ['example.cjs', 'text/javascript'],
 ]);
 
@@ -300,7 +303,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const inspections = inspectionsPreview(shift,readForm,inspectionOptions);
   const visitors = visitorsPreview(shift,readForm,drillClock);
   const equipment = equipmentPreview(shift,readForm,drillClock);
-  const vehicles = vehiclesPreview(shift,readForm,drillClock);
+  const reservations = new Map();
+  const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
+  const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
   const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
@@ -337,7 +342,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const equipmentSite = /^\/api\/preview\/operations\/equipment\/([1-9]\d*)$/.exec(request.url);
     if (equipmentSite) return equipment(request,Number(equipmentSite[1])-1,json);
     const fleetBranch = /^\/api\/preview\/operations\/vehicles\/([a-z]+)$/.exec(request.url);
-    if (fleetBranch) return vehicles(request,fleetBranch[1],json);
+    if (fleetBranch) return vehicles.handle(request,fleetBranch[1],json);
+    const tripBranch = /^\/api\/preview\/operations\/trips\/([a-z]+)$/.exec(request.url);
+    if (tripBranch) return trips(request,tripBranch[1],json);
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
     if (channel) return communications(request,Number(channel[1])-1,json);
     const evidenceRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/evidence(?:\/(EV-\d+)\/(preview|download))?$/.exec(request.url);

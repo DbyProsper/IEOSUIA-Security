@@ -9,6 +9,7 @@
 .fleet button:hover {filter:brightness(.965)}
 .fleet input:focus-visible {outline:3px solid var(--green);outline-offset:2px}
 .fl-tools .primary-action {margin-left:auto}
+.fleet a[href="#trips"] {color:var(--green);font-weight:600;align-self:center}
 .fl-layout {display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:20px;align-items:start}
 .fl-tabs {gap:4px;padding:12px}
 .fl-tabs button[data-view-mode] {border:none;flex:1;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);padding-inline:3px}

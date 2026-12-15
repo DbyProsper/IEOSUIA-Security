@@ -10,7 +10,7 @@ const past={register:'Registered',inspect:'Inspection',service:'Service complete
   transfer:'Transferred',hold:'Taken off service',release:'Returned to service',retire:'Retired'};
 const tone=state=>({'New':'warn','Off service':'high','Retired':'high','Service due':'warn'})[state]||'';
 
-export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors}) {
+export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,hasTrips}) {
   let actor=actors[0],branch=actor.branches[0],data,plate,calendar=false,kind,busy=false,pending;
   const find=s=>root.querySelector(s);
   const current=()=>data.rows.find(r=>r.plate===plate);
@@ -20,6 +20,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors})
       <label>Demo role<select id="fl-role">${actors.map(a=>option(a.id,a.label,a===actor)).join('')}</select></label>
       <label>Branch<select id="fl-branch">${actor.branches.map(b=>option(b,branchName(b),b===branch)).join('')}</select></label>
       <button data-refresh>Refresh</button>
+      ${hasTrips?'<a href="#trips">Vehicle trips →</a>':''}
       ${actor.role==='fleet_officer'?'<button class="primary-action" data-action="register">+ Add vehicle</button>':''}
     </div>`;
   }
@@ -89,6 +90,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors})
       <div class="fl-km">${icon('vehicles')}<strong>${km(r.km)}</strong></div></div>
       <div class="fl-body">
         ${!r.retired && (r.warnings.length||r.hold)?`<div class="fl-warning">${icon('alert')} ${[...r.warnings,r.hold].filter(Boolean).map(e).join(' · ')}</div>`:''}
+        ${r.reserved?'<p>Reserved for a trip. Finish or cancel it before transfer or retirement. <a href="#trips">View trips →</a></p>':''}
         ${r.state==='New'?'<p>Record a passing inspection to activate this vehicle.</p>':''}
         ${r.retired?'':`<dl>
         <div><dt>Next service</dt><dd>${day(r.due)} or ${km(r.dueKm)}</dd></div>
