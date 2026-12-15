@@ -12,7 +12,9 @@ let streamProfiles,unmountStream;
 let inspectionActors;
 let visitorActors;
 let equipmentActors;
+let fleetActors;
 const paths = {
+  vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
   equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
   pass: '<rect x="2" y="5" width="20" height="15" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16q3-4 6 0m3-6h5m-5 4h3"/>',
   inspect: '<path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 13l3 3 5-6"/>',
@@ -52,6 +54,7 @@ labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
 labels.equipment = 'Equipment custody';
+labels.vehicles = 'Vehicle register';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
 const dialog = document.querySelector('#detail');
@@ -1161,6 +1164,7 @@ function render() {
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
   if (view === 'equipment') renderEquipment();
+  if (view === 'vehicles') renderVehicles();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
@@ -1343,6 +1347,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderVehicles() {
+  content.innerHTML = '<div class="fleet"><p role="status">Loading vehicles…</p></div>';
+  const root = content.firstElementChild;
+  try {
+    if (!fleetActors) throw new Error();
+    const {mountVehicles} = await import('./vehicles.js');
+    if (root.isConnected) mountVehicles(root,{api,shiftId,escapeText,badge,icon,actors:fleetActors});
+  } catch {
+    root.innerHTML = '<p role="alert">Vehicle register unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderEquipment() {
   content.innerHTML = '<div class="equipment"><p role="status">Loading equipment…</p></div>';
   const root = content.firstElementChild;
@@ -1930,6 +1946,15 @@ function applyShift(shift) {
   inspectionActors = shift.inspectionActors;
   visitorActors = shift.visitorActors;
   equipmentActors = shift.equipmentActors;
+  fleetActors = shift.fleetActors;
+  document.querySelector('a[data-view="vehicles"]').hidden = !fleetActors;
+  if (fleetActors && !document.querySelector('#fleet-style')) {
+    const link = document.createElement('link');
+    link.id = 'fleet-style';
+    link.rel = 'stylesheet';
+    link.href = './vehicles.css';
+    document.head.append(link);
+  }
   document.querySelector('a[data-view="equipment"]').hidden = !equipmentActors;
   if (equipmentActors && !document.querySelector('#equipment-style')) {
     const link = document.createElement('link');
