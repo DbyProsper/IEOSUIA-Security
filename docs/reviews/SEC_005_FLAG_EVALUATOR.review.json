@@ -1,0 +1,25 @@
+{
+  "component": "SEC-005 isolated flag evaluator",
+  "date": "2026-12-12",
+  "implementer": "DELL coordinator (/root)",
+  "reviewer": "/root/local_pm_reviewer",
+  "sourceSha256": {
+    "backend/src/platform/settings/feature-flags.ts": "ad7fd2c131790fe77959a11e2ac1efc895ef751a9a53826d05610f9175a29e52",
+    "backend/src/platform/settings/feature-flags.spec.ts": "9b38e5648f01d381a37e309d2b964b40c8167e1a3d7745379481b05294b80b9d"
+  },
+  "toolchain": {
+    "node": "26.14.0",
+    "typescript": "5.8.3",
+    "nodeTypes": "22.16.5",
+    "compileScope": "Evaluator and unit test only, strict NodeNext"
+  },
+  "cases": [
+    "A known unsafe flag with no organization setting is disabled.",
+    "Company A can enable a known flag while Company B remains disabled.",
+    "An unknown flag stays disabled even with an explicit true override."
+  ],
+  "implementerRun": { "passed": 3, "failed": 0, "skipped": 0 },
+  "independentRerun": { "passed": 3, "failed": 0, "skipped": 0 },
+  "reviewVerdict": "PASS",
+  "limits": "Synthetic in-memory settings only. The caller supplies the resolved organization ID. Persistence, authorization, audit logging, and full SEC-005 acceptance remain outstanding."
+}
