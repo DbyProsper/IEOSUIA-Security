@@ -14,6 +14,7 @@ let visitorActors;
 let equipmentActors;
 let fleetActors;
 let tripActors,unmountTrips;
+let leaveActors;
 const paths = {
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
   equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
@@ -57,6 +58,7 @@ labels.visitors = 'Visitor & contractor log';
 labels.equipment = 'Equipment custody';
 labels.vehicles = 'Vehicle register';
 labels.trips = 'Vehicle trips';
+labels.leave = 'Leave & availability';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
 const dialog = document.querySelector('#detail');
@@ -1170,6 +1172,7 @@ function render() {
   if (view === 'equipment') renderEquipment();
   if (view === 'vehicles') renderVehicles();
   if (view === 'trips') renderTrips();
+  if (view === 'leave') renderLeave();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
@@ -1352,6 +1355,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderLeave() {
+  content.innerHTML = '<div class="leave"><p role="status">Loading leave calendar…</p></div>';
+  const root = content.firstElementChild;
+  try {
+    if (!leaveActors) throw new Error();
+    const {mountLeave} = await import('./leave.js');
+    if (root.isConnected) mountLeave(root,{api,shiftId,escapeText,badge,icon,actors:leaveActors});
+  } catch {
+    root.innerHTML = '<p role="alert">Leave unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderTrips() {
   content.innerHTML = '<div class="trips"><p role="status">Loading trips…</p></div>';
   const root = content.firstElementChild;
@@ -1965,6 +1980,15 @@ function applyShift(shift) {
   equipmentActors = shift.equipmentActors;
   fleetActors = shift.fleetActors;
   tripActors = shift.tripActors;
+  leaveActors = shift.leaveActors;
+  document.querySelector('a[data-view="leave"]').hidden = !leaveActors;
+  if (leaveActors && !document.querySelector('#leave-style')) {
+    const link = document.createElement('link');
+    link.id = 'leave-style';
+    link.rel = 'stylesheet';
+    link.href = './leave.css';
+    document.head.append(link);
+  }
   document.querySelector('a[data-view="trips"]').hidden = !tripActors;
   if (tripActors && !document.querySelector('#trips-style')) {
     const link = document.createElement('link');

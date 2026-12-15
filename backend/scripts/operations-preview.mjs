@@ -15,6 +15,7 @@ import { visitorsPreview } from './visitors-preview.mjs';
 import { equipmentPreview } from './equipment-preview.mjs';
 import { vehiclesPreview } from './vehicles-preview.mjs';
 import { tripsPreview } from './trips-preview.mjs';
+import { leavePreview } from './leave-preview.mjs';
 
 const root = new URL('../../web/public/operations/', import.meta.url);
 const api = '/api/preview/operations';
@@ -161,6 +162,8 @@ const assets = new Map([
   ['vehicles.css', 'text/css'],
   ['trips.js', 'text/javascript'],
   ['trips.css', 'text/css'],
+  ['leave.js', 'text/javascript'],
+  ['leave.css', 'text/css'],
   ['example.cjs', 'text/javascript'],
 ]);
 
@@ -306,6 +309,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const reservations = new Map();
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
+  const leave = leavePreview(shift,readForm,drillClock);
   const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
@@ -345,6 +349,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (fleetBranch) return vehicles.handle(request,fleetBranch[1],json);
     const tripBranch = /^\/api\/preview\/operations\/trips\/([a-z]+)$/.exec(request.url);
     if (tripBranch) return trips(request,tripBranch[1],json);
+    const leaveBranch = /^\/api\/preview\/operations\/leave\/([a-z]+)$/.exec(request.url);
+    if (leaveBranch) return leave(request,leaveBranch[1],json);
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
     if (channel) return communications(request,Number(channel[1])-1,json);
     const evidenceRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/evidence(?:\/(EV-\d+)\/(preview|download))?$/.exec(request.url);
