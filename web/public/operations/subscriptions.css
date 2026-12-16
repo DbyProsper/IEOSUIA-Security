@@ -1,0 +1,50 @@
+.subscriptions{container-type:inline-size;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.subscriptions [hidden],.subscriptions [role=status]:empty{display:none}
+.subscriptions .sub-tools,.subscriptions .sub-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.subscriptions .sub-tools{justify-content:start;align-items:end;margin-bottom:20px}
+.subscriptions .sub-tools label{flex:0 1 240px}
+.subscriptions .sub-tools p{margin:0 0 10px auto;color:var(--green);font-weight:600;font-size:13px}
+.subscriptions label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.subscriptions :is(button,select){min-height:43px;max-width:100%;min-width:0;border-radius:8px;border:1px solid #bdcec3;background:white;color:#17392d;font-weight:600;font-size:14px;padding:9px 13px}
+.subscriptions select{width:100%;font-weight:400}
+.subscriptions button:hover{background:#eef7ea}
+.subscriptions :focus-visible{outline:3px solid #22865c;outline-offset:3px}
+.subscriptions [inert],.subscriptions button:disabled{opacity:.6;cursor:default}
+.subscriptions h2{font-size:20px;letter-spacing:-.025em;line-height:1.3}
+.subscriptions p{font-size:14px;color:var(--muted);line-height:1.55}
+.subscriptions .sub-grid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr);gap:18px}
+.subscriptions .sub-card,.subscriptions .sub-hero{padding:clamp(18px,2.4cqw,30px);border:1px solid var(--line);border-radius:14px;background:white}
+.subscriptions .sub-hero{background:radial-gradient(ellipse at 100% 0,#396747,transparent 75%),var(--rail);color:white;display:flex;flex-direction:column;border:none}
+.subscriptions .sub-hero svg{color:#d6f6a9}
+.subscriptions .sub-badge,.subscriptions .sub-tag{font-size:13px;color:#204529;background:#d6f6a9;padding:5px 12px;border-radius:24px}
+.subscriptions .sub-tag{background:#e5f2dd}
+.subscriptions .sub-badge:not(.ACTIVE){background:#e4ede8}
+.subscriptions .sub-badge.SUSPENDED{background:#ffedce;color:#733d15}
+.subscriptions .sub-hero p,.subscriptions .sub-foot{color:#d2e6d6;font-size:14px}
+.subscriptions .sub-hero .sub-row{margin-bottom:26px}
+.subscriptions .sub-hero h2{font-size:29px;margin:4px 0 10px}
+.subscriptions .sub-foot{margin-top:auto;padding-top:18px}
+.subscriptions .sub-foot:before{content:"";display:block;height:1px;background:#517261;margin-bottom:16px}
+.subscriptions .sub-foot strong{color:white}
+.subscriptions .sub-checkout>*+*{margin-top:14px}
+.subscriptions .sub-checkout h2+p{margin-top:6px}
+.subscriptions .sub-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:14px;margin-top:22px}
+.subscriptions button.sub-plan{display:grid;gap:8px;padding:17px;text-align:left;background:#f7faf5}
+.subscriptions button.sub-plan:hover{border-color:var(--green);background:#f0f8e9}
+.subscriptions .sub-plan strong{font-size:28px;letter-spacing:-.025em}
+.subscriptions .sub-plan span{color:var(--green);margin-top:8px}
+.subscriptions .sub-checkout>button{width:100%}
+.subscriptions .sub-checkout>button:not([data-op=discard]){background:var(--green);color:white;border:none}
+.subscriptions .sub-checkout>button:enabled:hover:not([data-op=discard]){background:#104e38}
+.subscriptions [role=status],.subscriptions .sub-wait,.subscriptions .sub-alert{padding:11px 15px;background:#e2f4da;color:#215339;border-radius:8px;font-size:14px;font-weight:600}
+.subscriptions [role=status]{margin-bottom:16px}
+.subscriptions .sub-wait{background:#edf2ed;color:#334f3c;font-weight:400}
+.subscriptions .sub-alert{background:#ffedce;color:#733d15}
+.subscriptions .sub-history{margin-top:18px}
+.subscriptions .sub-history h2{margin-bottom:12px}
+.subscriptions h3{margin:22px 0 10px;font-size:16px}
+.subscriptions details{border-top:1px solid var(--line);font-size:14px}
+.subscriptions summary{cursor:pointer;padding:13px 0}
+.subscriptions details p:last-child{margin-bottom:14px}
+@container (max-width:740px){.subscriptions .sub-grid{grid-template-columns:1fr}.subscriptions .sub-hero .sub-row{margin-bottom:14px}}
+@container (max-width:575px){.subscriptions .sub-tools p{margin:0;width:100%}.subscriptions .sub-tools label{flex:1 1 172px}}
