@@ -16,6 +16,7 @@ import { subscriptionsPreview } from './subscriptions-preview.mjs';
 import { mapsPreview } from './maps-preview.mjs';
 import { offlinePreview } from './offline-preview.mjs';
 import { privacyPreview } from './privacy-preview.mjs';
+import { slaPreview } from './sla-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
@@ -173,6 +174,8 @@ const assets = new Map([
   ['offline.css', 'text/css'],
   ['privacy.js', 'text/javascript'],
   ['privacy.css', 'text/css'],
+  ['sla.js', 'text/javascript'],
+  ['sla.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -357,6 +360,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     patrol.total = Number(counts[2]);
   });
   const qr = qrPreview(shift,readForm,drillClock);
+  const sla = slaPreview(shift,readForm,drillClock);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
     response.setHeader('Cache-Control', 'no-store');
@@ -379,6 +383,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/maps') return maps(request,json);
     if (request.url === api+'/offline-sync') return offline(request,json);
     if (request.url === api+'/location-policy') return privacy(request,json);
+    if (request.url === api+'/automation-rules') return sla.handle(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
@@ -483,6 +488,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
         const loggedAt = new Date();
         const record = { id, site, name, priority, state: 'Open', loggedBy:desk, time: shiftTime.format(loggedAt), loggedAt: loggedAt.toISOString(), history: [] };
         shift.incidents.unshift(record);
+        sla.intake(record);
         alerts.intake(record);
         creations.set(key, { id, site, name, priority });
         return json(201, { ...shift, createdIncidentId: id });
@@ -500,9 +506,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
           return json(409, { error: 'Checkpoint is unavailable' });
         }
         if (checkpoint > patrol.completed) {
+          sla.evaluate(patrol.site);
           patrol.completed = checkpoint;
           patrol.progress = checkpoint + ' of ' + patrol.total;
           if (checkpoint === patrol.total) patrol.state = 'Complete';
+          sla.evaluate(patrol.site);
         }
         return json(200, shift);
       }
@@ -512,8 +520,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       const [from, to] = match[2] === 'resolve' ? ['Acknowledged', 'Resolved'] : ['Open', 'Acknowledged'];
       if (incident.state === to) return json(200, shift);
       if (incident.state !== from) return json(409, { error: 'The incident status has changed' });
+      sla.evaluate(incident.site);
       incident.history.push({ state: to, actor:desk, at: new Date().toISOString() });
       incident.state = to;
+      sla.evaluate(incident.site);
       return json(200, shift);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method unavailable' });
@@ -535,6 +545,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     }
   });
   server.once('close',sos.dispose);
+  server.once('close',sla.dispose);
   stream.attach(server);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
