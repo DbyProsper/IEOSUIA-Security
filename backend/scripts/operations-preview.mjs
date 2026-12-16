@@ -11,6 +11,7 @@ import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
 import { notificationsPreview } from './notifications-preview.mjs';
 import { qrPreview } from './qr-preview.mjs';
+import { billingPreview } from './billing-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
@@ -158,6 +159,8 @@ const assets = new Map([
   ['notifications.css', 'text/css'],
   ['qr.js', 'text/javascript'],
   ['qr.css', 'text/css'],
+  ['billing.js', 'text/javascript'],
+  ['billing.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -321,7 +324,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
   const leave = leavePreview(shift,readForm,drillClock);
-  const archive = operationsArchive(portalExample());
+  const portal = portalExample();
+  const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
+  const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
   const analytics = analyticsPreview(actor=>operationsScope(archive,actor));
   const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
@@ -353,6 +358,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url.startsWith(reportPath)) return analytics(request,json);
     if (request.url === api+'/notifications') return notifications(request,json);
     if (request.url === api+'/qr-adapter') return qr(request,json);
+    if (request.url === api+'/billing-integration') return billing(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

@@ -1,0 +1,53 @@
+.billing{container-type:inline-size;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.billing [hidden],.billing [role=status]:empty{display:none}
+.billing .bill-tools,.billing .bill-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.billing .bill-tools{align-items:end;justify-content:start;flex-wrap:wrap;margin-bottom:20px}
+.billing label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.billing .bill-tools label{flex:0 1 220px}
+.billing .bill-tools label+label{flex-basis:340px}
+.billing :is(select,button){font-size:14px;background:white;border:1px solid #bdcec3;border-radius:8px;min-height:43px;padding:9px 13px;color:#15372b;font-weight:600;min-width:0}
+.billing select{width:100%;font-weight:400}
+.billing :focus-visible{outline:3px solid #22865c;outline-offset:3px}
+.billing button:hover{background:#eaf3e6}
+.billing button:disabled,.billing [inert]{opacity:.65}
+.billing [role=status],.billing .bill-pill{background:#e2f4da;color:#215339;padding:10px 14px;border-radius:8px;font-size:14px;font-weight:600;margin-bottom:16px}
+.billing .bill-pill{margin:0;padding:5px 11px;border-radius:18px;font-size:12px}
+.billing .warn{background:#ffedce;color:#733d15}
+.billing .bill-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px}
+.billing .bill-sheet,.billing .bill-hand,.billing .bill-log{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.billing .bill-pad,.billing .bill-band{padding:clamp(18px,2.3cqw,30px)}
+.billing .bill-band{display:flex;justify-content:space-between;align-items:start;background:linear-gradient(118deg,var(--rail),#2c5743);color:white}
+.billing .bill-band strong{display:block;font-size:32px;letter-spacing:-.035em;margin-top:3px}
+.billing .bill-band svg{color:#caf4a1}
+.billing h2{font-size:20px;letter-spacing:-.025em;line-height:1.3}
+.billing p{font-size:14px;color:var(--muted);line-height:1.55}
+.billing .bill-band p{color:#d7eada}
+.billing h2+p{margin-top:5px}
+.billing .bill-line{font-size:14px;margin-top:8px}
+.billing .bill-line strong{text-align:right}
+.billing .bill-lines{border-block:1px dashed #c8d5ca;padding:5px 0 14px;margin:18px 0 14px}
+.billing .bill-lines p{font-size:13px}
+.billing .bill-lines .bill-line+.bill-line{margin-top:14px}
+.billing .bill-total .bill-line{font-weight:700;font-size:17px;color:var(--green);margin-top:12px}
+.billing .bill-hand{display:flex;flex-direction:column}
+.billing .bill-hand>.bill-line{margin:0;flex-wrap:wrap}
+.billing ol{display:flex;list-style:none;margin:28px 0 18px;padding:0;position:relative;justify-content:space-between}
+.billing ol:before{content:"";position:absolute;left:10%;right:10%;top:16px;background:var(--line);height:2px}
+.billing li{position:relative;display:grid;justify-items:center;gap:7px;font-size:13px;color:var(--muted);font-weight:600}
+.billing li span{display:grid;place-items:center;width:34px;height:34px;background:#edf1ed;border-radius:50%;border:3px solid white}
+.billing li[aria-current],.billing .complete{color:var(--green)}
+.billing li[aria-current] span{color:white;background:var(--green)}
+.billing .complete span{background:#d4f3b6}
+.billing .bill-next{margin:16px 0 22px;padding-top:20px;border-top:1px solid var(--line)}
+.billing .bill-next p{color:#364d43;font-size:15px}
+.billing .bill-action{background:var(--green);color:white;width:100%;margin-top:18px;border:none}
+.billing .bill-action:hover{background:#104e38}
+.billing .bill-receipt{margin-bottom:16px}
+.billing .bill-note{margin-top:auto;padding:13px 16px;background:#f1f5f0;border-radius:8px;font-size:13px;color:#425a4b}
+.billing .bill-log{margin-top:18px}
+.billing .bill-log h2{margin-bottom:12px;font-size:17px}
+.billing details{border-top:1px solid var(--line);font-size:14px}
+.billing summary{padding:12px 0;cursor:pointer}
+.billing details p:last-child{margin-bottom:12px}
+@container (max-width:760px){.billing .bill-grid{grid-template-columns:minmax(0,1fr)}.billing .bill-tools label+label{flex:1 1 260px}}
+@container (max-width:550px){.billing .bill-tools label,.billing .bill-tools label+label{flex:1 1 100%}.billing .bill-line{gap:6px}.billing li{font-size:12px}}

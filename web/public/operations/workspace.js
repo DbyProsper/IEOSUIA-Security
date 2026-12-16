@@ -18,8 +18,10 @@ let leaveActors;
 let analyticsActors,unmountAnalytics;
 let notificationActors,unmountNotifications;
 let qrActors,unmountQr;
+let billingActors,unmountBilling;
 const paths = {
   qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4m4 0h3m0-7v-1"/>',
+  billing: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6"/>',
   notifications: '<path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/>',
   analytics: '<path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/>',
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
@@ -60,6 +62,7 @@ labels.responses = 'Response drill';
 labels.communications = 'Messages & radio';
 labels.notifications = 'SMS & push';
 labels.qr = 'QR credentials';
+labels.billing = 'Client billing';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1137,6 +1140,8 @@ function render() {
   unmountNotifications = undefined;
   unmountQr?.();
   unmountQr = undefined;
+  unmountBilling?.();
+  unmountBilling = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1183,6 +1188,7 @@ function render() {
   if (view === 'communications') renderCommunications();
   if (view === 'notifications') renderNotifications();
   if (view === 'qr') renderQr();
+  if (view === 'billing') renderBilling();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1373,6 +1379,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderBilling() {
+  content.innerHTML='<section class="billing"><p role="status">Loading charges…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!billingActors) throw new Error();
+    const {mountBilling}=await import('./billing.js');
+    if(root.isConnected) unmountBilling=mountBilling(root,billingActors);
+  } catch {
+    root.innerHTML='<p role="alert">Billing unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderQr() {
   content.innerHTML='<section class="qr"><p role="status">Loading credentials…</p></section>';
   const root=content.firstElementChild;
@@ -2038,6 +2056,8 @@ function applyShift(shift) {
   analyticsActors = shift.analyticsActors;
   notificationActors = shift.notificationActors;
   qrActors = shift.qrActors;
+  billingActors = shift.billingActors;
+  document.querySelector('a[data-view="billing"]').hidden = !billingActors;
   document.querySelector('a[data-view="qr"]').hidden = !qrActors;
   document.querySelector('a[data-view="notifications"]').hidden = !notificationActors;
   document.querySelector('a[data-view="analytics"]').hidden = !analyticsActors;
