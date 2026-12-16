@@ -9,6 +9,7 @@ import { sosPreview } from './sos-preview.mjs';
 import { alertsPreview } from './alerts-preview.mjs';
 import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
+import { notificationsPreview } from './notifications-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
@@ -152,6 +153,8 @@ const assets = new Map([
   ['responses.css', 'text/css'],
   ['communications.js', 'text/javascript'],
   ['communications.css', 'text/css'],
+  ['notifications.js', 'text/javascript'],
+  ['notifications.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -307,6 +310,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const alerts = alertsPreview(shift,readForm,stream.announce);
   const responses = responsePreview(shift,readForm,alerts);
   const communications = communicationsPreview(shift,readForm);
+  const notifications = notificationsPreview(shift,readForm,drillClock);
   const inspections = inspectionsPreview(shift,readForm,inspectionOptions);
   const visitors = visitorsPreview(shift,readForm,drillClock);
   const equipment = equipmentPreview(shift,readForm,drillClock);
@@ -343,6 +347,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       return json(403, { error: 'Same origin required' });
     }
     if (request.url.startsWith(reportPath)) return analytics(request,json);
+    if (request.url === api+'/notifications') return notifications(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

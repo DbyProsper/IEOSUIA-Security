@@ -16,7 +16,9 @@ let fleetActors;
 let tripActors,unmountTrips;
 let leaveActors;
 let analyticsActors,unmountAnalytics;
+let notificationActors,unmountNotifications;
 const paths = {
+  notifications: '<path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/>',
   analytics: '<path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/>',
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
   equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
@@ -54,6 +56,7 @@ labels.sos = 'SOS drill';
 labels.alerts = 'Alert queue';
 labels.responses = 'Response drill';
 labels.communications = 'Messages & radio';
+labels.notifications = 'SMS & push';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1127,6 +1130,8 @@ function render() {
   unmountResponses = undefined;
   unmountCommunications?.();
   unmountCommunications = undefined;
+  unmountNotifications?.();
+  unmountNotifications = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1171,6 +1176,7 @@ function render() {
   if (view === 'alerts') renderAlerts();
   if (view === 'responses') renderResponses();
   if (view === 'communications') renderCommunications();
+  if (view === 'notifications') renderNotifications();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1361,6 +1367,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderNotifications() {
+  content.innerHTML='<section class="notify"><p role="status">Loading notifications…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!notificationActors) throw new Error();
+    const {mountNotifications}=await import('./notifications.js');
+    if(root.isConnected) unmountNotifications=mountNotifications(root,notificationActors);
+  } catch {
+    root.innerHTML='<p role="alert">Notifications unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderAnalytics() {
   content.innerHTML = '<section class="analytics"><p role="status">Loading analytics…</p></section>';
   const root=content.firstElementChild;
@@ -2000,6 +2018,8 @@ function applyShift(shift) {
   tripActors = shift.tripActors;
   leaveActors = shift.leaveActors;
   analyticsActors = shift.analyticsActors;
+  notificationActors = shift.notificationActors;
+  document.querySelector('a[data-view="notifications"]').hidden = !notificationActors;
   document.querySelector('a[data-view="analytics"]').hidden = !analyticsActors;
   document.querySelector('a[data-view="leave"]').hidden = !leaveActors;
   if (leaveActors && !document.querySelector('#leave-style')) {
