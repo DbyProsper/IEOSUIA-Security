@@ -1,0 +1,103 @@
+import {randomUUID} from 'node:crypto';
+
+// SEC-047. Isolated transport receipts for synthetic events. No operational side effects.
+const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const kinds=['incident','checkpoint','clock','sos'];
+const exact=(obj,keys)=>obj && typeof obj==='object' && !Array.isArray(obj) &&
+  Object.keys(obj).length===keys.length && keys.every(k=>Object.hasOwn(obj,k));
+const validId=id=>typeof id==='string' && uuid.test(id);
+const fingerprint=e=>JSON.stringify([e.id,e.seq,e.at,e.kind]);
+
+export function offlineExample(now) {
+  return ['A','B'].map((org,i)=>({
+    org,site:i?4:1,device:'Demo handset '+org,owner:'guard-'+org,expires:now+86400000,
+    actors:['guard','supervisor'].map(role=>({id:role+'-'+org,role,org,site:i?4:1,
+      label:(role==='guard'?'Guard':'Supervisor')+' · '+org})),
+    rows:[],commands:new Map(),version:1,revocation:null
+  }));
+}
+function classify(rows,event,now) {
+  if (event.at>now+60000 || (rows.length && rows.at(-1).event.at>event.at)) return 'CLOCK_SKEW';
+  if (event.kind==='clock') return 'MISSING_EVIDENCE';
+  if (event.kind==='checkpoint' && rows.some(r=>r.event.kind==='checkpoint')) return 'REPEAT_SCAN';
+  if (event.kind==='sos' && rows.some(r=>r.event.kind==='sos')) return 'REPEAT_DRILL';
+  return null;
+}
+
+export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock())) {
+  shift.offlineActors=groups.flatMap(g=>g.actors.map(({id,role,label})=>
+    ({id,role,label,site:g.site,device:g.device})));
+  return async (req,json)=>{
+    const requestId=randomUUID();
+    const fail=(status,code,extra={})=>json(status,{requestId,code,...extra});
+    const deny=()=>fail(403,'UNAVAILABLE');
+    if (!['GET','POST'].includes(req.method)) return fail(405,'METHOD_UNAVAILABLE');
+    const form=req.method==='POST'?await readForm(req,1536):null;
+    if (form?.error) return fail(form.status,'INVALID_COMMAND');
+    const id=req.headers['x-demo-actor'];
+    const g=groups.find(group=>group.actors.some(a=>a.id===id));
+    const actor=g?.actors.find(a=>a.id===id);
+    if (!actor || actor.revoked || actor.org!==g.org || actor.site!==g.site ||
+        !['guard','supervisor'].includes(actor.role)) return deny();
+    const guard=actor.role==='guard';
+    if (guard && actor.id!==g.owner) return deny();
+    const now=clock(),blocked=g.revocation?'REVOKED':now>=g.expires?'EXPIRED':null;
+    const context={shiftId:shift.shiftId,device:g.device,site:g.site};
+    const result=(receipt=null,replay=false)=>json(200,{...context,actor:id,requestId,receipt,replay,
+      version:g.version,blocked:g.revocation?'REVOKED':blocked,expires:g.expires,
+      revocation:g.revocation,rows:guard && blocked?[]:g.rows});
+    if (!form) return result();
+    if (guard && blocked) return fail(403,'DEVICE_'+blocked);
+    const b=form.input,key=req.headers['idempotency-key'];
+    const invalid=()=>fail(400,'INVALID_COMMAND');
+    const ops={sync:['event'],resolve:['target','version','decision'],revoke:['version']};
+    if (!validId(key) || typeof b?.op!=='string' || !Object.hasOwn(ops,b.op) ||
+        !exact(b,['op','shiftId','site','device',...ops[b.op]])) return invalid();
+    if (guard!==(b.op==='sync') || b.site!==g.site || b.device!==g.device) return deny();
+    if (b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
+    const e=b.event;
+    if (guard && (!exact(e,['id','seq','at','kind']) || !validId(e.id) ||
+        !Number.isSafeInteger(e.seq) || e.seq<1 || !Number.isSafeInteger(e.at) ||
+        e.at<0 || e.at>8640000000000000 || !kinds.includes(e.kind))) return invalid();
+    if (!guard && !Number.isSafeInteger(b.version)) return invalid();
+    if (b.op==='resolve' && (!validId(b.target) || !['retain','exclude'].includes(b.decision))) return invalid();
+
+    const command=[g.org,id,b.op,key].join('/');
+    const payload=guard?fingerprint(e):JSON.stringify([b.version,b.target,b.decision]);
+    const prior=g.commands.get(command);
+    if (prior) return prior.payload===payload?result(prior.receipt,true):fail(409,'KEY_CONFLICT');
+    if (g.commands.size>=600) return fail(409,'PREVIEW_FULL');
+    const remember=(receipt,replay=false)=>{
+      g.commands.set(command,{payload,receipt});
+      return result(receipt,replay);
+    };
+    const audit={...context,requestId,actor:id,by:actor.label,org:g.org,at:now,version:g.version+1};
+    if (guard) {
+      const original=g.rows.find(r=>r.event.id===e.id);
+      if (original) return fingerprint(original.event)===payload?
+        remember(original.receipt,true):fail(409,'ID_COLLISION');
+      const expected=g.rows.length+1;
+      if (e.seq!==expected) return fail(409,e.seq>expected?'GAP':'SEQUENCE_TAKEN',{expected});
+      if (expected>150) return fail(409,'PREVIEW_FULL');
+      const reason=classify(g.rows,e,now);
+      const receipt={...audit,target:e.id,seq:e.seq,before:'QUEUED',after:reason?'CONFLICT':'APPLIED',reason};
+      g.rows.push({event:e,receipt,review:null});
+      g.version++;
+      return remember(receipt);
+    }
+    const row=b.op==='resolve'?g.rows.find(r=>r.event.id===b.target):null;
+    if (b.op==='resolve' && !row) return deny();
+    if (g.version!==b.version) return fail(409,'REFRESH');
+    if (b.op==='revoke') {
+      if (blocked) return fail(409,'DEVICE_INACTIVE');
+      g.revocation={...audit,before:'ENROLLED',after:'REVOKED'};
+      g.version++;
+      return remember(g.revocation);
+    }
+    if (row.receipt.after!=='CONFLICT' || row.review) return fail(409,'NOT_OPEN');
+    // Neither choice converts quarantined evidence into attendance or patrol credit.
+    row.review={...audit,target:b.target,before:'CONFLICT',after:b.decision==='retain'?'RETAINED':'REJECTED'};
+    g.version++;
+    return remember(row.review);
+  };
+}

@@ -21,11 +21,13 @@ let qrActors,unmountQr;
 let billingActors,unmountBilling;
 let subscriptionActors,unmountSubscriptions;
 let mapActors,unmountMaps;
+let offlineActors,unmountOffline;
 const paths = {
   qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4m4 0h3m0-7v-1"/>',
   billing: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6"/>',
   subscriptions: '<path d="M3 6h18v13H3zM3 10h18M7 15h4"/>',
   maps: '<path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/>',
+  offline: '<path d="M7 17H6a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8h-1M12 12v10m-4-4 4 4 4-4"/>',
   notifications: '<path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/>',
   analytics: '<path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/>',
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
@@ -69,6 +71,7 @@ labels.qr = 'QR credentials';
 labels.billing = 'Client billing';
 labels.subscriptions = 'Platform subscription';
 labels.maps = 'Site map';
+labels.offline = 'Offline queue';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1153,6 +1156,8 @@ function render() {
   unmountSubscriptions = undefined;
   unmountMaps?.();
   unmountMaps = undefined;
+  unmountOffline?.();
+  unmountOffline = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1204,6 +1209,7 @@ function render() {
   if (view === 'billing') renderBilling();
   if (view === 'subscriptions') renderSubscriptions();
   if (view === 'maps') renderMaps();
+  if (view === 'offline') renderOffline();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1394,6 +1400,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderOffline() {
+  content.innerHTML='<section class="offline"><p role="status">Loading offline queue…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!offlineActors) throw new Error();
+    const {mountOffline}=await import('./offline.js');
+    if (root.isConnected) unmountOffline=mountOffline(root,offlineActors,shiftId,sites,escapeText);
+  } catch {
+    root.innerHTML='<p role="alert">Queue unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderMaps() {
   content.innerHTML='<section class="maps"><p role="status">Loading site map…</p></section>';
   const root=content.firstElementChild;
@@ -2098,6 +2116,8 @@ function applyShift(shift) {
   billingActors = shift.billingActors;
   subscriptionActors = shift.subscriptionActors;
   mapActors = shift.mapActors;
+  offlineActors = shift.offlineActors;
+  document.querySelector('a[data-view="offline"]').hidden = !offlineActors;
   document.querySelector('a[data-view="maps"]').hidden = !mapActors;
   document.querySelector('a[data-view="subscriptions"]').hidden = !subscriptionActors;
   document.querySelector('a[data-view="billing"]').hidden = !billingActors;

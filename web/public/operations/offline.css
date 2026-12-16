@@ -1,0 +1,62 @@
+.offline{container-type:inline-size;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.offline .oq-tools,.offline .oq-line,.offline .oq-actions,.offline .oq-banner{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.offline .oq-tools{justify-content:space-between;margin-bottom:18px}
+.offline .oq-tools label{flex:0 1 235px}
+.offline label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.offline :is(button,select){min-height:48px;font-size:14px;border:1px solid #bbcdbf;border-radius:9px;background:white;color:#193d30;min-width:0;padding:10px 14px}
+.offline select{width:100%;font-weight:400}
+.offline button,.offline summary{font-weight:600;cursor:pointer}
+.offline button:hover{background:#edf6e8}
+.offline :focus-visible{outline:3px solid #22865c;outline-offset:3px}
+.offline button:disabled,.offline [inert]{cursor:default;opacity:.6}
+.offline :is(p,small){font-size:14px;color:var(--muted);line-height:1.5}
+.offline .oq-tools p{font-size:13px;font-weight:600;color:var(--green)}
+.offline [role=status]:empty{display:none}
+.offline [role=status],.offline .oq-block{margin:0 0 15px;padding:12px 16px;border-radius:9px;background:#e3efdf;color:#214634}
+.offline [role=status].oq-warning,.offline .oq-block{background:#fff1d8;color:#703d12}
+.offline .oq-banner{justify-content:space-between;padding:clamp(18px,3cqw,32px);background:radial-gradient(ellipse at 100% 0,#386545,transparent 73%),var(--rail);color:white;border-radius:16px;margin-bottom:18px}
+.offline .oq-banner .oq-line,.offline .oq-banner p{color:#d5e5da;font-size:14px}
+.offline .oq-banner h2{font-size:clamp(24px,3cqw,32px);margin:18px 0 2px}
+.offline .oq-banner strong{font-size:20px;color:white}
+.offline .oq-status,.offline .oq-tag,.offline .oq-count{padding:4px 11px;font-size:13px;font-weight:600;border-radius:25px;background:#ffedce;color:#773f0f}
+.offline .oq-status::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:currentColor}
+.offline .oq-status.on,.offline .oq-connect button{color:#183c24;background:#d5f5af;border:none}
+.offline .oq-connect button:hover{background:#c0ee8d}
+.offline .oq-connect{display:grid;gap:10px;flex:0 1 280px}
+.offline .oq-banner :focus-visible{outline-color:#c6f394}
+.offline .oq-grid,.offline .oq-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.offline .oq-card{border:1px solid var(--line);background:white;border-radius:14px;padding:clamp(16px,2.2cqw,25px);min-width:0}
+.offline .oq-card h2{font-size:20px;letter-spacing:-.03em}
+.offline .oq-card p{margin-top:7px}
+.offline .oq-count,.offline .oq-tag.APPLIED{background:#e8f3e3;color:#215137}
+.offline .oq-buttons{gap:10px;margin:19px 0;align-items:stretch}
+.offline .oq-buttons button{display:flex;flex-direction:column;align-items:start;text-align:left;justify-content:center;padding:16px;gap:5px}
+.offline .oq-buttons b{font-size:16px}
+.offline small{font-size:13px;font-weight:400;display:block}
+.offline .oq-note{font-size:13px;border-left:3px solid #c9954f;padding-left:12px}
+.offline .oq-event{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.offline .oq-event .oq-line{margin-bottom:7px;gap:8px}
+.offline .oq-tag,.offline .oq-receipts .oq-line button{margin-left:auto}
+.offline .oq-seq{color:var(--green);font-weight:650}
+.offline .oq-tag.queued,.offline .oq-tag.RETAINED{background:#e8eff8;color:#36516c}
+.offline .oq-tag.REJECTED{background:#fae9e4;color:#873422}
+.offline .oq-event .oq-reason{color:#884809}
+.offline .oq-receipts,.offline .oq-device{margin-top:18px}
+.offline .oq-actions,.offline .oq-device button{margin-top:12px}
+.offline summary{font-size:14px;color:var(--green);padding:12px 0 4px}
+.offline .oq-device summary{padding:4px 0}
+.offline .oq-primary{background:var(--green);color:white;border:none}
+.offline .oq-primary:hover{background:var(--rail)}
+@container(max-width:800px){
+  .offline .oq-grid{grid-template-columns:1fr}
+  .offline .oq-connect{flex:1 1 230px}
+}
+@container(max-width:480px){
+  .offline .oq-connect,.offline .oq-tools label,.offline .oq-actions button{flex-basis:100%}
+  .offline .oq-buttons button{padding:11px}
+  .offline .oq-buttons b{font-size:14px}
+  .offline .oq-buttons small{font-size:12px}
+  .offline .oq-receipts .oq-line button{width:100%}
+  .offline .oq-event .oq-line{font-size:14px}
+  .offline .oq-tag{padding:4px 8px;font-size:12px}
+}

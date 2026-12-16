@@ -14,6 +14,7 @@ import { qrPreview } from './qr-preview.mjs';
 import { billingPreview } from './billing-preview.mjs';
 import { subscriptionsPreview } from './subscriptions-preview.mjs';
 import { mapsPreview } from './maps-preview.mjs';
+import { offlinePreview } from './offline-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
@@ -167,6 +168,8 @@ const assets = new Map([
   ['subscriptions.css', 'text/css'],
   ['maps.js', 'text/javascript'],
   ['maps.css', 'text/css'],
+  ['offline.js', 'text/javascript'],
+  ['offline.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -334,6 +337,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
   const subscriptions = subscriptionsPreview(shift,readForm,drillClock);
   const maps = mapsPreview(shift,readForm,drillClock);
+  const offline = offlinePreview(shift,readForm,drillClock);
   const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
   const analytics = analyticsPreview(actor=>operationsScope(archive,actor));
@@ -369,6 +373,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/billing-integration') return billing(request,json);
     if (request.url === api+'/subscriptions') return subscriptions(request,json);
     if (request.url === api+'/maps') return maps(request,json);
+    if (request.url === api+'/offline-sync') return offline(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
