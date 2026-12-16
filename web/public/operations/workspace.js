@@ -24,8 +24,10 @@ let mapActors,unmountMaps;
 let offlineActors,unmountOffline;
 let privacyActors,unmountPrivacy;
 let slaActors,unmountSla;
+let readinessActors,unmountReadiness;
 const paths = {
   sla: '<circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 2M9 2h6M12 2v4M18 8l2-2"/>',
+  readiness: '<path d="M12 2 3 6v6c0 4 4 8 9 10 5-2 9-6 9-10V6zM8 12l3 3 5-6"/>',
   privacy: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4m4 0h3m0-7v-1"/>',
   billing: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6"/>',
@@ -78,6 +80,7 @@ labels.maps = 'Site map';
 labels.offline = 'Offline queue';
 labels.privacy = 'Location privacy';
 labels.sla = 'SLA automation';
+labels.readiness = 'Release readiness';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1168,6 +1171,8 @@ function render() {
   unmountPrivacy = undefined;
   unmountSla?.();
   unmountSla = undefined;
+  unmountReadiness?.();
+  unmountReadiness = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1222,6 +1227,7 @@ function render() {
   if (view === 'offline') renderOffline();
   if (view === 'privacy') renderPrivacy();
   if (view === 'sla') renderSla();
+  if (view === 'readiness') renderReadiness();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1412,6 +1418,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderReadiness() {
+  content.innerHTML='<section class="readiness"><p role="status">Loading readiness evidence…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!readinessActors) throw new Error();
+    const {mountReadiness}=await import('./readiness.js');
+    if (root.isConnected) unmountReadiness=mountReadiness(root,readinessActors,shiftId,escapeText);
+  } catch {
+    root.innerHTML='<p role="alert">Readiness unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderSla() {
   content.innerHTML='<section class="sla"><p role="status">Loading SLA rules…</p></section>';
   const root=content.firstElementChild;
@@ -2155,6 +2173,8 @@ function applyShift(shift) {
   offlineActors = shift.offlineActors;
   privacyActors = shift.privacyActors;
   slaActors = shift.slaActors;
+  readinessActors = shift.readinessActors;
+  document.querySelector('a[data-view="readiness"]').hidden = !readinessActors;
   document.querySelector('a[data-view="sla"]').hidden = !slaActors;
   document.querySelector('a[data-view="privacy"]').hidden = !privacyActors;
   document.querySelector('a[data-view="offline"]').hidden = !offlineActors;
