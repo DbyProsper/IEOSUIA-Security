@@ -88,7 +88,7 @@ function history(m) {
     '<h3>Activity</h3>'+(events||'<p>Checkout attempts and provider events will appear here.</p>')+'</section>';
 }
 
-export function mountSubscriptions(root,actors) {
+export function mountSubscriptions(root,actors,org) {
   if (!document.querySelector('#subscriptions-style')) {
     const style=document.createElement('link');
     style.id='subscriptions-style';
@@ -102,6 +102,7 @@ export function mountSubscriptions(root,actors) {
     '<button id="sub-recover" hidden>Recover result</button><div id="sub-work"></div>';
   const $=q=>root.querySelector(q);
   const actor=$('#sub-actor'),work=$('#sub-work'),refresh=$('#sub-refresh'),notice=$('[role=status]'),recover=$('#sub-recover');
+  if (org && actors.some(a=>a.id==='owner-'+org)) actor.value='owner-'+org;
   let controller;
   function status(text='',warning=false) {
     notice.textContent=text;

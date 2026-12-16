@@ -1,0 +1,48 @@
+.settings{container-type:inline-size;overflow-wrap:anywhere;--pad:clamp(16px,2.3cqw,28px)}
+.settings :is(label,h2,summary,button,a){font-weight:600}
+.settings h2{font-size:20px;letter-spacing:-.035em}
+.settings :is(p,small){display:block;color:var(--muted);line-height:1.5;font-size:14px;margin-top:5px;font-weight:400}
+.settings small{font-size:13px}
+.settings label{display:grid;min-width:0;gap:7px;font-size:14px}
+.settings :is(input,select,button){font:inherit;color:inherit;min-width:0;border-radius:8px;border:1px solid #bdccc3;background:white;min-height:44px;padding:9px 12px}
+.settings :is(input,select){width:100%;font-weight:400}
+.settings button{font-size:14px;font-weight:600}
+.settings button:enabled:hover{background:#eff6e9}
+.settings :focus-visible{outline:3px solid #248357;outline-offset:3px}
+.settings :disabled{opacity:.55;cursor:not-allowed}
+.settings :is(.cs-tools,.cs-company,.cs-line,.cs-actions,.cs-toggle,.cs-limit){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.settings .cs-tools{align-items:end;margin-bottom:18px}
+.settings .cs-tools label{flex:0 1 230px}
+.settings .cs-tools small{margin:0 0 10px auto;font-weight:600;color:var(--green)}
+.settings [role=status]:empty{display:none}
+.settings [role=status]{margin:0 0 16px;background:#e4f2dd;color:#194430;padding:13px 16px;border-radius:10px;font-size:14px}
+.settings [role=status].cs-warn{background:#fff0df;color:#8b3e1c}
+.settings .cs-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(288px,1fr);gap:18px;align-items:start}
+.settings :is(form,section){background:white;border:1px solid var(--line);border-radius:14px;min-width:0}
+.settings .cs-company{background:linear-gradient(110deg,var(--rail),#2b533e);border-radius:13px 13px 0 0;color:white;padding:var(--pad);flex-wrap:nowrap;gap:16px}
+.settings .cs-company span{display:grid;place-items:center;width:54px;height:54px;background:#d5efb4;color:var(--rail);border-radius:15px;font-size:25px;font-weight:700;flex:none}
+.settings .cs-company small{font-size:12px;color:#c0dcc8;font-weight:600;letter-spacing:.08em;margin-top:0}
+.settings .cs-company h2{font-size:25px}
+.settings :is(section,.cs-edit){padding:var(--pad)}
+.settings .cs-side{display:grid;gap:16px;min-width:0}
+.settings .cs-fields{display:grid;grid-template-columns:1.5fr minmax(165px,1fr);gap:14px;margin:22px 0 6px}
+.settings .cs-toggle{justify-content:space-between;flex-wrap:nowrap;cursor:pointer;padding-top:18px;margin-top:18px;border-top:1px solid var(--line)}
+.settings .cs-toggle input{appearance:none;flex:none;border:none;min-height:0;height:26px;width:46px;border-radius:20px;cursor:pointer;background:#74857e;padding:4px;margin:0}
+.settings .cs-toggle input:checked{background:var(--green)}
+.settings .cs-toggle input:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white}
+.settings .cs-toggle input:checked:before{transform:translateX(20px)}
+.settings .cs-limit{justify-content:space-between;margin-top:18px}
+.settings .cs-limit input{max-width:110px}
+.settings .cs-actions{border-top:1px solid var(--line);margin-top:22px;padding-top:20px;gap:8px}
+.settings .cs-actions small{margin:0 auto 0 0}
+.settings .cs-save{background:var(--green);color:white;border-color:transparent}
+.settings .cs-save:enabled:hover{background:var(--rail)}
+.settings a{display:inline-block;margin-top:16px;color:var(--green);font-size:14px}
+.settings a:hover{text-decoration:underline}
+.settings :is(.cs-line,details){border-top:1px solid var(--line);margin-top:14px;padding-top:14px;font-size:14px;line-height:1.5}
+.settings .cs-line{justify-content:space-between}
+.settings .cs-line span,.settings summary b{font-size:12px;font-weight:650;color:#385943;border-radius:6px;background:#eef3ec;padding:4px 10px}
+.settings summary{cursor:pointer}
+.settings summary b{margin-right:4px}
+@container (max-width:800px){.settings .cs-grid{grid-template-columns:1fr}.settings .cs-tools small{width:100%;margin:0}}
+@container (max-width:460px){.settings .cs-fields{grid-template-columns:1fr}.settings .cs-actions small{width:100%}.settings .cs-tools label{flex:1}.settings .cs-actions button{flex:1}}

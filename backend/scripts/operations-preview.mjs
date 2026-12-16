@@ -12,7 +12,8 @@ import { communicationsPreview } from './communications-preview.mjs';
 import { notificationsPreview } from './notifications-preview.mjs';
 import { qrPreview } from './qr-preview.mjs';
 import { billingPreview } from './billing-preview.mjs';
-import { subscriptionsPreview } from './subscriptions-preview.mjs';
+import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from './subscriptions-preview.mjs';
+import { settingsPreview } from './settings-preview.mjs';
 import { mapsPreview } from './maps-preview.mjs';
 import { offlinePreview } from './offline-preview.mjs';
 import { privacyPreview } from './privacy-preview.mjs';
@@ -179,6 +180,8 @@ const assets = new Map([
   ['sla.css', 'text/css'],
   ['readiness.js', 'text/javascript'],
   ['readiness.css', 'text/css'],
+  ['settings.js', 'text/javascript'],
+  ['settings.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -344,13 +347,15 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const leave = leavePreview(shift,readForm,drillClock);
   const portal = portalExample();
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
-  const subscriptions = subscriptionsPreview(shift,readForm,drillClock);
+  const accounts = subscriptionExample();
+  const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts);
+  const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()));
   const maps = mapsPreview(shift,readForm,drillClock);
   const offline = offlinePreview(shift,readForm,drillClock);
   const privacy = privacyPreview(shift,readForm,drillClock);
   const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
-  const analytics = analyticsPreview(actor=>operationsScope(archive,actor));
+  const analytics = analyticsPreview(actor=>settings.reportScope(operationsScope(archive,actor)));
   const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
@@ -389,6 +394,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/location-policy') return privacy(request,json);
     if (request.url === api+'/automation-rules') return sla.handle(request,json);
     if (request.url === api+'/readiness') return readiness(request,json);
+    if (request.url === api+'/settings') return settings.handle(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

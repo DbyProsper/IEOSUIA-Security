@@ -1,5 +1,8 @@
 .analytics{min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums}
 .analytics [hidden]{display:none!important}
+.analytics .an-policy{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-bottom:14px;overflow-wrap:anywhere}
+.analytics .an-policy b{font-size:18px;color:var(--rail)}
+.analytics .an-policy strong{padding:5px 10px;background:#fff0d7;color:#804407;border-radius:6px;font-size:13px}
 .analytics .an-tools,.analytics .an-head,.analytics .an-pages,.analytics .an-key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .analytics .an-tools{align-items:end}
 .analytics label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#375549;min-width:0;flex:1 1 145px}

@@ -1,7 +1,7 @@
 // SEC-041. All data is local and synthetic. This module never serves the raw shift.
 import {randomBytes,randomUUID,createHmac,createHash} from 'node:crypto';
 
-const day=86400000, pageSize=8, exportCap=2000;
+const day=86400000, pageSize=8, maxRows=2000;
 const iso=ms=>new Date(ms).toISOString().slice(0,10);
 const metrics=['coverage','patrols','attendance','incidents'];
 export const reportPath='/api/preview/analytics';
@@ -143,12 +143,15 @@ export function analyticsPreview(resolve) {
           actual:r.actual,total:r.total,revision:r.revision});
       }
       rows.sort((a,b)=>b.date.localeCompare(a.date)||a.site-b.site||a.metric.localeCompare(b.metric)||a.ref.localeCompare(b.ref));
-      const binding=sign([actor,scope.org,scope.client,sites.map(s=>[s.site,s.name]),site,from,to,scope.metrics,scope.canExport,rows]);
+      const exportCap=Math.min(maxRows,scope.exportLimit??maxRows);
+      const binding=sign([actor,scope.org,scope.client,sites.map(s=>[s.site,s.name]),site,from,to,scope.metrics,
+        scope.canExport,scope.policy,exportCap,rows]);
       if(action && snapshot!==binding) return error(409,'STALE_REPORT');
       const selected=rollup(rows,scope.metrics,start,length);
       const previous=rollup(rows,scope.metrics,earlier,length);
       const exportable=scope.canExport && rows.length>0 && rows.length<=exportCap;
       if(!action) return json(200,{selected,previous,snapshot:binding,records:rows.length,exportable,exportCap,expectedSiteDays:sites.length*length,
+        ...(scope.policy?{policy:scope.policy}:{}),
         sites:scope.sites.filter(s=>s.org===scope.org).map(({site,name})=>({site,name})),requestId});
       if(action==='/rows') {
         if(!scope.metrics.includes(metric) || !['selected','previous'].includes(period)) return invalid();

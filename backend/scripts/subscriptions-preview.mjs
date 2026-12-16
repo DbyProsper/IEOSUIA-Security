@@ -142,6 +142,12 @@ function transition(a,{op,plan,sample},now,provider) {
 const snapshot=(a,now)=>({access:access(a,now),state:a.intent?.state??null,
   returned:!!a.intent?.returned,until:latest(a)?.until??null,sequence:a.sequence});
 
+export function subscriptionSummary(db,org,now) {
+  const account=db.accounts.get(org);
+  if (!account || account.org!==org) return null;
+  return {access:access(account,now),plan:plans.find(p=>p.id===latest(account)?.plan)?.name??null};
+}
+
 export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample()) {
   const {actors,accounts,provider}=db;
   shift.subscriptionActors=actors.map(({id,label})=>({id,label}));

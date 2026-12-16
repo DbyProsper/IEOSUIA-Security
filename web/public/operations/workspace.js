@@ -25,7 +25,9 @@ let offlineActors,unmountOffline;
 let privacyActors,unmountPrivacy;
 let slaActors,unmountSla;
 let readinessActors,unmountReadiness;
+let settingsActors,unmountSettings,settingsProfile;
 const paths = {
+  settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   sla: '<circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 2M9 2h6M12 2v4M18 8l2-2"/>',
   readiness: '<path d="M12 2 3 6v6c0 4 4 8 9 10 5-2 9-6 9-10V6zM8 12l3 3 5-6"/>',
   privacy: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
@@ -81,6 +83,7 @@ labels.offline = 'Offline queue';
 labels.privacy = 'Location privacy';
 labels.sla = 'SLA automation';
 labels.readiness = 'Release readiness';
+labels.settings = 'Company settings';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1173,13 +1176,16 @@ function render() {
   unmountSla = undefined;
   unmountReadiness?.();
   unmountReadiness = undefined;
+  unmountSettings?.();
+  unmountSettings = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
   unmountTrips = undefined;
   unmountAnalytics?.();
   unmountAnalytics = undefined;
-  const requested = location.hash.startsWith('#maps/') ? 'maps' :
+  const requested = /^#(analytics|subscriptions)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
+    location.hash.startsWith('#maps/') ? 'maps' :
     location.hash.startsWith('#equipment/') ? 'equipment' :
     location.hash.startsWith('#visitors/') ? 'visitors' :
     location.hash.startsWith('#inspections/') ? 'inspections' :
@@ -1228,6 +1234,7 @@ function render() {
   if (view === 'privacy') renderPrivacy();
   if (view === 'sla') renderSla();
   if (view === 'readiness') renderReadiness();
+  if (view === 'settings') renderSettings();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1418,6 +1425,19 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderSettings() {
+  content.innerHTML='<section class="settings"><p role="status">Loading company settings…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!settingsActors) throw new Error();
+    const {mountSettings}=await import('./settings.js');
+    if (root.isConnected) unmountSettings=mountSettings(root,settingsActors,shiftId,escapeText,
+      settingsProfile,id=>{settingsProfile=id;});
+  } catch {
+    root.innerHTML='<p role="alert">Settings unavailable. Reload the preview.</p>';
+  }
+}
+
 async function renderReadiness() {
   content.innerHTML='<section class="readiness"><p role="status">Loading readiness evidence…</p></section>';
   const root=content.firstElementChild;
@@ -1484,7 +1504,7 @@ async function renderSubscriptions() {
   try {
     if (!subscriptionActors) throw new Error();
     const {mountSubscriptions}=await import('./subscriptions.js');
-    if(root.isConnected) unmountSubscriptions=mountSubscriptions(root,subscriptionActors);
+    if(root.isConnected) unmountSubscriptions=mountSubscriptions(root,subscriptionActors,location.hash.split('/')[1]);
   } catch {
     root.innerHTML='<p role="alert">Subscription unavailable. Reload the local preview.</p>';
   }
@@ -1532,7 +1552,7 @@ async function renderAnalytics() {
   try {
     if (!analyticsActors) throw new Error();
     const {mountAnalytics}=await import('./analytics.js');
-    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{actors:analyticsActors});
+    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{actors:analyticsActors,org:location.hash.split('/')[1]});
   } catch {
     root.innerHTML='<p role="alert">Analytics unavailable. Reload the local preview.</p>';
   }
@@ -2174,6 +2194,8 @@ function applyShift(shift) {
   privacyActors = shift.privacyActors;
   slaActors = shift.slaActors;
   readinessActors = shift.readinessActors;
+  settingsActors = shift.settingsActors;
+  document.querySelector('a[data-view="settings"]').hidden = !settingsActors;
   document.querySelector('a[data-view="readiness"]').hidden = !readinessActors;
   document.querySelector('a[data-view="sla"]').hidden = !slaActors;
   document.querySelector('a[data-view="privacy"]').hidden = !privacyActors;

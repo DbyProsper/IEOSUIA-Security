@@ -33,7 +33,17 @@ function drawBars(days,prior,key,pairs,available) {
     [30,77.5,125].map(y=>'<path d="M0 '+y+'H'+width+'"/>').join('')+groups.join('')+'</svg>';
 }
 
-export function mountAnalytics(root,{actors,client}) {
+function companyHeading(data) {
+  const p=data.policy;
+  if (!p) return '';
+  const coverage=data.selected.totals.coverage;
+  const low=p.notices && coverage.total>0 && 100*coverage.actual<p.target*coverage.total;
+  return '<div class="an-policy"><b>'+esc(p.heading)+'</b><span>Coverage target '+p.target+'%</span>'+
+    (low?'<strong>Below target · '+value('coverage',coverage)+' covered</strong>':'')+
+    (p.csv?'':'<span>CSV exports off</span>')+'</div>';
+}
+
+export function mountAnalytics(root,{actors,client,org}) {
   if(!document.querySelector('#analytics-style')) {
     const link=document.createElement('link');
     link.id='analytics-style';
@@ -50,6 +60,7 @@ export function mountAnalytics(root,{actors,client}) {
     '<button id="an-run">'+(client?'Refresh comparison':'Generate report')+'</button><button id="an-save" hidden>Export CSV</button></div>'+
     '<p class="an-status" role="status"></p><div class="an-results"></div>';
   const status=$('.an-status'),out=$('.an-results'),save=$('#an-save'),site=$('#an-site');
+  if (!client && org && actors.some(a=>a.id==='owner-'+org.toLowerCase())) $('#an-role').value='owner-'+org.toLowerCase();
   let ctx;
   function clear() {
     ctx?.controller.abort();
@@ -71,7 +82,7 @@ export function mountAnalytics(root,{actors,client}) {
   function fail(c,err) {
     if(!active(c)) return;
     clear();
-    const errors={INVALID_FILTER:'Use a valid range of 1–31 days.',STALE_REPORT:'Records changed. Generate a fresh report.',
+    const errors={INVALID_FILTER:'Use a valid range of 1–31 days.',STALE_REPORT:'Records or settings changed. Generate a fresh report.',
       REPORT_UNAVAILABLE:'Access unavailable for this selection.',EXPORT_LIMIT:'Export is too large. Narrow your dates.',
       RECONCILIATION_FAILED:'Totals could not be verified. Refresh the report.'};
     status.textContent=errors[err.message]||'Report unavailable. Check your connection and try again.';
@@ -99,10 +110,10 @@ export function mountAnalytics(root,{actors,client}) {
         (data.selected.siteDays<data.expectedSiteDays || data.previous.siteDays<data.expectedSiteDays?
           ' · Site days reported this period '+data.selected.siteDays+' of '+data.expectedSiteDays+
           ', previous '+data.previous.siteDays+' of '+data.expectedSiteDays+'. Missing days excluded.':'')+
-        (data.records>data.exportCap?' · CSV limited to '+data.exportCap+' rows. Narrow the dates.':'');
+        (data.policy?.csv!==false && data.records>data.exportCap?' · CSV limited to '+data.exportCap+' rows. Narrow the dates.':'');
       save.hidden=!data.exportable;
       const keys=Object.keys(data.selected.totals);
-      out.innerHTML='<div class="an-cards">'+keys.map(key=>{
+      out.innerHTML=companyHeading(data)+'<div class="an-cards">'+keys.map(key=>{
         const now=data.selected.totals[key],before=data.previous.totals[key];
         return '<button data-metric="'+key+'" aria-pressed="false">'+labels[key]+'<strong>'+value(key,now)+'</strong>'+
           '<small>'+detail(key,now)+'</small><span>Previous <b>'+value(key,before)+'</b></span></button>';
