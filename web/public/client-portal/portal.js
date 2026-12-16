@@ -1,0 +1,177 @@
+const $=selector=>document.querySelector(selector);
+const actor=$('#actor'), site=$('#site'), week=$('#week'), view=$('#view'), status=$('#status');
+const controls=$('.controls'), download=$('#export'), dialog=$('dialog');
+const esc=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const format=(value,opts)=>new Date(value).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',...opts});
+const date=value=>format(value,{day:'numeric',month:'short',year:'numeric'});
+const time=value=>format(value,{hour:'2-digit',minute:'2-digit'});
+const weekLabel=value=>format(value,{day:'numeric',month:'short'})+' – '+date(Date.parse(value)+6*86400000);
+let current, expiry;
+
+function reset(clearChoices) {
+  current?.controller.abort();
+  current=undefined;
+  clearTimeout(expiry);
+  dialog.close();
+  $('#detail').replaceChildren();
+  $('#detail-title').textContent=$('#reference').textContent=$('#notice').textContent='';
+  download.hidden=true;
+  download.onclick=null;
+  download.removeAttribute('aria-disabled');
+  view.replaceChildren();
+  if(clearChoices) {
+    controls.hidden=true;
+    site.replaceChildren();
+    week.replaceChildren();
+  }
+}
+
+async function read(ctx,path,asFile=false) {
+  const response=await fetch(path,{signal:ctx.controller.signal,cache:'no-store',headers:{'X-Demo-Actor':ctx.actor}});
+  if(!response.ok) throw new Error(response.status===403?'denied':'failed');
+  const result=asFile?await response.blob():await response.json();
+  if(current!==ctx) throw new Error('stale');
+  return result;
+}
+function failed(ctx,err) {
+  if(current!==ctx) return;
+  reset(true);
+  status.textContent=err.message==='denied'?'Access unavailable. Check your demo profile or refresh your access.':
+    'Unable to load the local report. Check the connection and select Refresh.';
+  $('#refresh').focus();
+}
+async function load(change) {
+  const previousSite=site.value, previousWeek=week.value;
+  const list=change!=='selection';
+  reset(list);
+  if(!navigator.onLine) {
+    status.textContent='Offline. Reconnect and refresh to check access.';
+    return;
+  }
+  status.textContent='Checking access and loading your report…';
+  const ctx={actor:actor.value,controller:new AbortController()};
+  current=ctx;
+  try {
+    if(list) {
+      const menu=await read(ctx,'/api/preview/client-portal');
+      if(current!==ctx) return;
+      if(!menu.sites.length) {
+        status.textContent='No active contracted sites for this profile.';
+        return;
+      }
+      for(const s of menu.sites) site.add(new Option(s.name,s.site));
+      for(const w of menu.weeks) week.add(new Option(weekLabel(w),w));
+      if(change==='refresh' && menu.sites.some(s=>String(s.site)===previousSite)) site.value=previousSite;
+      if(menu.weeks.includes(previousWeek)) week.value=previousWeek;
+      controls.hidden=false;
+    }
+    ctx.path='/api/preview/client-reports/'+site.value+'/'+week.value;
+    const data=await read(ctx,ctx.path);
+    if(current!==ctx) return;
+    if(String(data.site)!==site.value || data.week!==week.value) throw new Error('stale');
+    const remaining=data.expiresAt-Date.now();
+    if(remaining<=0) throw new Error('denied');
+    expiry=setTimeout(()=>load('refresh'),Math.min(remaining,2147483647));
+    status.textContent='Access checked at '+time(data.checkedAt)+' SAST';
+    render(ctx,data);
+  } catch(err) {failed(ctx,err);}
+}
+
+function metric(m) {
+  const tone=m.met===null?'neutral':m.met?'good':'warn';
+  return '<article><div class="row"><h3>'+esc(m.label)+'</h3><span class="tag '+tone+'">'+
+    (m.met===null?'No data':m.met?'Met':'Missed')+'</span></div><div class="value">'+esc(m.value)+
+    '</div><p>'+esc(m.detail)+'</p><div class="target">Target <b>'+esc(m.target)+'</b></div></article>';
+}
+function schedule(shifts) {
+  const covered=shifts[0]?.day!==undefined, patrols=shifts[0]?.completed!==undefined;
+  if(!covered && !patrols) return '';
+  const row=(name,cell)=>'<tr><th scope="row">'+name+'</th>'+shifts.map(s=>'<td>'+cell(s)+'</td>').join('')+'</tr>';
+  const flag=ok=>ok?'<span class="good" aria-label="Covered" role="img">✓</span>':'<span class="warn">Gap</span>';
+  return '<article><h2>Weekly coverage</h2><table aria-label="Shift and patrol results by day"><thead><tr><th scope="col">Day</th>'+
+    shifts.map(s=>'<th scope="col">'+format(s.date,{weekday:'short'})+'<b>'+Number(s.date.slice(-2))+'</b></th>').join('')+
+    '</tr></thead><tbody>'+(covered?row('Day shift',s=>flag(s.day))+row('Night shift',s=>flag(s.night)):'')+
+    (patrols?row('Patrols',s=>'<span class="'+(s.completed===s.planned?'good':'warn')+'">'+s.completed+'/'+s.planned+'</span>'):'')+
+    '</tbody></table><p class="hint">'+(covered?'✓ Covered · Gap means an uncovered shift. ':'')+
+    (patrols?'Patrols show completed / planned.':'')+'</p></article>';
+}
+function activity(ctx,events) {
+  const filter=$('#filter'), list=$('#events');
+  function show() {
+    list.replaceChildren();
+    for(const e of events.filter(e=>!filter.value || filter.value===e.kind)) {
+      const button=document.createElement('button');
+      button.className='event';
+      button.innerHTML='<span><small>'+esc(e.kind)+' · '+esc(e.id)+' · '+format(e.at,{day:'numeric',month:'short'})+
+        ', '+time(e.at)+'</small>'+esc(e.title)+'</span><span aria-hidden="true">›</span>';
+      button.onclick=()=>openEvent(ctx,e.id,button);
+      list.append(button);
+    }
+    if(!list.children.length) list.textContent='No approved activity for this filter.';
+  }
+  filter.onchange=show;
+  show();
+}
+async function openEvent(ctx,id,button) {
+  if(ctx.busy) return;
+  ctx.busy=true;
+  status.textContent='Checking report access…';
+  try {
+    const path=ctx.path+'/events/'+id;
+    const {event}=await read(ctx,path);
+    if(current!==ctx) return;
+    status.textContent='Access checked · '+id;
+    if(!button.isConnected) return;
+    $('#reference').textContent=event.kind+' · '+event.id;
+    $('#detail-title').textContent=event.title;
+    $('#notice').textContent='';
+    $('#detail').innerHTML='<p>'+esc(site.selectedOptions[0].text)+' · '+date(event.at)+' · '+time(event.at)+
+      ' SAST</p><p>'+esc(event.summary)+'</p>'+(event.minutes!==undefined?'<p>Acknowledged in '+esc(event.minutes)+' min</p>':'');
+    for(const file of event.files) {
+      const link=document.createElement('button');
+      link.className='primary';
+      link.textContent='Download approved file';
+      link.onclick=()=>save(ctx,path+'/files/'+file,id+'-'+week.value+'.txt',link,$('#notice'));
+      $('#detail').append(link);
+    }
+    dialog.showModal();
+  } catch(err) {failed(ctx,err);}
+  finally {ctx.busy=false;}
+}
+async function save(ctx,path,name,button,notice) {
+  if(button.hasAttribute('aria-disabled')) return;
+  button.setAttribute('aria-disabled','true');
+  notice.textContent='Preparing file…';
+  try {
+    const blob=await read(ctx,path,true);
+    if(current!==ctx || !button.isConnected || (button!==download && !dialog.open)) return;
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download=name;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+    notice.textContent='Download requested · '+name;
+  } catch(err) {failed(ctx,err);}
+  finally {if(current===ctx) button.removeAttribute('aria-disabled');}
+}
+function render(ctx,{report,contract,until,contact,client}) {
+  const terms=report?' · SLA v'+esc(report.version)+' from '+date(report.effective):'';
+  view.innerHTML='<div class="subhead"><h2>Contract SLA</h2><p>Client '+esc(client)+' · '+esc(contract)+terms+'</p></div>'+
+    (report?'<div class="metrics">'+report.metrics.map(metric).join('')+'</div><div class="panels">'+schedule(report.shifts)+
+      '<article><div class="row"><h2>Approved activity</h2><select id="filter" aria-label="Activity type"><option value="">All types</option><option value="Incident">Incidents</option><option value="Patrol">Patrols</option></select></div><div id="events"></div></article></div>':
+      '<article>No approved report for this week. Choose a different reporting week.</article>')+
+    '<div class="support"><span>Contract through '+date(until)+'</span><span>Account support · '+esc(contact)+' (demo)</span></div>';
+  if(!report) return;
+  activity(ctx,report.events);
+  download.hidden=!report.exportable;
+  download.onclick=()=>save(ctx,ctx.path+'/export','site-'+site.value+'-'+week.value+'.txt',download,status);
+}
+actor.onchange=()=>load('profile');
+site.onchange=week.onchange=()=>load('selection');
+$('#refresh').onclick=()=>load('refresh');
+$('#close').onclick=()=>dialog.close();
+window.addEventListener('offline',()=>load('refresh'));
+window.addEventListener('online',()=>load('refresh'));
+window.addEventListener('pagehide',()=>reset(true));
+window.addEventListener('pageshow',e=>{if(e.persisted) load('profile');});
+load('profile');
