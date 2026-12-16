@@ -1,0 +1,66 @@
+.qr{container-type:inline-size;min-width:0;--lime:#d6f6a9}
+.qr [hidden]{display:none!important}
+.qr .qr-line,.qr .qr-buttons{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.qr .qr-top{align-items:flex-end;justify-content:flex-start;margin-bottom:18px}
+.qr .qr-top label{flex:0 1 240px}
+.qr .qr-top span{font-size:12px;font-weight:600;color:#385344;margin:0 0 6px auto;padding:6px 12px;background:#e2ece0;border-radius:20px}
+.qr label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#364d42;min-width:0}
+.qr :is(button,select){min-width:0;max-width:100%;min-height:42px;padding:9px 12px;border:1px solid #c1d1c7;background:white;border-radius:7px;color:#183e30;font-size:14px;font-weight:600}
+.qr select{width:100%;font-weight:400}
+.qr button:hover{border-color:var(--green);background:#eef7ea}
+.qr :focus-visible{outline:3px solid #22865c;outline-offset:3px}
+.qr [inert],.qr button:disabled{opacity:.66}
+.qr .qr-status{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.qr .qr-status p:empty{display:none}
+.qr .qr-status p:not(:empty){flex:1 1 240px;margin-bottom:16px;border-radius:8px;font-size:14px;font-weight:600;padding:12px 16px;background:#e2f2df;color:#114935}
+.qr .qr-status p.qr-error{background:#ffebdc;color:#823415}
+.qr #qr-recover{margin-bottom:16px}
+.qr #qr-work>label{max-width:430px}
+.qr .qr-grid{display:grid;grid-template-columns:1fr 1.12fr;gap:18px;margin:18px 0 12px}
+.qr section{border-radius:14px;background:white;border:1px solid var(--line);padding:24px;min-width:0}
+.qr h2{font-size:19px;line-height:1.25;letter-spacing:-.025em}
+.qr .qr-card{background:radial-gradient(circle at 98% 0,#355e43,transparent 60%),var(--rail);color:white;border:0;display:flex;flex-direction:column}
+.qr .qr-card svg{color:var(--lime)}
+.qr .qr-state{border-radius:20px;font-size:12px;font-weight:700;color:#693212;background:#ffedce;padding:5px 12px}
+.qr .qr-live{background:var(--lime);color:#163925}
+.qr .qr-card p{color:#d1e8d7;font-size:14px;margin:22px 0 4px}
+.qr .qr-card h2{font-size:29px;margin-bottom:18px}
+.qr dl{border-top:1px dashed #779682;padding-top:16px;display:grid;grid-template-columns:auto 1fr;gap:8px;font-size:13px;margin:auto 0 0}
+.qr dt{color:#c1dacb}
+.qr dd{text-align:right;margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.qr .qr-actions{display:flex;flex-direction:column;gap:18px}
+.qr .qr-actions p,.qr .qr-history p{font-size:14px;line-height:1.6;color:#496056}
+.qr .qr-actions ol{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0}
+.qr .qr-actions li{font-size:13px;color:#51665b;background:#f1f5f0;border-radius:6px;padding:7px 10px}
+.qr .qr-actions li[aria-current]{background:#dff2de;color:#185635;font-weight:700}
+.qr .qr-buttons,.qr .qr-actions>button{margin-top:auto}
+.qr .qr-buttons{justify-content:flex-start}
+.qr .qr-primary{color:white;background:var(--green);border-color:var(--green)}
+.qr .qr-primary:hover{background:#114c36}
+.qr #qr-revoke{color:#963e21;border-color:#e5c5b5}
+.qr #qr-revoke:hover{background:#fff5ec}
+.qr .qr-danger,.qr .qr-danger:hover{background:#983d24;color:white}
+.qr .qr-note,.qr .qr-history{font-size:13px;color:#52695e}
+.qr .qr-history{margin-top:20px}
+.qr .qr-history .qr-line{margin-bottom:14px}
+.qr .qr-history h2{color:var(--rail)}
+.qr details{border-top:1px solid var(--line);overflow-wrap:anywhere}
+.qr summary{padding:14px 0;cursor:pointer}
+.qr .qr-result{font-weight:700;color:var(--green);font-size:14px;margin-right:14px}
+.qr .qr-denied{color:#983d24}
+.qr time{float:right}
+.qr details[open]{padding-bottom:14px}
+.qr small{display:block;font-size:12px;margin-top:5px}
+@container(max-width:760px){
+  .qr .qr-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .qr .qr-top span{margin:0 auto 0 0}
+  .qr .qr-top label{flex:1 1 56%}
+  .qr section{padding:18px}
+  .qr summary span+span,.qr time{display:block;float:none;margin-top:5px}
+}
+@container(max-width:450px){
+  .qr .qr-buttons button{width:100%}
+  .qr select{font-size:13px;padding-left:7px}
+  .qr .qr-card h2{font-size:24px}
+  .qr .qr-actions li{padding:5px;font-size:12px}
+}

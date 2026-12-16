@@ -10,6 +10,7 @@ import { alertsPreview } from './alerts-preview.mjs';
 import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
 import { notificationsPreview } from './notifications-preview.mjs';
+import { qrPreview } from './qr-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
@@ -155,6 +156,8 @@ const assets = new Map([
   ['communications.css', 'text/css'],
   ['notifications.js', 'text/javascript'],
   ['notifications.css', 'text/css'],
+  ['qr.js', 'text/javascript'],
+  ['qr.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -332,6 +335,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     patrol.completed = Number(counts[1]);
     patrol.total = Number(counts[2]);
   });
+  const qr = qrPreview(shift,readForm,drillClock);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
     response.setHeader('Cache-Control', 'no-store');
@@ -348,6 +352,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     }
     if (request.url.startsWith(reportPath)) return analytics(request,json);
     if (request.url === api+'/notifications') return notifications(request,json);
+    if (request.url === api+'/qr-adapter') return qr(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
