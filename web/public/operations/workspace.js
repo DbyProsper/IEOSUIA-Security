@@ -20,10 +20,12 @@ let notificationActors,unmountNotifications;
 let qrActors,unmountQr;
 let billingActors,unmountBilling;
 let subscriptionActors,unmountSubscriptions;
+let mapActors,unmountMaps;
 const paths = {
   qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4m4 0h3m0-7v-1"/>',
   billing: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6"/>',
   subscriptions: '<path d="M3 6h18v13H3zM3 10h18M7 15h4"/>',
+  maps: '<path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/>',
   notifications: '<path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/>',
   analytics: '<path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/>',
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
@@ -66,6 +68,7 @@ labels.notifications = 'SMS & push';
 labels.qr = 'QR credentials';
 labels.billing = 'Client billing';
 labels.subscriptions = 'Platform subscription';
+labels.maps = 'Site map';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -381,6 +384,7 @@ function sitePage(i) {
     metric('Shift patrols',patrols.filter(row => row.site === i).length,'Current shift','route') +
     '</div><section class="panel">' + head('Site incidents') + incidentTable(row => row.site === i, 'No incidents logged for this site.') + '</section>' +
     '<section class="panel below">' + head('Site patrols', 'report/' + (i + 1), 'View shift report') + patrolTable(row => row.site === i) + '</section>' +
+    (mapActors ? '<section class="panel below">' + head('Site map','maps/' + (i + 1),'View map') + '</section>' : '') +
     (communicationActors ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
     (inspectionActors ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
     (visitorActors ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '') +
@@ -1147,13 +1151,16 @@ function render() {
   unmountBilling = undefined;
   unmountSubscriptions?.();
   unmountSubscriptions = undefined;
+  unmountMaps?.();
+  unmountMaps = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
   unmountTrips = undefined;
   unmountAnalytics?.();
   unmountAnalytics = undefined;
-  const requested = location.hash.startsWith('#equipment/') ? 'equipment' :
+  const requested = location.hash.startsWith('#maps/') ? 'maps' :
+    location.hash.startsWith('#equipment/') ? 'equipment' :
     location.hash.startsWith('#visitors/') ? 'visitors' :
     location.hash.startsWith('#inspections/') ? 'inspections' :
     location.hash.startsWith('#communications/') ? 'communications' :
@@ -1196,6 +1203,7 @@ function render() {
   if (view === 'qr') renderQr();
   if (view === 'billing') renderBilling();
   if (view === 'subscriptions') renderSubscriptions();
+  if (view === 'maps') renderMaps();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1260,7 +1268,7 @@ function drawMap() {
   const roads=[[-20,212,100,138,160,195,268,141,410,73,480,122,690,56],[62,-35,115,24,167,119,227,149,309,191,333,245,384,295],[-20,56,166,79,264,30,360,63,480,126,512,179,692,208]];
   roads.forEach(r=>{line(r,'#c0c9b9',9);line(r,'#faf9ec',6);});
   ctx.font='600 10px Segoe UI, sans-serif';ctx.textAlign='center';ctx.fillStyle='#536c5d';
-  sites.forEach(site=>ctx.fillText(site.area.toUpperCase(),site.x*6.6,site.y*2.75+24));
+  if (!canvas.closest('.maps')) sites.forEach(site=>ctx.fillText(site.area.toUpperCase(),site.x*6.6,site.y*2.75+24));
 }
 const incidentActions = new Map([
   ['Open', { route: 'acknowledge', label: 'Acknowledge incident' }],
@@ -1386,6 +1394,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderMaps() {
+  content.innerHTML='<section class="maps"><p role="status">Loading site map…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!mapActors) throw new Error();
+    const {mountMaps}=await import('./maps.js');
+    if (root.isConnected) unmountMaps=mountMaps(root,mapActors,drawMap,escapeText);
+  } catch {
+    root.innerHTML='<p role="alert">Map unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderSubscriptions() {
   content.innerHTML='<section class="subscriptions"><p role="status">Loading subscription…</p></section>';
   const root=content.firstElementChild;
@@ -2077,6 +2097,8 @@ function applyShift(shift) {
   qrActors = shift.qrActors;
   billingActors = shift.billingActors;
   subscriptionActors = shift.subscriptionActors;
+  mapActors = shift.mapActors;
+  document.querySelector('a[data-view="maps"]').hidden = !mapActors;
   document.querySelector('a[data-view="subscriptions"]').hidden = !subscriptionActors;
   document.querySelector('a[data-view="billing"]').hidden = !billingActors;
   document.querySelector('a[data-view="qr"]').hidden = !qrActors;

@@ -1,0 +1,59 @@
+.maps{container-type:inline-size;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.maps [hidden],.maps [role=status]:empty{display:none}
+.maps .geo-tools,.maps .geo-head,.maps .geo-legend,.maps .geo-layer div{display:flex;align-items:center;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.maps .geo-tools{justify-content:start;align-items:end;margin-bottom:18px}
+.maps label{display:grid;min-width:0;gap:6px;font-weight:600;font-size:13px}
+.maps .geo-tools label{flex:0 1 220px}
+.maps .geo-tools p{margin:0 0 11px auto;font-weight:600;color:var(--green)}
+.maps :is(select,button){font-size:14px;min-width:0;min-height:43px;padding:9px 13px;background:white;border:1px solid #b9cbbf;color:inherit;border-radius:8px}
+.maps select{width:100%;font-weight:400}
+.maps button{font-weight:600}
+.maps button:hover{background:#eff6eb}
+.maps #geo-run{background:var(--green);color:white;border:0}
+.maps #geo-run:hover{background:var(--rail)}
+.maps #geo-recover,.maps [role=status]{margin-bottom:14px}
+.maps>[role=status]{background:#e5eddf;color:var(--rail);border-radius:8px;padding:10px 16px;font-size:14px}
+.maps :focus-visible{outline:3px solid #22865c;outline-offset:3px}
+.maps .geo-grid{display:grid;gap:18px;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}
+.maps .geo-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;background:white;border:1px solid var(--line);border-radius:14px}
+.maps h2{font-size:20px;line-height:1.3;letter-spacing:-.03em}
+.maps p,.maps small{font-size:13px;color:var(--muted);line-height:1.55}
+.maps .geo-head{padding:18px 22px}
+.maps .geo-head h2{font-size:23px;margin-top:3px}
+.maps .geo-head small{font-weight:600;color:var(--green)}
+.maps .geo-state,.maps .geo-message{color:#784310;background:#fff1d8}
+.maps .geo-state{padding:5px 12px;border-radius:18px;font-size:13px}
+.maps .geo-state.ACTIVE,.maps .geo-message.ACTIVE{background:#eaf5e3;color:#245436}
+.maps .geo-state::before,.maps .geo-legend span::before{content:"";display:inline-block;height:8px;width:8px;margin-right:7px;border-radius:50%;background:currentColor}
+.maps .geo-chart{flex:1;position:relative;min-height:280px;background:#e7eee6}
+.maps .geo-chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.maps .geo-muted canvas{filter:grayscale(.9);opacity:.68}
+.maps .geo-empty{display:grid;align-content:center;text-align:center;gap:8px;padding:20px;background:repeating-linear-gradient(135deg,#f1f5ef 0 12px,#edf2eb 12px 24px)}
+.maps .geo-pin,.maps .geo-fix{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white}
+.maps .geo-pin{background:var(--rail);color:#d8ffa8;width:39px;height:39px;box-shadow:0 3px 9px #173d3160}
+.maps .geo-fix{width:19px;height:19px;background:#1764b8;box-shadow:0 0 0 12px #247cd834,0 0 0 13px #1d69b972}
+.maps .geo-chip{position:absolute;left:15px;bottom:13px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:6px;background:white;box-shadow:0 1px 6px #112a251f}
+.maps .geo-legend{justify-content:start;gap:8px 22px;font-size:13px;font-weight:600;padding:17px 22px}
+.maps .geo-legend .blue::before{background:#1764b8}
+.maps .geo-legend .absent::before{background:#95a29c}
+.maps .geo-message[role=status]{padding:13px 22px;font-size:14px;margin-bottom:0;outline-offset:-4px}
+.maps .geo-info,.maps .geo-history{padding:22px}
+.maps .geo-info{gap:12px}
+.maps .geo-info>small{text-align:center}
+.maps .geo-layer,.maps details{border-top:1px solid var(--line);padding-top:12px;font-size:14px}
+.maps .geo-layer small{display:block;margin-top:4px}
+.maps .geo-history{margin-top:18px;gap:14px}
+.maps .geo-history h2 span{margin-left:6px;background:#edf4e8;color:var(--green);font-size:14px;padding:3px 9px;border-radius:18px}
+.maps summary{cursor:pointer}
+.maps details p{margin:8px 0 4px}
+@container(max-width:760px){
+  .maps .geo-grid{grid-template-columns:1fr}
+  .maps .geo-tools p{margin:0}
+  .maps .geo-tools label{flex:1 1 190px}
+}
+@container(max-width:460px){
+  .maps .geo-tools{display:grid;grid-template-columns:minmax(0,1fr)}
+  .maps .geo-info,.maps .geo-history,.maps .geo-head{padding:16px}
+  .maps .geo-legend,.maps .geo-message{padding:12px 16px}
+  .maps .geo-chart{min-height:220px}
+}
