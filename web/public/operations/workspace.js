@@ -27,8 +27,10 @@ let privacyActors,unmountPrivacy;
 let slaActors,unmountSla;
 let readinessActors,unmountReadiness;
 let settingsActors,unmountSettings,settingsProfile;
+let customerActors,unmountCustomers,customerProfile;
 const paths = {
   settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
+  customers: '<path d="M4 5h16v16H4zM8 5V2m8 3V2M8 18c0-4 8-4 8 0"/><circle cx="12" cy="10.5" r="2.5"/>',
   sla: '<circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 2M9 2h6M12 2v4M18 8l2-2"/>',
   readiness: '<path d="M12 2 3 6v6c0 4 4 8 9 10 5-2 9-6 9-10V6zM8 12l3 3 5-6"/>',
   privacy: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
@@ -87,6 +89,7 @@ labels.privacy = 'Location privacy';
 labels.sla = 'SLA automation';
 labels.readiness = 'Release readiness';
 labels.settings = 'Company settings';
+labels.customers = 'Customers & contacts';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1183,6 +1186,8 @@ function render() {
   unmountReadiness = undefined;
   unmountSettings?.();
   unmountSettings = undefined;
+  unmountCustomers?.();
+  unmountCustomers = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1241,6 +1246,7 @@ function render() {
   if (view === 'sla') renderSla();
   if (view === 'readiness') renderReadiness();
   if (view === 'settings') renderSettings();
+  if (view === 'customers') renderCustomers();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1431,6 +1437,19 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderCustomers() {
+  content.innerHTML='<section class="customers"><p role="status">Loading customers…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!customerActors) throw new Error();
+    const {mountCustomers}=await import('./customers.js');
+    if(root.isConnected) unmountCustomers=mountCustomers(root,customerActors,shiftId,escapeText,
+      customerProfile,id=>{customerProfile=id;});
+  } catch {
+    root.innerHTML='<p role="alert">Customers unavailable. Reload the preview.</p>';
+  }
+}
+
 async function renderSettings() {
   content.innerHTML='<section class="settings"><p role="status">Loading company settings…</p></section>';
   const root=content.firstElementChild;
@@ -2214,6 +2233,8 @@ function applyShift(shift) {
   slaActors = shift.slaActors;
   readinessActors = shift.readinessActors;
   settingsActors = shift.settingsActors;
+  customerActors = shift.customerActors;
+  document.querySelector('a[data-view="customers"]').hidden = !customerActors;
   document.querySelector('a[data-view="settings"]').hidden = !settingsActors;
   document.querySelector('a[data-view="readiness"]').hidden = !readinessActors;
   document.querySelector('a[data-view="sla"]').hidden = !slaActors;

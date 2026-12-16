@@ -15,6 +15,7 @@ import { qrPreview } from './qr-preview.mjs';
 import { billingPreview } from './billing-preview.mjs';
 import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from './subscriptions-preview.mjs';
 import { settingsPreview } from './settings-preview.mjs';
+import { customersPreview } from './customers-preview.mjs';
 import { mapsPreview } from './maps-preview.mjs';
 import { offlinePreview } from './offline-preview.mjs';
 import { privacyPreview } from './privacy-preview.mjs';
@@ -185,6 +186,8 @@ const assets = new Map([
   ['readiness.css', 'text/css'],
   ['settings.js', 'text/javascript'],
   ['settings.css', 'text/css'],
+  ['customers.js', 'text/javascript'],
+  ['customers.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -351,6 +354,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
   const leave = leavePreview(shift,readForm,drillClock);
   const portal = portalExample();
+  const customers = customersPreview(shift,readForm,drillClock,portal.contracts);
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
   const accounts = subscriptionExample();
   const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts);
@@ -401,6 +405,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/automation-rules') return sla.handle(request,json);
     if (request.url === api+'/readiness') return readiness(request,json);
     if (request.url === api+'/settings') return settings.handle(request,json);
+    if (request.url === api+'/customers') return customers(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
