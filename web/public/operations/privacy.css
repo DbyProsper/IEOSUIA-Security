@@ -1,0 +1,64 @@
+.privacy{container-type:inline-size;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@media(max-width:780px){
+ body[data-view="privacy"] .rail nav{max-height:112px;overflow-y:auto}
+}
+.privacy :is(.lp-tools,.lp-actions,.lp-hero,.lp-heading,.lp-retained){display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.privacy .lp-tools{align-items:end;margin-bottom:18px}
+.privacy .lp-tools label{flex:0 1 232px}
+.privacy label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.privacy :is(button,select){min-height:46px;font-size:14px;border:1px solid #b9ccbe;border-radius:9px;color:#193e31;background:white;min-width:0;padding:10px 14px}
+.privacy select{width:100%;font-weight:400}
+.privacy button,.privacy summary{font-weight:600;cursor:pointer}
+.privacy button:hover{background:#eef7ea}
+.privacy .lp-primary{background:var(--green);color:white;border-color:transparent}
+.privacy .lp-primary:hover{background:var(--rail)}
+.privacy :focus-visible{outline:3px solid #22865c;outline-offset:3px}
+.privacy :is(p,small,dt){color:var(--muted);font-size:14px;line-height:1.55}
+.privacy p{margin-top:8px}
+.privacy .lp-tools p{margin:0 0 12px auto;font-size:13px;color:var(--green);font-weight:600}
+.privacy [role=status]:empty{display:none}
+.privacy [role=status]{padding:12px 16px;color:#214634;background:#e3efdf;border-radius:9px;margin:0 0 16px}
+.privacy [role=status].lp-warning{background:#fff1d8;color:#703d12}
+.privacy .lp-hero{background:radial-gradient(ellipse at top right,#365d45,transparent 72%),var(--rail);color:white;padding:clamp(18px,3cqw,32px);gap:20px;border-radius:15px}
+.privacy .lp-emblem{background:#ffffff0d;color:#d0f7a9;border:1px solid #ffffff36;border-radius:50%;padding:16px}
+.privacy .lp-emblem svg{width:46px;height:46px;display:block}
+.privacy .lp-kicker{font-size:12px;letter-spacing:.08em;font-weight:600;color:#cce2d4}
+.privacy h2{font-size:20px;letter-spacing:-.03em}
+.privacy h3{font-size:17px;letter-spacing:-.02em}
+.privacy .lp-hero h2{font-size:clamp(24px,3cqw,32px);margin-top:4px}
+.privacy .lp-hero p{margin:3px 0 0;color:#d5e3d8}
+.privacy .lp-state,.privacy .lp-heading span{background:#ffedcc;color:#713e12;border-radius:20px;font-size:13px;padding:6px 12px;margin-left:auto}
+.privacy .lp-state:before{content:'';width:8px;height:8px;display:inline-block;border-radius:50%;background:currentColor;margin-right:8px}
+.privacy .lp-on,.privacy .lp-heading span{background:#daf3c1;color:#1a4c31}
+.privacy .lp-heading span{background:#eef4ea;font-weight:600;padding:3px 10px}
+.privacy .lp-grid,.privacy .lp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:18px 0}
+.privacy .lp-fields{grid-template-columns:2fr 3fr;gap:10px}
+.privacy section{padding:clamp(16px,2.2cqw,26px);border:1px solid var(--line);border-radius:14px;background:white;min-width:0}
+.privacy dl{grid-template-columns:auto minmax(0,1fr);margin:18px 0;gap:13px 20px;font-size:14px}
+.privacy dd{text-align:left;line-height:1.55}
+.privacy .lp-actions{margin-top:17px;gap:10px}
+.privacy .lp-hint{font-size:13px;background:#f6f5ed;color:#625329;border-radius:8px;padding:11px 14px;margin:16px 0}
+.privacy .lp-retained{border-block:1px solid var(--line);padding:17px 0;margin:21px 0;font-weight:600}
+.privacy .lp-retained strong{font-size:25px;background:#ecf4e8;color:#24593c;min-width:50px;text-align:center;border-radius:10px;padding:7px}
+.privacy small{display:block;font-size:13px;font-weight:400}
+.privacy .lp-purpose{margin:18px 0}
+.privacy ol{list-style:none;padding:0;margin:17px 0 0}
+.privacy li{display:grid;grid-template-columns:1fr 1fr minmax(100px,23%);align-items:center;border-top:1px solid var(--line);gap:12px;padding:13px 0;font-size:14px}
+.privacy .lp-denied{color:#903d23}
+.privacy details{font-size:13px}
+.privacy summary{color:var(--green);padding:10px 0}
+.privacy .lp-empty{padding:16px;background:#f5f8f4;border-radius:9px;margin-top:16px}
+@container(max-width:800px){
+ .privacy .lp-grid{grid-template-columns:1fr}
+ .privacy .lp-emblem{display:none}
+ .privacy .lp-tools p{margin:0;flex-basis:100%}
+}
+@container(max-width:550px){
+ .privacy .lp-state{margin-left:0}
+ .privacy .lp-hero{gap:12px}
+ .privacy .lp-tools label{flex:1}
+ .privacy li,.privacy dl,.privacy .lp-fields{grid-template-columns:1fr;gap:5px}
+ .privacy dt{margin-top:5px;font-weight:600}
+ .privacy .lp-fields{gap:12px}
+ .privacy .lp-actions button{flex-grow:1}
+}

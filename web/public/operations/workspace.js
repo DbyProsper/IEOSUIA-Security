@@ -22,7 +22,9 @@ let billingActors,unmountBilling;
 let subscriptionActors,unmountSubscriptions;
 let mapActors,unmountMaps;
 let offlineActors,unmountOffline;
+let privacyActors,unmountPrivacy;
 const paths = {
+  privacy: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   qr: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4m4 0h3m0-7v-1"/>',
   billing: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6"/>',
   subscriptions: '<path d="M3 6h18v13H3zM3 10h18M7 15h4"/>',
@@ -72,6 +74,7 @@ labels.billing = 'Client billing';
 labels.subscriptions = 'Platform subscription';
 labels.maps = 'Site map';
 labels.offline = 'Offline queue';
+labels.privacy = 'Location privacy';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1158,6 +1161,8 @@ function render() {
   unmountMaps = undefined;
   unmountOffline?.();
   unmountOffline = undefined;
+  unmountPrivacy?.();
+  unmountPrivacy = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1210,6 +1215,7 @@ function render() {
   if (view === 'subscriptions') renderSubscriptions();
   if (view === 'maps') renderMaps();
   if (view === 'offline') renderOffline();
+  if (view === 'privacy') renderPrivacy();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1400,6 +1406,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderPrivacy() {
+  content.innerHTML='<section class="privacy"><p role="status">Loading location notice…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!privacyActors) throw new Error();
+    const {mountPrivacy}=await import('./privacy.js');
+    if (root.isConnected) unmountPrivacy=mountPrivacy(root,privacyActors,shiftId,sites,escapeText);
+  } catch {
+    root.innerHTML='<p role="alert">Location notice unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderOffline() {
   content.innerHTML='<section class="offline"><p role="status">Loading offline queue…</p></section>';
   const root=content.firstElementChild;
@@ -2117,6 +2135,8 @@ function applyShift(shift) {
   subscriptionActors = shift.subscriptionActors;
   mapActors = shift.mapActors;
   offlineActors = shift.offlineActors;
+  privacyActors = shift.privacyActors;
+  document.querySelector('a[data-view="privacy"]').hidden = !privacyActors;
   document.querySelector('a[data-view="offline"]').hidden = !offlineActors;
   document.querySelector('a[data-view="maps"]').hidden = !mapActors;
   document.querySelector('a[data-view="subscriptions"]').hidden = !subscriptionActors;
