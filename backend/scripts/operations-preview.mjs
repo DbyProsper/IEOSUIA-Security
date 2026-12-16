@@ -16,6 +16,8 @@ import { equipmentPreview } from './equipment-preview.mjs';
 import { vehiclesPreview } from './vehicles-preview.mjs';
 import { tripsPreview } from './trips-preview.mjs';
 import { leavePreview } from './leave-preview.mjs';
+import { portalExample } from './client-portal-preview.mjs';
+import { analyticsPreview, operationsArchive, operationsScope, reportPath } from './analytics-preview.mjs';
 
 const root = new URL('../../web/public/operations/', import.meta.url);
 const api = '/api/preview/operations';
@@ -164,6 +166,8 @@ const assets = new Map([
   ['trips.css', 'text/css'],
   ['leave.js', 'text/javascript'],
   ['leave.css', 'text/css'],
+  ['analytics.js', 'text/javascript'],
+  ['analytics.css', 'text/css'],
   ['example.cjs', 'text/javascript'],
 ]);
 
@@ -310,6 +314,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
   const leave = leavePreview(shift,readForm,drillClock);
+  const archive = operationsArchive(portalExample());
+  shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
+  const analytics = analyticsPreview(actor=>operationsScope(archive,actor));
   const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
@@ -335,6 +342,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.method === 'POST' && request.headers.origin !== 'http://' + authority) {
       return json(403, { error: 'Same origin required' });
     }
+    if (request.url.startsWith(reportPath)) return analytics(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

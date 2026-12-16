@@ -63,6 +63,9 @@ td span{display:block;padding:6px 0;min-width:29px}
 .event small{display:block;font-weight:400;margin-bottom:5px}
 .event span+span{font-size:23px;color:var(--green)}
 .support{margin:20px 0;overflow-wrap:anywhere}
+#view details{margin-top:16px}
+#view details>.analytics{margin-top:12px}
+#view summary{padding:14px 18px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--green);font-weight:600;cursor:pointer}
 footer{border-top:1px solid var(--line);padding:18px 0;font-size:12px}
 dialog{width:min(450px,92vw);box-shadow:0 16px 70px #0f251d33}
 dialog::backdrop{background:#0d241d66}

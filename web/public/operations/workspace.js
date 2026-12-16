@@ -15,7 +15,9 @@ let equipmentActors;
 let fleetActors;
 let tripActors,unmountTrips;
 let leaveActors;
+let analyticsActors,unmountAnalytics;
 const paths = {
+  analytics: '<path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/>',
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
   equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
   pass: '<rect x="2" y="5" width="20" height="15" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16q3-4 6 0m3-6h5m-5 4h3"/>',
@@ -59,6 +61,7 @@ labels.equipment = 'Equipment custody';
 labels.vehicles = 'Vehicle register';
 labels.trips = 'Vehicle trips';
 labels.leave = 'Leave & availability';
+labels.analytics = 'Operational analytics';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
 const dialog = document.querySelector('#detail');
@@ -1128,6 +1131,8 @@ function render() {
   unmountStream = undefined;
   unmountTrips?.();
   unmountTrips = undefined;
+  unmountAnalytics?.();
+  unmountAnalytics = undefined;
   const requested = location.hash.startsWith('#equipment/') ? 'equipment' :
     location.hash.startsWith('#visitors/') ? 'visitors' :
     location.hash.startsWith('#inspections/') ? 'inspections' :
@@ -1173,6 +1178,7 @@ function render() {
   if (view === 'vehicles') renderVehicles();
   if (view === 'trips') renderTrips();
   if (view === 'leave') renderLeave();
+  if (view === 'analytics') renderAnalytics();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
@@ -1355,6 +1361,18 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderAnalytics() {
+  content.innerHTML = '<section class="analytics"><p role="status">Loading analytics…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!analyticsActors) throw new Error();
+    const {mountAnalytics}=await import('./analytics.js');
+    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{actors:analyticsActors});
+  } catch {
+    root.innerHTML='<p role="alert">Analytics unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderLeave() {
   content.innerHTML = '<div class="leave"><p role="status">Loading leave calendar…</p></div>';
   const root = content.firstElementChild;
@@ -1981,6 +1999,8 @@ function applyShift(shift) {
   fleetActors = shift.fleetActors;
   tripActors = shift.tripActors;
   leaveActors = shift.leaveActors;
+  analyticsActors = shift.analyticsActors;
+  document.querySelector('a[data-view="analytics"]').hidden = !analyticsActors;
   document.querySelector('a[data-view="leave"]').hidden = !leaveActors;
   if (leaveActors && !document.querySelector('#leave-style')) {
     const link = document.createElement('link');

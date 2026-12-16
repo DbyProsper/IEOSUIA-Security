@@ -1,0 +1,59 @@
+.analytics{min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums}
+.analytics [hidden]{display:none!important}
+.analytics .an-tools,.analytics .an-head,.analytics .an-pages,.analytics .an-key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.analytics .an-tools{align-items:end}
+.analytics label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#375549;min-width:0;flex:1 1 145px}
+.analytics label:has(select){flex-basis:210px}
+.analytics :is(input,select,button){min-width:0;max-width:100%;height:41px;font:600 14px/1.3 "Segoe UI",Arial,sans-serif;border-radius:7px;background:white;border:1px solid #b9cbbf;padding:8px 10px;color:#172e27;cursor:pointer}
+.analytics input,.analytics label select{width:100%}
+.analytics button{padding-inline:15px}
+.analytics button:hover{background:#eef6ef;border-color:#61967f}
+.analytics #an-run{background:var(--green);color:#fff;border-color:var(--green)}
+.analytics #an-run:hover{background:#104a37}
+.analytics button[aria-disabled=true]{opacity:.55;cursor:default}
+.analytics :focus-visible{outline:3px solid #23835e;outline-offset:3px}
+.analytics :is(.an-status,#an-help,.an-pages,.an-key){color:var(--muted);font-size:13px;line-height:1.5}
+.analytics .an-status{margin:14px 0}
+.analytics .an-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
+.analytics .an-cards button{display:flex;flex-direction:column;align-items:start;justify-content:start;gap:4px;height:auto;text-align:left;border:1px solid var(--line);padding:16px;border-radius:11px}
+.analytics .an-cards button[aria-pressed=true]{background:#e5f3e8;border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.analytics .an-cards strong{font-size:30px;letter-spacing:-.035em;color:var(--green)}
+.analytics .an-cards :is(small,span){color:var(--muted);font-size:13px;font-weight:400}
+.analytics .an-cards span{padding-top:8px;margin-top:auto}
+.analytics .an-panel{margin-top:16px;padding:18px 20px;border:1px solid var(--line);background:#fff;border-radius:11px}
+.analytics .an-head,.analytics .an-pages{justify-content:space-between}
+.analytics .an-head h2{font-size:17px;margin:0}
+.analytics .an-key span::before{content:"";display:inline-block;width:11px;height:11px;background:var(--green);margin-right:6px;border-radius:2px}
+.analytics .an-key span+span::before{background:#9eb6c7}
+.analytics .an-scroll{overflow:auto;margin:14px 0 6px}
+.analytics svg.an-chart{display:block;width:revert;height:155px;margin:auto;stroke:none;text-anchor:middle;font:12px "Segoe UI",Arial,sans-serif;fill:#38574b}
+.analytics .an-chart path{stroke:#e2e9e4;stroke-width:1}
+.analytics .an-now{fill:var(--green)}
+.analytics .an-then{fill:#9eb6c7}
+.analytics table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px;text-align:left}
+.analytics th,.analytics td{padding:10px 12px;text-align:left;border-bottom:1px solid #e6ede6}
+.analytics th{background:#f5f8f4;font-size:12px;color:#436151}
+.analytics summary{font-size:13px;font-weight:600;color:var(--green);cursor:pointer}
+.analytics #an-help{margin-top:8px}
+.analytics .an-pages{margin-top:15px}
+.analytics .an-site-inline{display:none}
+@container (max-width:830px){
+  .analytics .an-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .analytics .an-tools label{flex-basis:calc(50% - 8px)}
+}
+@container (max-width:525px){
+  .analytics .an-site-col{display:none}
+  .analytics .an-site-inline{display:block;color:var(--muted);margin-top:4px}
+  .analytics :is(td,th){padding:8px 4px;white-space:normal;font-size:12px;max-width:none}
+  .analytics #an-rows td:first-child{width:42%}
+  .analytics #an-rows th:first-child{max-width:none}
+  .analytics svg.an-chart{font-size:10px}
+  .analytics .an-tools label:has(select){flex-basis:100%}
+  .analytics .an-tools button{flex:auto;padding-inline:8px}
+  .analytics .an-cards{gap:8px}
+  .analytics .an-cards button,.analytics .an-panel{padding:12px}
+  .analytics .an-cards strong{font-size:25px}
+  .analytics .an-key{gap:5px 12px}
+  .analytics .an-pages span{order:-1;width:100%;text-align:center}
+  .analytics .an-pages button{padding-inline:8px;font-size:13px}
+}

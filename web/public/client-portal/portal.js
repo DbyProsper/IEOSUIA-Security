@@ -9,6 +9,7 @@ const weekLabel=value=>format(value,{day:'numeric',month:'short'})+' – '+date(
 let current, expiry;
 
 function reset(clearChoices) {
+  current?.unmount?.();
   current?.controller.abort();
   current=undefined;
   clearTimeout(expiry);
@@ -154,7 +155,7 @@ async function save(ctx,path,name,button,notice) {
   } catch(err) {failed(ctx,err);}
   finally {if(current===ctx) button.removeAttribute('aria-disabled');}
 }
-function render(ctx,{report,contract,until,contact,client}) {
+function render(ctx,{report,contract,until,contact,client,analytics}) {
   const terms=report?' · SLA v'+esc(report.version)+' from '+date(report.effective):'';
   view.innerHTML='<div class="subhead"><h2>Contract SLA</h2><p>Client '+esc(client)+' · '+esc(contract)+terms+'</p></div>'+
     (report?'<div class="metrics">'+report.metrics.map(metric).join('')+'</div><div class="panels">'+schedule(report.shifts)+
@@ -163,6 +164,25 @@ function render(ctx,{report,contract,until,contact,client}) {
     '<div class="support"><span>Contract through '+date(until)+'</span><span>Account support · '+esc(contact)+' (demo)</span></div>';
   if(!report) return;
   activity(ctx,report.events);
+  if(analytics) {
+    const section=document.createElement('details');
+    section.innerHTML='<summary>Compare weekly performance</summary><section class="analytics"></section>';
+    view.querySelector('.support').before(section);
+    const target=section.querySelector('section');
+    section.ontoggle=async()=>{
+      if(!section.open) {
+        ctx.unmount?.();
+        target.replaceChildren();
+        return;
+      }
+      try {
+        const {mountAnalytics}=await import('/analytics.js');
+        if(current===ctx && section.open) ctx.unmount=mountAnalytics(target,{client:{
+          actor:ctx.actor,site:site.value,from:week.value,to:new Date(Date.parse(week.value)+6*86400000).toISOString().slice(0,10)
+        }});
+      } catch {target.textContent='Comparison unavailable. Refresh to try again.';}
+    };
+  }
   download.hidden=!report.exportable;
   download.onclick=()=>save(ctx,ctx.path+'/export','site-'+site.value+'-'+week.value+'.txt',download,status);
 }

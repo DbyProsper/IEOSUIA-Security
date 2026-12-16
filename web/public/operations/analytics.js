@@ -1,0 +1,194 @@
+const labels={coverage:'Shift coverage',patrols:'Patrol completion',attendance:'Attendance',incidents:'Incidents'};
+const units={coverage:'shifts covered',patrols:'patrols completed',attendance:'assigned shifts attended'};
+const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const short=date=>new Date(date).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
+const range=r=>short(r.from)+(r.from.slice(0,4)!==r.to.slice(0,4)?' '+r.from.slice(0,4):'')+' – '+short(r.to)+' '+r.to.slice(0,4);
+const amount=(key,m)=>key==='incidents'?(m.records?m.actual:null):(m.total?100*m.actual/m.total:null);
+const display=(key,n)=>n===null?'—':key==='incidents'?String(n):Number(n.toFixed(1))+'%';
+const value=(key,m)=>display(key,amount(key,m));
+const detail=(key,m)=>!m.records?'No records':key==='incidents'?'Incidents logged':m.actual+' of '+m.total+' '+units[key];
+
+function chart(report,key) {
+  const days=report.selected.days, prior=report.previous.days;
+  const pairs=days.map((d,i)=>[amount(key,d.values[key]),amount(key,prior[i].values[key])]);
+  const table='<details><summary>Daily values</summary><div class="an-scroll"><table><thead><tr><th>Selected day</th><th>Result</th><th>Previous day</th><th>Result</th></tr></thead><tbody>'+
+    pairs.map(([n,p],i)=>'<tr><td>'+short(days[i].date)+'</td><td>'+display(key,n)+'</td><td>'+short(prior[i].date)+'</td><td>'+display(key,p)+'</td></tr>').join('')+
+    '</tbody></table></div></details>';
+  return {table,draw:available=>drawBars(days,prior,key,pairs,available)};
+}
+
+function drawBars(days,prior,key,pairs,available) {
+  const max=key==='incidents'?Math.max(1,...pairs.flat()):100;
+  const width=Math.max(Math.min(1000,Math.floor(available)-2),days.length*36);
+  const slot=width/days.length,bar=Math.min(23,slot*.33);
+  const groups=pairs.map(([now,then],i)=>{
+    const x=slot*(i+.5), label=short(days[i].date);
+    const description=label+' · '+display(key,now)+' vs '+short(prior[i].date)+' · '+display(key,then);
+    const rect=(n,left,style)=>n===null?'':'<rect class="'+style+'" x="'+left+'" y="'+(125-n/max*95)+
+      '" width="'+bar+'" height="'+(n/max*95)+'" rx="2"/>';
+    return '<g><title>'+description+'</title>'+rect(now,x-bar-1,'an-now')+rect(then,x+1,'an-then')+
+      '<text x="'+x+'" y="18">'+display(key,now)+'</text><text x="'+x+'" y="145">'+(slot<52?Number(days[i].date.slice(-2)):label)+'</text></g>';
+  });
+  return '<svg class="an-chart" aria-hidden="true" viewBox="0 0 '+width+' 155" width="'+width+'" height="155">'+
+    [30,77.5,125].map(y=>'<path d="M0 '+y+'H'+width+'"/>').join('')+groups.join('')+'</svg>';
+}
+
+export function mountAnalytics(root,{actors,client}) {
+  if(!document.querySelector('#analytics-style')) {
+    const link=document.createElement('link');
+    link.id='analytics-style';
+    link.rel='stylesheet';
+    link.href=new URL('./analytics.css',import.meta.url);
+    document.head.append(link);
+  }
+  const $=q=>root.querySelector(q);
+  root.innerHTML='<div class="an-tools">'+(client?'':'<label>Demo role<select id="an-role">'+
+    actors.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.label)+'</option>').join('')+'</select></label>'+
+    '<label>Site<select id="an-site"><option value="all">All assigned sites</option></select></label>'+
+    '<label>From<input id="an-from" type="date" required value="2026-12-07"></label>'+
+    '<label>Through<input id="an-to" type="date" required value="2026-12-13"></label>')+
+    '<button id="an-run">'+(client?'Refresh comparison':'Generate report')+'</button><button id="an-save" hidden>Export CSV</button></div>'+
+    '<p class="an-status" role="status"></p><div class="an-results"></div>';
+  const status=$('.an-status'),out=$('.an-results'),save=$('#an-save'),site=$('#an-site');
+  let ctx;
+  function clear() {
+    ctx?.controller.abort();
+    ctx?.observer?.disconnect();
+    ctx=null;
+    save.hidden=true;
+    save.removeAttribute('aria-disabled');
+    out.replaceChildren();
+  }
+  function active(c) {return root.isConnected && c===ctx;}
+  async function read(c,path='',extra={}) {
+    const query=new URLSearchParams({...c.params,...extra});
+    const res=await fetch('/api/preview/analytics'+path+'?'+query,{signal:c.controller.signal,
+      cache:'no-store',headers:{'X-Demo-Actor':c.actor}});
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.code);
+    return data;
+  }
+  function fail(c,err) {
+    if(!active(c)) return;
+    clear();
+    const errors={INVALID_FILTER:'Use a valid range of 1–31 days.',STALE_REPORT:'Records changed. Generate a fresh report.',
+      REPORT_UNAVAILABLE:'Access unavailable for this selection.',EXPORT_LIMIT:'Export is too large. Narrow your dates.',
+      RECONCILIATION_FAILED:'Totals could not be verified. Refresh the report.'};
+    status.textContent=errors[err.message]||'Report unavailable. Check your connection and try again.';
+  }
+  async function generate() {
+    clear();
+    const {actor,site:id,from,to}=client??{actor:$('#an-role').value,site:site.value,from:$('#an-from').value,to:$('#an-to').value};
+    const c={actor,params:{site:id,from,to},controller:new AbortController(),page:0,period:'selected'};
+    ctx=c;
+    status.textContent='Checking access and reconciling records…';
+    try {
+      const data=await read(c);
+      if(!active(c)) return;
+      c.data=data;
+      if(site) {
+        site.replaceChildren(new Option('All assigned sites','all'));
+        for(const s of data.sites) site.add(new Option(s.name,s.site));
+        site.value=id;
+      }
+      if(!data.records) {
+        status.textContent='No records in either period. '+(client?'':'Try 7–13 December 2026.');
+        return;
+      }
+      status.textContent='Reconciled · '+data.records+' source rows across both periods · SAST'+
+        (data.selected.siteDays<data.expectedSiteDays || data.previous.siteDays<data.expectedSiteDays?
+          ' · Site days reported this period '+data.selected.siteDays+' of '+data.expectedSiteDays+
+          ', previous '+data.previous.siteDays+' of '+data.expectedSiteDays+'. Missing days excluded.':'')+
+        (data.records>data.exportCap?' · CSV limited to '+data.exportCap+' rows. Narrow the dates.':'');
+      save.hidden=!data.exportable;
+      const keys=Object.keys(data.selected.totals);
+      out.innerHTML='<div class="an-cards">'+keys.map(key=>{
+        const now=data.selected.totals[key],before=data.previous.totals[key];
+        return '<button data-metric="'+key+'" aria-pressed="false">'+labels[key]+'<strong>'+value(key,now)+'</strong>'+
+          '<small>'+detail(key,now)+'</small><span>Previous <b>'+value(key,before)+'</b></span></button>';
+      }).join('')+'</div><section class="an-panel"><div class="an-head"><h2 id="an-heading"></h2><div class="an-key">'+
+        '<span>'+range(data.selected)+'</span><span>'+range(data.previous)+'</span></div></div><div id="an-plot"></div></section>'+
+        '<section class="an-panel"><div class="an-head"><h2>Source records</h2><select aria-label="Source period" id="an-period">'+
+        '<option value="selected">Selected period</option><option value="previous">Previous period</option></select></div>'+
+        '<p id="an-help"></p><div id="an-rows"></div><div class="an-pages"><button id="an-prev">Previous page</button>'+
+        '<span role="status" id="an-count"></span><button id="an-next">Next page</button></div></section>';
+      const plot=$('#an-plot');
+      c.observer=new ResizeObserver(()=>{
+        if(!active(c) || c.width===plot.clientWidth) return;
+        c.width=plot.clientWidth;
+        plot.firstElementChild.innerHTML=c.chart.draw(c.width);
+      });
+      c.observer.observe(plot);
+      function select(key) {
+        c.key=key;
+        for(const button of root.querySelectorAll('[data-metric]')) button.setAttribute('aria-pressed',String(key===button.dataset.metric));
+        $('#an-heading').textContent=labels[key]+' by day';
+        c.width=plot.clientWidth;
+        c.chart=chart(data,key);
+        plot.innerHTML='<div class="an-scroll" tabindex="0" role="region" aria-label="Daily comparison">'+
+          c.chart.draw(c.width)+'</div>'+c.chart.table;
+        $('#an-help').textContent=key==='incidents'?(client?'Only approved incidents count. ':'Includes internal drafts. ')+'Daily register rows establish reporting dates.':
+          key==='attendance'?'Attendance counts assigned shifts with a check-in. Unassigned shifts appear in coverage.':
+          key==='coverage'?'Each day and night shift counts once.':'Patrol logs show completed runs out of planned runs.';
+        page(c);
+      }
+      for(const button of root.querySelectorAll('[data-metric]')) button.onclick=()=>select(button.dataset.metric);
+      $('#an-period').onchange=e=>{c.period=e.target.value;page(c);};
+      select(keys[0]);
+    } catch(err) {fail(c,err);}
+  }
+  async function page(c,cursor) {
+    const seq=++c.page;
+    const prev=$('#an-prev'),next=$('#an-next'),rows=$('#an-rows'),count=$('#an-count');
+    count.textContent='Loading…';
+    rows.replaceChildren();
+    prev.onclick=next.onclick=null;
+    try {
+      const data=await read(c,'/rows',{metric:c.key,period:c.period,snapshot:c.data.snapshot,...(cursor?{cursor}:{})});
+      if(!active(c) || seq!==c.page) return;
+      const result=r=>c.key==='incidents'?(r.total?'1 incident':'Register'):c.key==='patrols'?r.actual+' / '+r.total:
+        c.key==='coverage'?(r.actual?'Covered':'Gap'):(r.actual?'Attended':'Absent');
+      rows.innerHTML=data.total?'<div class="an-scroll" tabindex="0" role="region" aria-label="Source rows"><table><thead><tr>'+
+        '<th>Service date</th><th class="an-site-col">Site</th><th>Source</th><th>Result</th></tr></thead><tbody>'+
+        data.rows.map(r=>'<tr><td>'+esc(r.date)+'<div class="an-site-inline">'+esc(r.name)+'</div></td><td class="an-site-col">'+
+          esc(r.name)+'</td><td>'+esc(r.ref)+'</td><td>'+result(r)+'</td></tr>').join('')+
+        '</tbody></table></div>':'';
+      count.textContent=data.total?(data.offset+1)+'–'+(data.offset+data.rows.length)+' of '+data.total:'No records in this period';
+      for(const [button,token] of [[prev,data.back],[next,data.next]]) {
+        button.setAttribute('aria-disabled',String(!token));
+        button.onclick=token?()=>page(c,token):null;
+      }
+    } catch(err) {if(seq===c.page) fail(c,err);}
+  }
+  save.onclick=async()=>{
+    const c=ctx;
+    if(!c?.data?.exportable || save.hasAttribute('aria-disabled')) return;
+    save.setAttribute('aria-disabled','true');
+    status.textContent='Checking the full report before download…';
+    try {
+      const data=await read(c,'/export',{snapshot:c.data.snapshot});
+      const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data.csv));
+      if(!active(c)) return;
+      if(data.snapshot!==c.data.snapshot || Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==data.sha256)
+        throw new Error('RECONCILIATION_FAILED');
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv'}));
+      a.download=['analytics',c.actor,c.params.site,c.params.from,c.params.to].join('-')+'.csv';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+      status.textContent='CSV verified · '+c.data.records+' rows · All measures for both periods';
+    } catch(err) {fail(c,err);}
+    finally {if(active(c)) save.removeAttribute('aria-disabled');}
+  };
+  $('#an-run').onclick=generate;
+  if(!client) {
+    $('#an-role').onchange=()=>{site.replaceChildren(new Option('All assigned sites','all'));generate();};
+    site.onchange=generate;
+    $('#an-from').oninput=$('#an-to').oninput=()=>{
+      clear();
+      status.textContent='Select up to 31 days and generate the report to compare with the preceding period.';
+    };
+  }
+  generate();
+  return clear;
+}

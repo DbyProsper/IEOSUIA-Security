@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import createOperationsExample from '../../web/public/operations/example.cjs';
+import {analyticsPreview,reportPath,weekRows} from './analytics-preview.mjs';
 
 const weeks = ['2026-12-07', '2026-11-30'];
 const day = 86400000;
@@ -116,10 +117,28 @@ function reportText(c,week,report) {
     '',...report.events.map(e=>e.at+' · '+e.id+' · '+e.title+' · '+e.summary)].join('\n');
 }
 
+// Only project fields already approved for the requested contract and week.
+function clientAnalytics(db,actor,clock,{from,to,site}) {
+  const ctx=access(db,actor,clock());
+  if(!ctx || ctx.user.role!=='client' || !weeks.includes(from) || to!==dateAt(from,6)) return;
+  const contract=ctx.sites.find(s=>String(s.site)===site);
+  if(!contract || !publication(db,contract,from)) return;
+  const metrics=['coverage','patrols','incidents'].filter(k=>contract.grants.includes(k));
+  const rows=[];
+  for(const week of weeks) {
+    const published=publication(db,contract,week);
+    if(published) rows.push(...weekRows(contract,week,published.shifts,published.events));
+  }
+  return {org:contract.org,client:contract.client,sites:[contract],rows,metrics,canExport:contract.grants.includes('export')};
+}
+
 const assets=new Map([['/',['index.html','text/html']],['/portal.js',['portal.js','text/javascript']],
+  ['/analytics.js',['../operations/analytics.js','text/javascript']],
+  ['/analytics.css',['../operations/analytics.css','text/css']],
   ['/portal.css',['portal.css','text/css']]]);
 const root=new URL('../../web/public/client-portal/',import.meta.url);
 export async function startClientPreview(port=0,{db=portalExample(),clock=Date.now,beforeRead}={}) {
+  const analytics=analyticsPreview((actor,filters)=>clientAnalytics(db,actor,clock,filters));
   const server=createServer(async(req,res)=>{
     const requestId=randomUUID();
     res.setHeader('Cache-Control','no-store');
@@ -143,6 +162,10 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       if(req.method!=='GET') return error(405,'READ_ONLY');
       const asset=assets.get(req.url);
       if(asset) return send(200,asset[1],await readFile(new URL(asset[0],root)));
+      if(req.url.startsWith(reportPath)) {
+        if(beforeRead) await beforeRead(req.url);
+        return analytics(req,(status,value)=>send(status,'application/json',JSON.stringify(value)));
+      }
       const list=req.url==='/api/preview/client-portal';
       const match=/^\/api\/preview\/client-reports\/([1-9]\d*)\/(\d{4}-\d{2}-\d{2})(?:\/(export|events\/(IR-\d+|PR-\d+)(?:\/files\/(F-\d+))?))?$/.exec(req.url);
       if(!list && !match) return error(404,'UNAVAILABLE');
@@ -155,7 +178,7 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       const c=sites.find(row=>String(row.site)===id);
       if(!c || !weeks.includes(week)) return denied();
       const report=publication(db,c,week);
-      if(!operation) return json({site:c.site,week,client:user.client,contract:c.number,until:c.until,
+      if(!operation) return json({site:c.site,week,client:user.client,contract:c.number,until:c.until,analytics:user.role==='client',
         contact:c.contact,report,checkedAt:new Date(now).toISOString(),expiresAt:midnight(c.until)+day});
       if(!report) return denied();
       if(operation==='export') return report.exportable?file('site-'+id+'-'+week,reportText(c,week,report)):denied();
