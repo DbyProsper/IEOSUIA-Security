@@ -9,7 +9,8 @@ import { sosPreview } from './sos-preview.mjs';
 import { alertsPreview } from './alerts-preview.mjs';
 import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
-import { notificationsPreview } from './notifications-preview.mjs';
+import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
+import { outboxPreview } from './outbox-preview.mjs';
 import { qrPreview } from './qr-preview.mjs';
 import { billingPreview } from './billing-preview.mjs';
 import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from './subscriptions-preview.mjs';
@@ -164,6 +165,8 @@ const assets = new Map([
   ['communications.css', 'text/css'],
   ['notifications.js', 'text/javascript'],
   ['notifications.css', 'text/css'],
+  ['outbox.css', 'text/css'],
+  ['outbox.js', 'text/javascript'],
   ['qr.js', 'text/javascript'],
   ['qr.css', 'text/css'],
   ['billing.js', 'text/javascript'],
@@ -337,7 +340,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const alerts = alertsPreview(shift,readForm,stream.announce);
   const responses = responsePreview(shift,readForm,alerts);
   const communications = communicationsPreview(shift,readForm);
-  const notifications = notificationsPreview(shift,readForm,drillClock);
+  const messaging = notificationExample(shift);
+  const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
+  const outbox = outboxPreview(shift,readForm,drillClock,messaging);
   const inspections = inspectionsPreview(shift,readForm,inspectionOptions);
   const visitors = visitorsPreview(shift,readForm,drillClock);
   const equipment = equipmentPreview(shift,readForm,drillClock);
@@ -386,6 +391,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     }
     if (request.url.startsWith(reportPath)) return analytics(request,json);
     if (request.url === api+'/notifications') return notifications(request,json);
+    if (request.url === api+'/outbox') return outbox.handle(request,json);
     if (request.url === api+'/qr-adapter') return qr(request,json);
     if (request.url === api+'/billing-integration') return billing(request,json);
     if (request.url === api+'/subscriptions') return subscriptions(request,json);
@@ -562,6 +568,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
+  const timer=setInterval(outbox.tick,500).unref();
+  server.once('close',()=>clearInterval(timer));
   return server;
 }
 

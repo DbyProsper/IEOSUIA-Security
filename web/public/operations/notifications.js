@@ -25,9 +25,12 @@ function historyItem(r,m) {
   return '<article class="nt-job"><div class="nt-row"><div><strong>'+esc(r.title)+' · '+r.channel.toUpperCase()+'</strong>'+
     '<p>'+esc(r.name)+' · '+esc(r.siteName)+' · '+esc(r.id)+'</p></div>'+
     '<span class="nt-tag '+(failed?'nt-warn':'')+'">'+state[r.state]+'</span></div>'+
-    '<div class="nt-row"><p>'+stamp(r.events.at(-1).at)+' SAST · '+r.attempts+' of '+max+' attempts · '+money(r.charged)+' charged'+
+    '<div class="nt-row"><p>'+stamp(r.events.at(-1).at)+' SAST · '+
+    (r.outboxAttempts?r.outboxAttempts+' outbox attempt'+(r.outboxAttempts===1?'':'s'):r.attempts+' of '+max+' attempts')+
+    ' · '+money(r.charged)+' charged'+
     (failed?' · Provider unavailable':'')+'</p>'+action+'</div>'+
-    '<details><summary>Attempt history</summary><p>'+esc(r.message)+'</p><ol>'+
+    '<details><summary>'+(r.outboxAttempts?'Delivery events':'Attempt history')+'</summary><p>'+esc(r.message)+'</p>'+
+    (r.outboxAttempts?'<a href="#outbox">View attempts in Outbox →</a>':'')+'<ol>'+
     r.events.map(e=>'<li><b>'+state[e.state]+'</b> · '+esc(e.by)+' · '+stamp(e.at)+' SAST'+
       (e.templateVersion?' · Template v'+e.templateVersion:'')+
       (e.attempt?' · Attempt '+e.attempt+' · Consent checked · '+money(e.charged):'')+
@@ -36,7 +39,7 @@ function historyItem(r,m) {
     '</ol></details></article>';
 }
 
-export function mountNotifications(root,actors) {
+export function mountNotifications(root,actors,initial,remember=()=>{}) {
   if(!document.querySelector('#notifications-style')) {
     const link=document.createElement('link');
     link.rel='stylesheet';
@@ -47,11 +50,12 @@ export function mountNotifications(root,actors) {
   const $=q=>root.querySelector(q);
   root.innerHTML='<div class="nt-row nt-top"><label>Demo profile<select id="nt-actor">'+actors.map(a=>
     '<option value="'+esc(a.id)+'">'+esc(a.label)+'</option>').join('')+'</select></label>'+
-    '<button id="nt-refresh">Refresh</button><span class="nt-tag">Simulation only · Live delivery blocked</span></div>'+
+    '<button id="nt-refresh">Refresh</button><a href="#outbox">Schedule in Outbox →</a><span class="nt-tag">Simulation only · Live delivery blocked</span></div>'+
     '<div class="nt-feedback"><p role="status" tabindex="-1"></p><button id="nt-recover" hidden>Recover confirmation</button></div>'+
     '<div id="nt-work"></div>';
   const actor=$('#nt-actor'),refresh=$('#nt-refresh'),notice=$('[role=status]'),recover=$('#nt-recover'),work=$('#nt-work');
   let controller,model,choice={};
+  if(actors.some(a=>a.id===initial)) actor.value=initial;
   function message(text,focus=false,warning=false) {
     notice.parentElement.classList.toggle('nt-warn',warning);
     notice.textContent=text;
@@ -124,6 +128,7 @@ export function mountNotifications(root,actors) {
     controller=new AbortController();
     const {signal}=controller;
     const id=actor.value,request=write?pending.get(id):null;
+    remember(id);
     const active=()=>!signal.aborted && root.isConnected && actor.value===id;
     work.inert=true;
     recover.hidden=true;

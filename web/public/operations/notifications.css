@@ -3,6 +3,8 @@
 .notify .nt-row,.notify .nt-feedback{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .notify .nt-top{justify-content:flex-start;align-items:flex-end}
 .notify .nt-top label{flex:0 1 246px}
+.notify a{font-size:14px;color:var(--green);font-weight:600}
+.notify .nt-top a{padding:12px 5px}
 .notify .nt-top .nt-tag{margin:0 0 7px auto}
 .notify .nt-feedback{margin:16px 0;background:#e5f3e7;color:#144932;border-radius:9px;font-size:14px}
 .notify .nt-feedback:has(p:not(:empty)){padding:12px 16px}

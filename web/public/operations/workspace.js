@@ -17,6 +17,7 @@ let tripActors,unmountTrips;
 let leaveActors;
 let analyticsActors,unmountAnalytics;
 let notificationActors,unmountNotifications;
+let unmountOutbox,messagingProfile;
 let qrActors,unmountQr;
 let billingActors,unmountBilling;
 let subscriptionActors,unmountSubscriptions;
@@ -37,6 +38,7 @@ const paths = {
   maps: '<path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/>',
   offline: '<path d="M7 17H6a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8h-1M12 12v10m-4-4 4 4 4-4"/>',
   notifications: '<path d="M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3"/>',
+  outbox: '<path d="M3 13h5l2 3h4l2-3h5v7H3zM12 12V3m-4 4 4-4 4 4"/>',
   analytics: '<path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/>',
   vehicles: '<path d="m4 10 2-5h12l2 5 2 2v6H2v-6l2-2Zm0 0h16M5 14h2m10 0h2M4 18v2h2v-2m12 0v2h2v-2"/>',
   equipment: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',
@@ -75,6 +77,7 @@ labels.alerts = 'Alert queue';
 labels.responses = 'Response drill';
 labels.communications = 'Messages & radio';
 labels.notifications = 'SMS & push';
+labels.outbox = 'Notification outbox';
 labels.qr = 'QR credentials';
 labels.billing = 'Client billing';
 labels.subscriptions = 'Platform subscription';
@@ -1160,6 +1163,8 @@ function render() {
   unmountCommunications = undefined;
   unmountNotifications?.();
   unmountNotifications = undefined;
+  unmountOutbox?.();
+  unmountOutbox = undefined;
   unmountQr?.();
   unmountQr = undefined;
   unmountBilling?.();
@@ -1226,6 +1231,7 @@ function render() {
   if (view === 'responses') renderResponses();
   if (view === 'communications') renderCommunications();
   if (view === 'notifications') renderNotifications();
+  if (view === 'outbox') renderOutbox();
   if (view === 'qr') renderQr();
   if (view === 'billing') renderBilling();
   if (view === 'subscriptions') renderSubscriptions();
@@ -1534,13 +1540,25 @@ async function renderQr() {
   }
 }
 
+async function renderOutbox() {
+  content.innerHTML='<section class="outbox"><p role="status">Loading outbox…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if (!notificationActors) throw new Error();
+    const {mountOutbox}=await import('./outbox.js');
+    if(root.isConnected) unmountOutbox=mountOutbox(root,notificationActors,escapeText,messagingProfile,id=>{messagingProfile=id;});
+  } catch {
+    root.innerHTML='<p role="alert">Outbox unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderNotifications() {
   content.innerHTML='<section class="notify"><p role="status">Loading notifications…</p></section>';
   const root=content.firstElementChild;
   try {
     if (!notificationActors) throw new Error();
     const {mountNotifications}=await import('./notifications.js');
-    if(root.isConnected) unmountNotifications=mountNotifications(root,notificationActors);
+    if(root.isConnected) unmountNotifications=mountNotifications(root,notificationActors,messagingProfile,id=>{messagingProfile=id;});
   } catch {
     root.innerHTML='<p role="alert">Notifications unavailable. Reload the local preview.</p>';
   }
@@ -2186,6 +2204,7 @@ function applyShift(shift) {
   leaveActors = shift.leaveActors;
   analyticsActors = shift.analyticsActors;
   notificationActors = shift.notificationActors;
+  document.querySelector('a[data-view="outbox"]').hidden = !notificationActors;
   qrActors = shift.qrActors;
   billingActors = shift.billingActors;
   subscriptionActors = shift.subscriptionActors;

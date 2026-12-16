@@ -2,8 +2,8 @@
 import {randomUUID} from 'node:crypto';
 
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const rates={sms:35,push:0};
-const maxAttempts=3;
+export const rates={sms:35,push:0};
+export const maxAttempts=3;
 const exact=(o,keys)=>Object.keys(o).length===keys.length && keys.every(k=>Object.hasOwn(o,k));
 
 export function notificationExample(shift) {
@@ -33,6 +33,37 @@ export function notificationExample(shift) {
 function simulate(outcome) {
   return outcome==='outage'?{state:'FAILED',reason:'Provider unavailable'}:
     {state:'SENT',providerRef:'mock-'+randomUUID()};
+}
+
+// Shared with SEC-006. Only the mock acceptance path consumes credit and quota.
+export function deliveryBlock(company,template,target,route) {
+  if(!template.approved) return 'TEMPLATE_PENDING';
+  if(!target.valid) return 'INVALID_RECIPIENT';
+  if(!target[route]) return 'NO_CONSENT';
+  if(company.quota<1) return 'QUOTA_EXCEEDED';
+  if(company.credit<rates[route]) return 'LOW_CREDIT';
+}
+
+export function attemptNotification(company,template,target,route,evidence,outcome,previous,id) {
+  const fee=rates[route];
+  const base=previous??{
+    id,version:0,attempts:0,recipient:target.id,name:target.name,site:target.site,siteName:target.siteName,channel:route,
+    templateId:template.id,templateVersion:template.version,title:template.name,
+    message:template.body.replace('{site}',target.siteName),fee,
+    events:[{...evidence,state:'PREPARED'},{...evidence,state:'APPROVED',templateVersion:template.version}]
+  };
+  const response=simulate(outcome);
+  const charged=response.state==='SENT'?fee:0;
+  const attempt=base.attempts+1;
+  const event={...evidence,...response,attempt,charged,consent:true};
+  const row={...base,...response,version:base.version+1,attempts:attempt,charged,events:[...base.events,event]};
+  if(response.state==='SENT') {
+    delete row.reason;
+    company.credit-=charged;
+    company.quota--;
+  }
+  company.jobs.set(row.id,row);
+  return row;
 }
 
 export function notificationsPreview(shift,readForm,clock,db=notificationExample(shift)) {
@@ -114,30 +145,10 @@ export function notificationsPreview(shift,readForm,clock,db=notificationExample
     const route=retry?previous.channel:channel;
     if(retry && (previous.state!=='FAILED' || previous.attempts>=maxAttempts ||
         previous.templateVersion!==template.version)) return conflict();
-    if(!template.approved) return fail(409,'TEMPLATE_PENDING');
-    if(!target.valid) return fail(422,'INVALID_RECIPIENT');
-    if(!target[route]) return fail(409,'NO_CONSENT');
-    if(company.quota<1) return fail(409,'QUOTA_EXCEEDED');
-    const fee=rates[route];
-    if(company.credit<fee) return fail(409,'LOW_CREDIT');
-    const base=retry?previous:{
-      id:'NT-'+String(jobs.size+1).padStart(3,'0')+'-'+randomUUID().slice(0,8),version:0,attempts:0,
-      recipient:target.id,name:target.name,site:target.site,siteName:target.siteName,channel:route,
-      templateId:template.id,templateVersion:template.version,title:template.name,
-      message:template.body.replace('{site}',target.siteName),fee,
-      events:[{...evidence,state:'PREPARED'},{...evidence,state:'APPROVED',templateVersion:template.version}]
-    };
-    const response=simulate(outcome);
-    const charged=response.state==='SENT'?fee:0;
-    const attempt=base.attempts+1;
-    const event={...evidence,...response,attempt,charged,consent:true};
-    const row={...base,...response,version:base.version+1,attempts:attempt,charged,events:[...base.events,event]};
-    if(response.state==='SENT') {
-      delete row.reason;
-      company.credit-=charged;
-      company.quota--;
-    }
-    jobs.set(row.id,row);
+    const reason=deliveryBlock(company,template,target,route);
+    if(reason) return fail(reason==='INVALID_RECIPIENT'?422:409,reason);
+    const row=attemptNotification(company,template,target,route,evidence,outcome,retry?previous:null,
+      'NT-'+String(jobs.size+1).padStart(3,'0')+'-'+randomUUID().slice(0,8));
     return record(row,retry?previous.state:null,row.state);
   };
 }

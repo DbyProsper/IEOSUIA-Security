@@ -1,0 +1,56 @@
+.outbox{container-type:inline-size;overflow-wrap:anywhere;--pad:clamp(16px,2cqw,25px)}
+.outbox [hidden],.outbox .ox-alert:has(p:empty){display:none}
+.outbox :is(.ox-tools,.ox-head,.ox-tabs,.ox-alert){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.outbox :is(select,button){border:1px solid #c4d2ca;border-radius:8px;background:white;min-width:0;padding:10px 12px;font-size:14px;min-height:42px;color:inherit}
+.outbox button{font-weight:600}
+.outbox select{width:100%;font-weight:400}
+.outbox :focus-visible{outline:3px solid #25815d;outline-offset:3px}
+.outbox button:disabled{opacity:.5;cursor:not-allowed}
+.outbox button:hover:enabled{border-color:#337253;background:#f1f7ed}
+.outbox label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}
+.outbox .ox-tools{align-items:end;margin-bottom:18px}
+.outbox .ox-tools label{flex:0 1 230px}
+.outbox .ox-tools span{margin:0 0 10px auto;color:var(--green);font-size:13px;font-weight:600}
+.outbox .ox-alert{justify-content:space-between;padding:10px 14px;border-radius:9px;margin-bottom:15px;background:#e0f3de;color:#134930}
+.outbox .ox-layout{display:grid;grid-template-columns:minmax(295px, .8fr) minmax(0,1.5fr);gap:18px;align-items:start}
+.outbox :is(form,section){padding:var(--pad);background:white;border:1px solid var(--line);border-radius:14px;min-width:0}
+.outbox form{display:grid;gap:15px}
+.outbox h2{font-size:19px;letter-spacing:-.035em}
+.outbox h3{font-size:15px}
+.outbox :is(p,small){display:block;font-size:13px;line-height:1.55;color:var(--muted)}
+.outbox small{font-size:12px}
+.outbox .ox-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.outbox .ox-help{margin-top:-10px}
+.outbox .ox-text{background:#f2f6ee;padding:13px;border-radius:8px;color:var(--rail);font-size:14px}
+.outbox .ox-warn,.outbox .ox-DEAD_LETTER{background:#fff0e5;color:#92441f}
+.outbox .ox-alert p{color:inherit;font-size:14px}
+.outbox :is(.ox-main,.ox-replay){background:var(--green);color:white;border-color:transparent}
+.outbox :is(.ox-main,.ox-replay):hover:enabled{background:var(--rail)}
+.outbox .ox-budget{text-align:center;margin-top:-6px}
+.outbox .ox-head{justify-content:space-between}
+.outbox :is(a,summary){color:var(--green);font-weight:600;cursor:pointer;font-size:13px}
+.outbox a:hover{text-decoration:underline}
+.outbox .ox-tabs{gap:5px;padding:16px 0}
+.outbox .ox-tabs button{padding:7px 10px;font-size:13px;min-height:36px;color:#43584d;border-color:transparent}
+.outbox .ox-tabs button[aria-pressed=true]{background:var(--rail);color:white}
+.outbox .ox-tabs b{margin-left:4px;font-variant-numeric:tabular-nums}
+.outbox .ox-empty{text-align:center;padding:62px 12px;border:1px dashed #ccdad0;background:#f9fbf7;border-radius:10px}
+.outbox .ox-empty svg{color:#428366;margin-bottom:10px}
+.outbox .ox-empty p{margin-top:6px}
+.outbox .ox-monitor>small{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.outbox article{display:grid;gap:6px;padding:17px 0;border-top:1px solid var(--line)}
+.outbox article:last-child{padding-bottom:0}
+.outbox .ox-state{font-size:12px;font-weight:650;border-radius:25px;padding:5px 12px}
+.outbox .ox-SUCCEEDED{background:#e5f5e4;color:#155736}
+.outbox :is(.ox-PENDING,.ox-CLAIMED){background:#e7f0fb;color:#2a517d}
+.outbox .ox-RETRY{background:#fff3cc;color:#795013}
+.outbox .ox-result{color:var(--rail);font-weight:500}
+.outbox .ox-replay{justify-self:start;margin-top:6px}
+.outbox details{margin:5px 0}
+.outbox details[open]{border-radius:9px;padding:14px;background:#f6f8f4}
+.outbox details p{margin:10px 0}
+.outbox ol{list-style:none;padding:0;margin:14px 0 0 4px;border-left:2px solid #c4dacb;font-size:13px}
+.outbox li{position:relative;margin:10px 0 0;padding-left:15px}
+.outbox li:before{content:"";position:absolute;left:-5px;top:5px;border-radius:50%;width:8px;height:8px;background:var(--green)}
+@container(max-width:760px){.outbox .ox-layout{grid-template-columns:minmax(0,1fr)}.outbox .ox-tools span{margin:0;width:100%}.outbox .ox-tools label{flex:1}}
+@container(max-width:480px){.outbox .ox-tabs{display:grid;grid-template-columns:1fr 1fr}.outbox .ox-tabs button{border-color:var(--line)}.outbox .ox-empty{padding:32px 8px}.outbox .ox-replay{justify-self:stretch}}
