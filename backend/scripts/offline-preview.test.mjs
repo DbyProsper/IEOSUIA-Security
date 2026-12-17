@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {startOperationsPreview} from './operations-preview.mjs';
 import {offlineExample,offlinePreview} from './offline-preview.mjs';
+import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
 const start=Date.UTC(2026,11,16,9);
 const event=(seq,kind='incident',at=start-600000+seq)=>({seq,id:randomUUID(),at,kind});
@@ -16,12 +17,17 @@ async function fixture(t) {
   const origin='http://127.0.0.1:'+server.address().port;
   const base=origin+'/api/preview/operations';
   const desk=await (await fetch(base)).json();
-  assert.equal(desk.offlineActors.length,4);
+  assert.equal(desk.offlineActors.length,8);
+  const pairs=new Map();
+  for(const a of desk.offlineActors.filter(a=>a.role==='guard')) pairs.set(a.id,await createAppKey());
   const call=async(input,actor='guard-A',key=randomUUID(),from=origin)=>{
-    const {site,device}=desk.offlineActors.find(a=>a.id===actor)??{};
+    const profile=desk.offlineActors.find(a=>a.id===actor);
+    const {site,device}=profile??{};
+    const body=input?{shiftId:desk.shiftId,site,device,...input}:null;
+    const proof=pairs.has(actor)?await appProof(desk.shiftId,profile,body,key,pairs.get(actor),now):{};
     const res=await fetch(base+'/offline-sync',{method:input?'POST':'GET',
-      headers:{origin:from,'Content-Type':'application/json','X-Demo-Actor':actor,'Idempotency-Key':key},
-      body:input?JSON.stringify({shiftId:desk.shiftId,site,device,...input}):undefined});
+      headers:{...proof,origin:from,'Content-Type':'application/json','X-Demo-Actor':actor,'Idempotency-Key':key},
+      body:body?JSON.stringify(body):undefined});
     const m=await res.json();
     assert.equal(res.headers.get('cache-control'),'no-store');
     if (from===origin) assert.ok(m.requestId);

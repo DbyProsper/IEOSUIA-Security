@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {checkProof,deviceBlock} from './devices-preview.mjs';
 
 // SEC-047. Isolated transport receipts for synthetic events. No operational side effects.
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -13,7 +14,7 @@ export function offlineExample(now) {
     org,site:i?4:1,device:'Demo handset '+org,owner:'guard-'+org,expires:now+86400000,
     actors:['guard','supervisor'].map(role=>({id:role+'-'+org,role,org,site:i?4:1,
       label:(role==='guard'?'Guard':'Supervisor')+' · '+org})),
-    rows:[],commands:new Map(),version:1,revocation:null
+    state:'ACTIVE',rows:[],commands:new Map(),version:1,revocation:null
   }));
 }
 function classify(rows,event,now) {
@@ -26,7 +27,7 @@ function classify(rows,event,now) {
 
 export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock()),handsetActive=()=>true) {
   shift.offlineActors=groups.flatMap(g=>g.actors.map(({id,role,label})=>
-    ({id,role,label,site:g.site,device:g.device})));
+    ({id,role,label,org:g.org,site:g.site,device:g.device})));
   return async (req,json)=>{
     const requestId=randomUUID();
     const fail=(status,code,extra={})=>json(status,{requestId,code,...extra});
@@ -41,13 +42,18 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
         !['guard','supervisor'].includes(actor.role)) return deny();
     const guard=actor.role==='guard';
     if (guard && actor.id!==g.owner) return deny();
-    const now=clock(),blocked=g.revocation?'REVOKED':now>=g.expires?'EXPIRED':
-      !handsetActive(g.org,g.owner)?'EMPLOYMENT':null;
+    const now=clock(),blocked=deviceBlock(g,now,handsetActive);
     const context={shiftId:shift.shiftId,device:g.device,site:g.site};
     const result=(receipt=null,replay=false)=>json(200,{...context,actor:id,requestId,receipt,replay,
       version:g.version,blocked:g.revocation?'REVOKED':blocked,expires:g.expires,
       revocation:g.revocation,rows:guard && blocked?[]:g.rows});
-    if (!form) return result();
+    if (!form) {
+      if (guard && !blocked && g.appKey) {
+        const error=checkProof(groups,g,req,shift.shiftId,null,now);
+        if(error) return fail(403,error);
+      }
+      return result();
+    }
     if (guard && blocked) return fail(403,'DEVICE_'+blocked);
     const b=form.input,key=req.headers['idempotency-key'];
     const invalid=()=>fail(400,'INVALID_COMMAND');
@@ -63,6 +69,10 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     if (!guard && !Number.isSafeInteger(b.version)) return invalid();
     if (b.op==='resolve' && (!validId(b.target) || !['retain','exclude'].includes(b.decision))) return invalid();
 
+    if(guard) {
+      const error=checkProof(groups,g,req,shift.shiftId,b,now);
+      if(error) return fail(403,error);
+    }
     const command=[g.org,id,b.op,key].join('/');
     const payload=guard?fingerprint(e):JSON.stringify([b.version,b.target,b.decision]);
     const prior=g.commands.get(command);
@@ -82,6 +92,8 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
       if (expected>150) return fail(409,'PREVIEW_FULL');
       const reason=classify(g.rows,e,now);
       const receipt={...audit,target:e.id,seq:e.seq,before:'QUEUED',after:reason?'CONFLICT':'APPLIED',reason};
+      // Only the original demo fixtures start active without a key. Pin on first accepted upload.
+      g.appKey??=req.headers['x-app-key'];
       g.rows.push({event:e,receipt,review:null});
       g.version++;
       return remember(receipt);
@@ -90,8 +102,8 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     if (b.op==='resolve' && !row) return deny();
     if (g.version!==b.version) return fail(409,'REFRESH');
     if (b.op==='revoke') {
-      if (blocked && blocked!=='EMPLOYMENT') return fail(409,'DEVICE_INACTIVE');
-      g.revocation={...audit,before:'ENROLLED',after:'REVOKED'};
+      if (blocked && !['EMPLOYMENT','LOST'].includes(blocked)) return fail(409,'DEVICE_INACTIVE');
+      g.revocation={...audit,before:g.state,after:'REVOKED',reason:'Revoked from offline queue'};
       g.version++;
       return remember(g.revocation);
     }

@@ -25,6 +25,7 @@ let billingActors,unmountBilling;
 let subscriptionActors,unmountSubscriptions;
 let mapActors,unmountMaps;
 let offlineActors,unmountOffline;
+let deviceActors,unmountDevices,deviceProfile,selectedDevice,queueProfile;
 let privacyActors,unmountPrivacy;
 let slaActors,unmountSla;
 let readinessActors,unmountReadiness;
@@ -36,6 +37,7 @@ let zoneActors,unmountZones,zoneProfile;
 const paths = {
   zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
   certificate:'<circle cx="12" cy="9" r="6"/><path d="M8 14 6 22l6-3 6 3-2-8M9 9l2 2 4-4"/>',
+  phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M9 10l2 2 4-4"/>',
   posts: '<path d="M3 21h18M6 21V8h12v13M3 8l3-5h12l3 5H3ZM6 14h12M12 8v6"/>',
   settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   customers: '<path d="M4 5h16v16H4zM8 5V2m8 3V2M8 18c0-4 8-4 8 0"/><circle cx="12" cy="10.5" r="2.5"/>',
@@ -94,6 +96,7 @@ labels.billing = 'Client billing';
 labels.subscriptions = 'Platform subscription';
 labels.maps = 'Site map';
 labels.offline = 'Offline queue';
+labels.devices = 'Device enrollment';
 labels.privacy = 'Location privacy';
 labels.sla = 'SLA automation';
 labels.readiness = 'Release readiness';
@@ -1197,6 +1200,8 @@ function render() {
   unmountMaps = undefined;
   unmountOffline?.();
   unmountOffline = undefined;
+  unmountDevices?.();
+  unmountDevices = undefined;
   unmountPrivacy?.();
   unmountPrivacy = undefined;
   unmountSla?.();
@@ -1270,6 +1275,7 @@ function render() {
   if (view === 'subscriptions') renderSubscriptions();
   if (view === 'maps') renderMaps();
   if (view === 'offline') renderOffline();
+  if (view === 'devices') renderDevices();
   if (view === 'privacy') renderPrivacy();
   if (view === 'sla') renderSla();
   if (view === 'readiness') renderReadiness();
@@ -1493,7 +1499,11 @@ async function renderStaff() {
     if(!staffActors) throw new Error();
     const {mountStaff}=await import('./staff.js');
     if(root.isConnected) unmountStaff=mountStaff(root,staffActors,shiftId,escapeText,staffProfile,
-      id=>{staffProfile=id;},selectedGuard,(actor,id)=>{certificationProfile=actor;selectedGuard=id;});
+      id=>{staffProfile=id;},selectedGuard,(actor,id)=>{certificationProfile=actor;selectedGuard=id;},handset=>{
+        const guard=offlineActors.find(a=>a.device===handset && a.role==='guard');
+        selectedDevice=handset;
+        deviceProfile=queueProfile=guard.id;
+      });
   } catch {
     root.innerHTML='<p role="alert">Guard profiles unavailable. Reload the preview.</p>';
   }
@@ -1607,13 +1617,34 @@ async function renderPrivacy() {
   }
 }
 
+async function renderDevices() {
+  content.innerHTML='<section class="devices"><p role="status">Loading device register…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!deviceActors) throw new Error();
+    const {mountDevices}=await import('./devices.js');
+    if(root.isConnected) unmountDevices=mountDevices(root,deviceActors,shiftId,sites,escapeText,
+      deviceProfile,selectedDevice,(id,device,queue)=>{
+        deviceProfile=id;
+        selectedDevice=device;
+        queueProfile=queue;
+      });
+  } catch {
+    root.innerHTML='<p role="alert">Register unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderOffline() {
   content.innerHTML='<section class="offline"><p role="status">Loading offline queue…</p></section>';
   const root=content.firstElementChild;
   try {
     if (!offlineActors) throw new Error();
     const {mountOffline}=await import('./offline.js');
-    if (root.isConnected) unmountOffline=mountOffline(root,offlineActors,shiftId,sites,escapeText);
+    if (root.isConnected) unmountOffline=mountOffline(root,offlineActors,shiftId,sites,escapeText,queueProfile,a=>{
+      queueProfile=a.id;
+      selectedDevice=a.device;
+      deviceProfile=deviceActors?.find(d=>d.role===a.role && d.org===a.org)?.id;
+    });
   } catch {
     root.innerHTML='<p role="alert">Queue unavailable. Reload the local preview.</p>';
   }
@@ -2341,6 +2372,7 @@ function applyShift(shift) {
   subscriptionActors = shift.subscriptionActors;
   mapActors = shift.mapActors;
   offlineActors = shift.offlineActors;
+  deviceActors = shift.deviceActors;
   privacyActors = shift.privacyActors;
   slaActors = shift.slaActors;
   readinessActors = shift.readinessActors;
@@ -2358,6 +2390,7 @@ function applyShift(shift) {
   document.querySelector('a[data-view="sla"]').hidden = !slaActors;
   document.querySelector('a[data-view="privacy"]').hidden = !privacyActors;
   document.querySelector('a[data-view="offline"]').hidden = !offlineActors;
+  document.querySelector('a[data-view="devices"]').hidden = !deviceActors;
   document.querySelector('a[data-view="maps"]').hidden = !mapActors;
   document.querySelector('a[data-view="subscriptions"]').hidden = !subscriptionActors;
   document.querySelector('a[data-view="billing"]').hidden = !billingActors;

@@ -1,3 +1,4 @@
+import {appProof} from './device-proof.js';
 const endpoint='/api/preview/operations/offline-sync';
 const kinds={incident:'Incident report',checkpoint:'Checkpoint scan',clock:'Clock-in',sos:'SOS drill'};
 const details={incident:'Routine demo report',checkpoint:'Same checkpoint each time',clock:'Missing location evidence',sos:'Training only · No dispatch'};
@@ -12,6 +13,10 @@ const errors={GAP:'Sequence gap. Reconnect in order to deliver the missing event
   SHIFT_CHANGED:'The demo shift changed. Reload to open the new shift. Old events remain isolated.',
   PREVIEW_FULL:'Demo limit reached. No new delivery confirmed.',DEVICE_REVOKED:'Device revoked. Upload blocked.',
   DEVICE_EMPLOYMENT:'Guard inactive. Upload blocked.',
+  DEVICE_LOST:'Handset reported lost. Upload blocked.',
+  WRONG_APP:'Use the browser that enrolled this handset. Pending events are still saved.',
+  CLOCK_SKEW:'Check your device clock and reconnect.',
+  INVALID_PROOF:'Device signature rejected. Check enrollment.',
   DEVICE_EXPIRED:'Enrollment expired. Upload blocked.',STORAGE:'Device storage unavailable. No queue change confirmed.',
   LOST:'Receipt lost. Reconnect to retry the same event safely.',UNAVAILABLE:'This profile cannot access the device.'};
 const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
@@ -53,7 +58,7 @@ function queue(key,change=()=>{}) {
   });
 }
 
-export function mountOffline(root,actors,shiftId,sites,esc) {
+export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
   if (!document.querySelector('#offline-style')) {
     const link=document.createElement('link');
     link.rel='stylesheet';
@@ -63,10 +68,11 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
   }
   root.innerHTML=`<div class="oq-tools"><label>Demo profile<select id="oq-profile">
     ${actors.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
-    <p>Training only · No live reporting or dispatch</p></div>
+    <a href="#devices">Device enrollment →</a><p>Training only · No live reporting or dispatch</p></div>
     <p tabindex="-1" role="status"></p><div id="oq-main"></div>`;
   const $=q=>root.querySelector(q);
   const profile=$('#oq-profile'),main=$('#oq-main'),notice=$('[role=status]');
+  if(initial) profile.value=initial;
   const life=new AbortController();
   let actor,key,device,server,working=false;
   const guard=()=>actor.role==='guard';
@@ -77,7 +83,9 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
   }
   async function request(command,commandKey=crypto.randomUUID()) {
     const headers={'X-Demo-Actor':actor.id};
-    const body=command?JSON.stringify({shiftId,device:actor.device,site:actor.site,...command}):undefined;
+    const input=command?{shiftId,device:actor.device,site:actor.site,...command}:null;
+    const body=command?JSON.stringify(input):undefined;
+    if(guard()) Object.assign(headers,await appProof(shiftId,actor,input,commandKey));
     if (command) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':commandKey});
     const res=await fetch(endpoint,{method:command?'POST':'GET',headers,body,
       signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)])});
@@ -113,7 +121,8 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
     const rows=server?.rows??[];
     const conflicts=rows.filter(r=>r.receipt.after==='CONFLICT' && !r.review);
     const blocked=server?.blocked??device?.blocked;
-    const state=blocked==='EMPLOYMENT'?'Guard inactive':blocked?(blocked==='REVOKED'?'Revoked':'Expired'):server?'Connected':'Offline';
+    const state=({EMPLOYMENT:'Guard inactive',REVOKED:'Revoked',LOST:'Reported lost',EXPIRED:'Expired',
+      AVAILABLE:'Not enrolled',REQUESTED:'Awaiting approval',ENROLLED:'Awaiting activation'})[blocked]??(server?'Connected':'Offline');
     const heading=guard()?'On this device':'Supervisor review';
     const count=guard()?pending.length:conflicts.length;
     const caption=guard()?'awaiting receipt':count===1?'open conflict':'open conflicts';
@@ -146,9 +155,9 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
       ${blocked?'<p class="oq-block">Device inactive. New uploads are blocked. Pending events stay on the device.</p>':''}
       ${guard()?'<div class="oq-grid">'+controls+'</div>':''}${receipts}
       ${!guard() && server?`<details class="oq-card oq-device"><summary>Demo device settings</summary>
-      <p>${esc(actor.device)} · Enrollment expires ${stamp(server.expires)}</p>
+      <p>${esc(actor.device)}${server.expires?' · Expires '+stamp(server.expires):''}</p>
       ${server.revocation?`<p>Revoked by ${esc(server.revocation.by)} · ${stamp(server.revocation.at)}</p>`:
-        blocked==='EXPIRED'?'':'<p>Revocation blocks this handset until the demo server restarts.</p><button data-action="revoke">Revoke demo device</button>'}</details>`:''}`;
+        blocked && !['EMPLOYMENT','LOST'].includes(blocked)?'':'<p>Revocation blocks this handset until the demo server restarts.</p><button data-action="revoke">Revoke demo device</button>'}</details>`:''}`;
   }
 
   async function sync(mode) {
@@ -190,10 +199,16 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
     try {
       if (action==='open') {
         actor=actors.find(a=>a.id===profile.value);
+        remember?.(actor);
         key=[shiftId,actor.id,actor.device,actor.site].join('/');
         server=device=null;
         main.textContent='Loading…';
-        if (guard()) device=await queue(key);
+        if (guard()) {
+          device=await queue(key);
+          const current=await request();
+          device=await queue(key,d=>{d.blocked=current.blocked;d.cursor=Math.max(d.cursor,current.rows.length);});
+          if(current.blocked) server=current;
+        }
         else server=await request();
       } else if (action==='capture') {
         const kind=button.dataset.kind;

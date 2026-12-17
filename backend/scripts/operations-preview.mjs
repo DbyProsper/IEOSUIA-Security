@@ -20,7 +20,8 @@ import { contractsPreview,contractRegister } from './contracts-preview.mjs';
 import { postsPreview,operationsManagers } from './posts-preview.mjs';
 import { mapsPreview,mapsExample } from './maps-preview.mjs';
 import { zonesPreview } from './zones-preview.mjs';
-import { offlinePreview } from './offline-preview.mjs';
+import { offlineExample,offlinePreview } from './offline-preview.mjs';
+import { devicesPreview } from './devices-preview.mjs';
 import { privacyPreview } from './privacy-preview.mjs';
 import { slaPreview } from './sla-preview.mjs';
 import { readinessPreview } from './readiness-preview.mjs';
@@ -182,6 +183,9 @@ const assets = new Map([
   ['maps.js', 'text/javascript'],
   ['maps.css', 'text/css'],
   ['offline.js', 'text/javascript'],
+  ['devices.js', 'text/javascript'],
+  ['device-proof.js', 'text/javascript'],
+  ['devices.css', 'text/css'],
   ['offline.css', 'text/css'],
   ['privacy.js', 'text/javascript'],
   ['privacy.css', 'text/css'],
@@ -385,7 +389,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const atlas=mapsExample(shift.sites,drillClock());
   const maps = mapsPreview(shift,readForm,drillClock,atlas);
   const zones=zonesPreview(shift,readForm,drillClock,register,managers,atlas);
-  const offline = offlinePreview(shift,readForm,drillClock,undefined,staff.handsetActive);
+  const handsets=offlineExample(drillClock());
+  const devices=devicesPreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive);
+  const offline = offlinePreview(shift,readForm,drillClock,handsets,staff.handsetActive);
   const privacy = privacyPreview(shift,readForm,drillClock);
   const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
@@ -428,6 +434,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/staff') return staff.handle(request,json);
     if (request.url === api+'/certifications') return certifications.handle(request,json);
     if (request.url === api+'/offline-sync') return offline(request,json);
+    if (request.url === api+'/devices') return devices(request,json);
     if (request.url === api+'/location-policy') return privacy(request,json);
     if (request.url === api+'/automation-rules') return sla.handle(request,json);
     if (request.url === api+'/readiness') return readiness(request,json);

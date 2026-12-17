@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {startOperationsPreview} from './operations-preview.mjs';
 import {staffExample,staffPreview} from './staff-preview.mjs';
+import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
 const now=Date.parse('2026-12-16T22:05:00Z');
 const hr='staff-A-hr',admin='staff-A-company_admin',other='staff-B-hr';
@@ -20,9 +21,9 @@ async function fixture(t) {
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const origin='http://127.0.0.1:'+server.address().port;
   const api=origin+'/api/preview/operations';
-  async function call(body=null,actor=hr,route='staff',key=randomUUID()) {
+  async function call(body=null,actor=hr,route='staff',key=randomUUID(),proof={}) {
     const res=await fetch(api+'/'+route,{method:body?'POST':'GET',
-      headers:{origin,'Content-Type':'application/json','X-Demo-Actor':actor,'Idempotency-Key':key},
+      headers:{...proof,origin,'Content-Type':'application/json','X-Demo-Actor':actor,'Idempotency-Key':key},
       body:body?JSON.stringify(body):undefined});
     assert.equal(res.headers.get('cache-control'),'no-store');
     const data=await res.json();
@@ -123,8 +124,10 @@ test('SEC-011 termination preserves the published roster and invalidates stale l
 });
 
 test('SEC-011 employment checks block a linked handset including retries and preserve supervisor evidence',async t=>{
-  const {call,m}=await fixture(t);
-  const offline=(actor,body,key)=>call(body,actor,'offline-sync',key);
+  const {call,m,desk}=await fixture(t);
+  const pair=await createAppKey(),profiles=(await desk()).offlineActors;
+  const offline=async(actor,body=null,key=randomUUID())=>call(body,actor,'offline-sync',key,
+    await appProof(m.shiftId,profiles.find(a=>a.id===actor),body,key,pair,now));
   const {device,site,shiftId}=await offline('guard-A'),key=randomUUID();
   const sync={device,site,shiftId,op:'sync',event:{seq:1,id:randomUUID(),at:now,kind:'incident'}};
   const sent=await offline('guard-A',sync,key);

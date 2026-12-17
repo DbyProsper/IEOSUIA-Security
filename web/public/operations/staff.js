@@ -12,7 +12,7 @@ const button=(op,title,style='')=>`<button type="button" data-op="${op}" class="
 const tag=state=>`<span class="gs-tag" data-state="${state}">${state}</span>`;
 const options=(items,value)=>items.map(x=>`<option ${value===x?'selected':''}>${x}</option>`).join('');
 
-export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuard,openCertifications) {
+export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuard,openCertifications,openHandset) {
   if(!document.querySelector('#staff-style')) {
     const link=document.createElement('link');
     link.id='staff-style';
@@ -96,7 +96,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuar
         ${button(op,op==='shift'?'Check shift':'Check device')}</div>`).join('')}</div>
       <p id="gs-check" role="status" tabindex="-1"></p>
       ${r.roster?`<p><a href="#leave">Leave &amp; availability →</a> ${r.roster} · ${r.branch}</p>`:''}
-      ${r.handset?`<p><a href="#offline">Offline queue →</a> ${r.handset}</p>`:''}</div>
+      ${r.handset?`<p>${esc(r.handset)} · <a href="#devices">Device enrollment →</a> · <a href="#offline">Offline queue →</a></p>`:''}</div>
       ${audit(r)}`;
   }
   function editor(create) {
@@ -175,6 +175,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuar
   }
   profile.onchange=()=>{model=current=null;request();};
   root.onclick=e=>{
+    if(e.target.closest('a[href="#devices"],a[href="#offline"]') && current?.handset) openHandset(current.handset);
     if(e.target.closest('a[href="#certifications"]') && current) openCertifications(profile.value,current.id);
     const target=e.target.closest('button');
     if(!target || busy) return;

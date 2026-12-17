@@ -2,6 +2,7 @@
 .offline .oq-tools,.offline .oq-line,.offline .oq-actions,.offline .oq-banner{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .offline .oq-tools{justify-content:space-between;margin-bottom:18px}
 .offline .oq-tools label{flex:0 1 235px}
+.offline .oq-tools a{font-size:13px;font-weight:600;color:var(--green);padding:10px 0;margin-right:auto}
 .offline label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
 .offline :is(button,select){min-height:48px;font-size:14px;border:1px solid #bbcdbf;border-radius:9px;background:white;color:#193d30;min-width:0;padding:10px 14px}
 .offline select{width:100%;font-weight:400}

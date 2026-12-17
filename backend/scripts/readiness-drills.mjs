@@ -3,14 +3,15 @@ import {createHash,randomUUID} from 'node:crypto';
 import {analyticsPreview,operationsArchive,operationsScope,reportPath} from './analytics-preview.mjs';
 import {portalExample} from './client-portal-preview.mjs';
 import {offlineExample,offlinePreview} from './offline-preview.mjs';
+import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 import {notificationsPreview} from './notifications-preview.mjs';
 
 export const checksum=text=>createHash('sha256').update(text).digest('hex');
 const elapsed=start=>Number((performance.now()-start).toFixed(3));
 const read=async req=>({input:req.input});
-async function invoke(handler,actor,input,key=randomUUID()) {
+async function invoke(handler,actor,input,key=randomUUID(),proof={}) {
   let result;
-  await handler({method:input?'POST':'GET',headers:{'x-demo-actor':actor,'idempotency-key':key},input},
+  await handler({method:input?'POST':'GET',headers:{...proof,'x-demo-actor':actor,'idempotency-key':key},input},
     (status,body)=>{result={status,...body};});
   return result;
 }
@@ -71,7 +72,10 @@ async function offline(org,mode,damaged) {
   const context={shiftId:shift.shiftId,site:group.site,device:group.device};
   const input={...context,op:'sync',event:{id:randomUUID(),kind:'incident',at:now,seq:1}};
   const key=randomUUID();
-  const initial=await invoke(primary,group.owner,input,key);
+  const pair=await createAppKey(),actor=shift.offlineActors.find(a=>a.id===group.owner);
+  const signed=async(handler,body)=>invoke(handler,actor.id,body,key,
+    await appProof(shift.shiftId,actor,body,key,pair,now));
+  const initial=await signed(primary,input);
   if (initial.receipt?.after!=='APPLIED') throw new Error('Seed failed');
   const snapshot=JSON.stringify({rows:group.rows,version:group.version,commands:[...group.commands]});
   const digest=checksum(snapshot);
@@ -89,8 +93,8 @@ async function offline(org,mode,damaged) {
   const recovered={...structuredClone(group),rows:parsed.rows,commands:new Map(parsed.commands),
     version:Math.max(group.version,parsed.version)};
   const standby=offlinePreview({shiftId:shift.shiftId},read,clock,[recovered]);
-  const replay=await invoke(standby,recovered.owner,input,key);
-  const visible=await invoke(standby,recovered.owner);
+  const replay=await signed(standby,input);
+  const visible=await signed(standby,null);
   const audit=await invoke(standby,'supervisor-'+org);
   const intact=audit.rows?.length===1 && JSON.stringify(audit.rows)===JSON.stringify(group.rows);
   if (restore) {
@@ -100,7 +104,8 @@ async function offline(org,mode,damaged) {
       detail:'SHA-256 matched. Revoked device access '+(denied?'blocked':'check failed')+
         '. In-memory restore and readback took '+elapsed(start)+' ms. No database recovery targets assessed.'};
   }
-  const same=replay.status===200 && replay.replay && replay.receipt?.requestId===initial.requestId;
+  const same=replay.status===200 && replay.replay && replay.receipt?.requestId===initial.requestId &&
+    visible.status===200 && visible.rows?.length===1 && !visible.blocked;
   return {ok:intact && same,summary:audit.rows.length+' event after replay',
     detail:'Lost response simulated. Standby handler '+(same?'returned the original receipt':'could not confirm the receipt')+
       '. Separate in-memory copy, same process.'};
