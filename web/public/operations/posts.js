@@ -54,6 +54,7 @@ export function siteDetails(s,admin,esc) {
     ${!canActivate && writable?'<p>New posts stay in draft until this site is active with current coverage.</p>':''}
     <div class="gp-row gp-links">${admin?`<a href="#contracts/${s.number}" data-admin>Service contract</a><a href="#customers" data-admin>Customers</a>`:''}
     ${!admin && s.shiftSite?`<a href="#zones/${s.site}">Geofence</a>`:''}
+    ${!admin && s.shiftSite?`<a href="#staffing/${s.site}">Post staffing →</a>`:''}
     ${s.shiftSite?`<a href="#sites/${s.site}">Shift site</a><a href="#report/${s.site}">Shift report</a>`:'<small>Planning only · Outside the demo shift</small>'}</div>
     <details><summary>Site contacts (${s.contacts.length})</summary>
     ${s.contacts.map(c=>`<p>${esc(c.name)} · ${esc(c.role)}</p>`).join('')||'<p>No eligible operational contacts.</p>'}</details>

@@ -133,5 +133,5 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
     commands.set(token,{receipt,fingerprint});
     return result(receipt);
   }
-  return {handle,rosterActive,branchRevision,handsetActive};
+  return {handle,rosterActive,branchRevision,handsetActive,rosterLabel};
 }

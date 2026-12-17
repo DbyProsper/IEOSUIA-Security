@@ -36,7 +36,14 @@ export function leavePreview(shift,readForm,clock,staff) {
       ...team.guards.map(guard=>({id:guard.toLowerCase().replace(' ','-'),guard,role:'guard',
         label:guard+' · '+label,branch,company})));
   }
-  return async (request,branch,json)=>{
+  // SEC-014 uses the original roster identity, even after an HR display name edit.
+  function onLeave(member,from,to) {
+    const guard=staff?.rosterLabel(member);
+    if(!guard) return false;
+    return [...teams.values()].some(team=>team.rows.some(r=>r.guard===guard &&
+      r.status==='Approved' && overlap(r,{from,to})));
+  }
+  async function handle(request,branch,json) {
     const requestId=randomUUID();
     const fail=(status,error)=>json(status,{error,requestId});
     const deny=()=>fail(403,'Leave unavailable for this role or branch.');
@@ -119,5 +126,6 @@ export function leavePreview(shift,readForm,clock,staff) {
     row.history.push(receipt);
     receipts.set(key,{fingerprint,receipt});
     result(receipt);
-  };
+  }
+  return Object.assign(handle,{onLeave});
 }

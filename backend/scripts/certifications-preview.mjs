@@ -178,5 +178,5 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
     commands.set(token,{fingerprint,receipt});
     return result(receipt);
   }
-  return {handle,shiftCheck,tick};
+  return {handle,shiftCheck,tick,assess};
 }

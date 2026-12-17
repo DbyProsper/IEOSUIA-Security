@@ -32,8 +32,11 @@ export function operationsManagers() {
     label:'Operations manager · '+org,sites:org==='A'?[1,2]:[4]}));
 }
 
-export function postsPreview(shift,readForm,clock,register,directory,managers=operationsManagers()) {
-  const rows=register.map(seed),commands=new Map();
+export const postRegister=register=>register.map(seed);
+
+export function postsPreview(shift,readForm,clock,register,directory,managers=operationsManagers(),
+    rows=postRegister(register),staffingReference=()=>false) {
+  const commands=new Map();
   const actors=directory.flatMap(g=>[
     ...g.actors.filter(a=>a.role==='company_admin'),
     ...managers.filter(a=>a.org===g.org)
@@ -68,7 +71,7 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
     }
     // Gate keys are permanent references in the visitor register, even between visits.
     function links(s,p) {
-      if(!p.link) return [];
+      if(!p.link) return staffingReference(s,p)?['Staffing template']:[];
       const refs=[],index=s.site-1;
       if(p.link==='main') {
         const guards=shift.sites[index]?.guards;

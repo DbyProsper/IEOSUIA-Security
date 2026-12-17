@@ -33,12 +33,14 @@ let settingsActors,unmountSettings,settingsProfile;
 let customerActors,unmountCustomers,customerProfile;
 let contractActors,unmountContracts,contractProfile;
 let postActors,unmountPosts,postProfile;
+let staffingActors,unmountStaffing,staffingProfile;
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
   certificate:'<circle cx="12" cy="9" r="6"/><path d="M8 14 6 22l6-3 6 3-2-8M9 9l2 2 4-4"/>',
   phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M9 10l2 2 4-4"/>',
   posts: '<path d="M3 21h18M6 21V8h12v13M3 8l3-5h12l3 5H3ZM6 14h12M12 8v6"/>',
+  staffing:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 14h3m4 0h3M7 17h3"/>',
   settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   customers: '<path d="M4 5h16v16H4zM8 5V2m8 3V2M8 18c0-4 8-4 8 0"/><circle cx="12" cy="10.5" r="2.5"/>',
   contracts: '<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 11h8M8 15h5M8 18h3"/>',
@@ -104,6 +106,7 @@ labels.settings = 'Company settings';
 labels.customers = 'Customers & contacts';
 labels.contracts = 'Service contracts & SLAs';
 labels.posts = 'Sites, buildings & guard posts';
+labels.staffing = 'Post staffing';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -1216,6 +1219,8 @@ function render() {
   unmountContracts = undefined;
   unmountPosts?.();
   unmountPosts = undefined;
+  unmountStaffing?.();
+  unmountStaffing=undefined;
   unmountZones?.();
   unmountZones=undefined;
   unmountStream?.();
@@ -1227,6 +1232,7 @@ function render() {
   const requested = /^#(analytics|subscriptions)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
     /^#contracts\/SVC-\d+$/.test(location.hash) ? 'contracts' :
     /^#posts\/\d+$/.test(location.hash) ? 'posts' :
+    /^#staffing\/\d+$/.test(location.hash) ? 'staffing' :
     /^#zones\/\d+$/.test(location.hash) ? 'zones' :
     location.hash.startsWith('#maps/') ? 'maps' :
     location.hash.startsWith('#equipment/') ? 'equipment' :
@@ -1283,6 +1289,7 @@ function render() {
   if (view === 'customers') renderCustomers();
   if (view === 'contracts') renderContracts();
   if (view === 'posts') renderPosts();
+  if (view === 'staffing') renderStaffing();
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1525,6 +1532,22 @@ async function renderZones() {
   }
 }
 
+async function renderStaffing() {
+  content.innerHTML='<section class="staffing"><p role="status">Loading staffing requirements…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!staffingActors) throw new Error();
+    const {mountStaffing}=await import('./staffing.js');
+    if(root.isConnected) unmountStaffing=mountStaffing(root,staffingActors,shiftId,escapeText,staffingProfile,
+      Number(location.hash.split('/')[1]),id=>{
+        staffingProfile=id;
+        if(postActors?.some(a=>a.id===id)) postProfile=id;
+      });
+  } catch {
+    root.innerHTML='<p role="alert">Staffing unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderPosts() {
   content.innerHTML='<section class="posts"><p role="status">Loading guard posts…</p></section>';
   const root=content.firstElementChild;
@@ -1534,6 +1557,7 @@ async function renderPosts() {
     if(root.isConnected) unmountPosts=mountPosts(root,postActors,shiftId,escapeText,postProfile,
       id=>{
         postProfile=id;
+        if(staffingActors?.some(a=>a.id===id)) staffingProfile=id;
         if(zoneActors?.some(a=>a.id===id)) zoneProfile=id;
       },id=>{customerProfile=id;},Number(location.hash.split('/')[1]));
   } catch {
@@ -2380,6 +2404,8 @@ function applyShift(shift) {
   customerActors = shift.customerActors;
   contractActors = shift.contractActors;
   postActors = shift.postActors;
+  staffingActors = shift.staffingActors;
+  document.querySelector('a[data-view="staffing"]').hidden = !staffingActors;
   zoneActors=shift.zoneActors;
   document.querySelector('a[data-view="zones"]').hidden=!zoneActors;
   document.querySelector('a[data-view="posts"]').hidden = !postActors;
