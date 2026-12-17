@@ -87,6 +87,16 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
     const actor=actors.find(a=>a.id===actorId);
     if(!actor || actor.revoked || !Array.isArray(actor.sites) ||
       !['operations_manager','supervisor'].includes(actor.role)) return;
+    return scopedContext(actor,now);
+  }
+  // Internal input for personal swap eligibility. Never grant access to the staffing API.
+  function guardContext(member,now) {
+    if(member.state!=='Active') return;
+    const {org,branch,id,name}=member;
+    const sites=plans.filter(p=>p.org===org && p.branch===branch).map(p=>p.site);
+    return scopedContext({org,sites,id:'roster-'+id,label:name,role:'guard'},now);
+  }
+  function scopedContext(actor,now) {
     const {org,id,role}=actor,manager=role==='operations_manager';
     const company=staff.find(g=>g.org===org);
     const record=p=>register.find(r=>r.org===org && r.site===p.site && !r.archived);
@@ -197,5 +207,5 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
     commands.set(token,{hash,receipt});
     return result(receipt);
   }
-  return {handle,references,context};
+  return {handle,references,context,guardContext};
 }

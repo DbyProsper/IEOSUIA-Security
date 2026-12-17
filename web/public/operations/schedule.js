@@ -8,7 +8,8 @@ const messages={STALE:'This schedule or its staffing inputs changed. Refresh bef
   INELIGIBLE:'Guard unavailable. Check qualifications, credentials and leave.',
   GAP_REASON:'Record a reason to approve the gap or withdrawal.',RECHECK:'Remove unavailable assignments first.',
   SHIFT_CHANGED:'This preview has restarted. Reload the page.',FULL:'Demo edit limit reached for this date.'};
-const titles={assign:'Guard assigned',remove:'Assignment removed',propose:'Roster proposed',revise:'Returned to draft',publish:'Roster published'};
+const titles={assign:'Guard assigned',remove:'Assignment removed',propose:'Roster proposed',revise:'Returned to draft',publish:'Roster published',
+  replace:'Replacement applied',restore:'Original guard restored'};
 const fmt=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 const dow=d=>new Date(d).toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'});
 const at=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',dateStyle:'medium',timeStyle:'short'});
@@ -122,6 +123,7 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
   }
   function inbox() {
     return `<div class="sf-summary"><h2>${esc(model.name)} · My shifts</h2><small>Local notices · SAST</small></div>
+      <div class="sf-tabs"><a href="#swaps">Shift swaps →</a></div>
       <section class="panel"><h2>Roster notifications</h2>${model.notices.map(n=>`<article>
         <div class="sf-line"><h3>${esc(n.site)} · ${fmt(n.date)}</h3>${tag(n.current?'Current':'Superseded')}</div>
         <p>Version ${n.number} · Published ${at(n.at)}</p>
@@ -141,7 +143,7 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
       <div>${info?`<strong>${info.assignments.length}</strong> assigned · <strong>${info.missing}</strong> open`:'Unpublished'}</div></div>
       <div class="sf-tabs"><button data-sc="planner" aria-pressed="${page==='planner'}">Planner</button>
         <button data-sc="published" aria-pressed="${page==='published'}">Published${d.published?' · v'+d.published.number:''}</button>
-        <a href="#staffing/${s.site}">Post staffing →</a></div>
+        <a href="#swaps">Shift swaps →</a><a href="#staffing/${s.site}">Post staffing →</a></div>
       <div class="sf-grid"><section class="panel">${calendar()}
         ${d.carry.length?`<details open><summary>Overnight from yesterday</summary>${d.carry.map(a=>assignment(a)).join('')}</details>`:''}
         ${page==='planner'?planner():published()}</section>

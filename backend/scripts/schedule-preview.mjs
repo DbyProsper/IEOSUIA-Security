@@ -2,6 +2,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {moveDate,serviceDate} from './contract-terms.mjs';
 import {windows} from './staffing-preview.mjs';
+import {swapPreview} from './swap-preview.mjs';
 
 const operations={assign:['requirement','guard'],remove:['assignment'],propose:[],revise:[],publish:['reason']};
 const exact=(obj,keys)=>obj && typeof obj==='object' && !Array.isArray(obj) &&
@@ -85,7 +86,7 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
     const published=b.published && {...b.published,...inspect(b.published.assignments)};
     const carry=books.get(keyOf(org,s.site,moveDate(date,-1)))?.published?.assignments
       .filter(a=>serviceDate(a.end-1)===date)??[];
-    return {book:b,basis,requirements,view:{date,version,state:b.state,locked,stale,requirements:candidates,
+    return {book:b,basis,requirements,inspect,view:{date,version,state:b.state,locked,stale,requirements:candidates,
       ...check,carry,published,history:[...b.history].reverse(),versions:[...b.versions].reverse()}};
   }
 
@@ -182,5 +183,6 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
     commands.set(token,{receipt,fingerprint});
     return result(receipt);
   }
-  return {handle,leaveRoster};
+  const swaps=swapPreview({shift,readForm,clock,staffing,profiles,staff,books,dayView});
+  return {handle,leaveRoster,swaps};
 }

@@ -38,6 +38,7 @@ let scheduleActors,unmountSchedule,scheduleProfile;
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/>',
+  swaps:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',
   zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
   certificate:'<circle cx="12" cy="9" r="6"/><path d="M8 14 6 22l6-3 6 3-2-8M9 9l2 2 4-4"/>',
   phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M9 10l2 2 4-4"/>',
@@ -110,6 +111,7 @@ labels.contracts = 'Service contracts & SLAs';
 labels.posts = 'Sites, buildings & guard posts';
 labels.staffing = 'Post staffing';
 labels.schedule = 'Shift schedule';
+labels.swaps = 'Shift swaps';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -1296,7 +1298,7 @@ function render() {
   if (view === 'contracts') renderContracts();
   if (view === 'posts') renderPosts();
   if (view === 'staffing') renderStaffing();
-  if (view === 'schedule') renderSchedule();
+  if (view === 'schedule' || view === 'swaps') renderSchedule(view==='swaps');
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1539,13 +1541,13 @@ async function renderZones() {
   }
 }
 
-async function renderSchedule() {
+async function renderSchedule(swaps=false) {
   content.innerHTML='<section class="staffing schedule"><p role="status">Loading schedule…</p></section>';
   const root=content.firstElementChild;
   try {
     if(!scheduleActors) throw new Error();
-    const {mountSchedule}=await import('./schedule.js');
-    if(root.isConnected) unmountSchedule=mountSchedule(root,scheduleActors,shiftId,escapeText,scheduleProfile,
+    const mount=swaps?(await import('./swaps.js')).mountSwaps:(await import('./schedule.js')).mountSchedule;
+    if(root.isConnected) unmountSchedule=mount(root,scheduleActors,shiftId,escapeText,scheduleProfile,
       location.hash.split('/'),id=>{
         scheduleProfile=id;
         if(staffingActors?.some(a=>a.id===id)) staffingProfile=id;
@@ -2432,6 +2434,7 @@ function applyShift(shift) {
   staffingActors = shift.staffingActors;
   scheduleActors = shift.scheduleActors;
   document.querySelector('a[data-view="schedule"]').hidden=!scheduleActors;
+  document.querySelector('a[data-view="swaps"]').hidden=!scheduleActors;
   document.querySelector('a[data-view="staffing"]').hidden = !staffingActors;
   zoneActors=shift.zoneActors;
   document.querySelector('a[data-view="zones"]').hidden=!zoneActors;
