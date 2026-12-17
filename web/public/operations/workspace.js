@@ -29,7 +29,9 @@ let readinessActors,unmountReadiness;
 let settingsActors,unmountSettings,settingsProfile;
 let customerActors,unmountCustomers,customerProfile;
 let contractActors,unmountContracts,contractProfile;
+let postActors,unmountPosts,postProfile;
 const paths = {
+  posts: '<path d="M3 21h18M6 21V8h12v13M3 8l3-5h12l3 5H3ZM6 14h12M12 8v6"/>',
   settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   customers: '<path d="M4 5h16v16H4zM8 5V2m8 3V2M8 18c0-4 8-4 8 0"/><circle cx="12" cy="10.5" r="2.5"/>',
   contracts: '<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 11h8M8 15h5M8 18h3"/>',
@@ -93,6 +95,7 @@ labels.readiness = 'Release readiness';
 labels.settings = 'Company settings';
 labels.customers = 'Customers & contacts';
 labels.contracts = 'Service contracts & SLAs';
+labels.posts = 'Sites, buildings & guard posts';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -341,7 +344,7 @@ function renderIncidentActivity() {
 }
 const siteFilters = { status: '', work: '' };
 function renderSiteDirectory() {
-  content.innerHTML = '<section class="panel">' + head('Site directory') +
+  content.innerHTML = '<section class="panel">' + head('Site directory',postActors?'posts':'','Manage guard posts') +
     '<div class="log-filters"><label>Site status<select name="status" aria-label="Filter sites by status">' +
     '<option value="">All sites</option><option>Needs attention</option><option>Normal</option></select></label>' +
     '<label>Work to follow up<select name="work"><option value="">All work</option>' +
@@ -408,6 +411,7 @@ function sitePage(i) {
     metric('Shift patrols',patrols.filter(row => row.site === i).length,'Current shift','route') +
     '</div><section class="panel">' + head('Site incidents') + incidentTable(row => row.site === i, 'No incidents logged for this site.') + '</section>' +
     '<section class="panel below">' + head('Site patrols', 'report/' + (i + 1), 'View shift report') + patrolTable(row => row.site === i) + '</section>' +
+    (postActors ? '<section class="panel below">' + head('Buildings &amp; guard posts','posts/' + (i + 1),'View posts') + '</section>' : '') +
     (mapActors ? '<section class="panel below">' + head('Site map','maps/' + (i + 1),'View map') + '</section>' : '') +
     (communicationActors ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
     (inspectionActors ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
@@ -1193,6 +1197,8 @@ function render() {
   unmountCustomers = undefined;
   unmountContracts?.();
   unmountContracts = undefined;
+  unmountPosts?.();
+  unmountPosts = undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1201,6 +1207,7 @@ function render() {
   unmountAnalytics = undefined;
   const requested = /^#(analytics|subscriptions)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
     /^#contracts\/SVC-\d+$/.test(location.hash) ? 'contracts' :
+    /^#posts\/\d+$/.test(location.hash) ? 'posts' :
     location.hash.startsWith('#maps/') ? 'maps' :
     location.hash.startsWith('#equipment/') ? 'equipment' :
     location.hash.startsWith('#visitors/') ? 'visitors' :
@@ -1254,6 +1261,7 @@ function render() {
   if (view === 'settings') renderSettings();
   if (view === 'customers') renderCustomers();
   if (view === 'contracts') renderContracts();
+  if (view === 'posts') renderPosts();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1444,6 +1452,19 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderPosts() {
+  content.innerHTML='<section class="posts"><p role="status">Loading guard posts…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!postActors) throw new Error();
+    const {mountPosts}=await import('./posts.js');
+    if(root.isConnected) unmountPosts=mountPosts(root,postActors,shiftId,escapeText,postProfile,
+      id=>{postProfile=id;},id=>{customerProfile=id;},Number(location.hash.split('/')[1]));
+  } catch {
+    root.innerHTML='<p role="alert">Guard posts unavailable. Reload the preview.</p>';
+  }
+}
+
 async function renderContracts() {
   content.innerHTML='<section class="contracts"><p role="status">Loading service contracts…</p></section>';
   const root=content.firstElementChild;
@@ -2256,6 +2277,8 @@ function applyShift(shift) {
   settingsActors = shift.settingsActors;
   customerActors = shift.customerActors;
   contractActors = shift.contractActors;
+  postActors = shift.postActors;
+  document.querySelector('a[data-view="posts"]').hidden = !postActors;
   document.querySelector('a[data-view="contracts"]').hidden = !contractActors;
   document.querySelector('a[data-view="customers"]').hidden = !customerActors;
   document.querySelector('a[data-view="settings"]').hidden = !settingsActors;

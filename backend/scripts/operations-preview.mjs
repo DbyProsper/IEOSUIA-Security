@@ -16,7 +16,8 @@ import { billingPreview } from './billing-preview.mjs';
 import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from './subscriptions-preview.mjs';
 import { settingsPreview } from './settings-preview.mjs';
 import { customerExample,customersPreview } from './customers-preview.mjs';
-import { contractsPreview } from './contracts-preview.mjs';
+import { contractsPreview,contractRegister } from './contracts-preview.mjs';
+import { postsPreview } from './posts-preview.mjs';
 import { mapsPreview } from './maps-preview.mjs';
 import { offlinePreview } from './offline-preview.mjs';
 import { privacyPreview } from './privacy-preview.mjs';
@@ -191,6 +192,8 @@ const assets = new Map([
   ['customers.css', 'text/css'],
   ['contracts.js', 'text/javascript'],
   ['contracts.css', 'text/css'],
+  ['posts.js', 'text/javascript'],
+  ['posts.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -359,7 +362,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const portal = portalExample();
   const directory = customerExample();
   const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory);
-  const contracts = contractsPreview(shift,readForm,drillClock,portal,directory);
+  const register = contractRegister(shift,portal,directory);
+  const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register);
+  const posts = postsPreview(shift,readForm,drillClock,register,directory);
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
   const accounts = subscriptionExample();
   const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts);
@@ -412,6 +417,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/settings') return settings.handle(request,json);
     if (request.url === api+'/customers') return customers(request,json);
     if (request.url === api+'/contracts') return contracts(request,json);
+    if (request.url === api+'/posts') return posts(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

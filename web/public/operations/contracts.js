@@ -74,7 +74,7 @@ export function mountContracts(root,actors,shiftId,esc,initial,remember,number) 
     number=r.number;
     const v=effective(r,day),last=r.versions.at(-1);
     const manager=role==='account_manager';
-    const changes=!manager || r.draft?'':!last?action('New','New contract',true):
+    const changes=!manager || r.draft || r.archived?'':!last?action('New','New contract',true):
       ((last.end>addDays(model.today,1) && last.end>last.from?action('Amendment','Amend terms',true):'')+
       (last.end<'2099-12-31'?action('Renewal','Renew contract'):'')+
       (last.end>addDays(model.today,1) && last.end>addDays(last.from,1)?action('Termination','End early'):''));
@@ -86,6 +86,7 @@ export function mountContracts(root,actors,shiftId,esc,initial,remember,number) 
       <div id="ct-record" tabindex="-1">
         <section class="panel ct-summary"><div class="ct-row"><small>${r.number}${v?' · v'+v.version:''}</small>${pill(state(r,day))}</div>
           <h2>${esc(r.name)}</h2>
+          ${r.archived?'<p class="ct-gap">Site archived · Read only</p>':''}
           ${v?`<p>${esc(v.customer.name)} · ${esc(v.customer.reference)}<br>${fmt(v.from)} – ${fmt(v.end)}</p>
             ${v.until && v.until!==v.end?`<small>Originally approved through ${fmt(v.until)}. Superseded from ${fmt(addDays(v.end,1))}.</small>`:''}
             ${targets(v)}<p class="ct-verdict">Service covered on ${fmt(day)} under v${v.version}.</p>`:

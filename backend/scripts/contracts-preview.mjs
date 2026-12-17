@@ -31,7 +31,7 @@ function validate(terms,c,today) {
   return 'INVALID_CHANGE';
 }
 
-export function contractsPreview(shift,readForm,clock,portal,directory) {
+export function contractRegister(shift,portal,directory) {
   const {contracts}=portal;
   const records=contracts.map(c=>{
     const org=c.org===1?'A':'B';
@@ -43,6 +43,11 @@ export function contractsPreview(shift,readForm,clock,portal,directory) {
   // Southpoint is the sole uncontracted site in the local fixtures.
   records.push({org:'A',site:6,name:shift.sites[5].name,number:'SVC-206',customerId:null,contract:null});
   for(const r of records) Object.assign(r,{revision:1,draft:null,history:[]});
+  return records;
+}
+
+export function contractsPreview(shift,readForm,clock,portal,directory,records=contractRegister(shift,portal,directory)) {
+  const {contracts}=portal;
   const clients=['client-a','client-b'];
   shift.contractActors=[...shift.customerActors,...clients.map(id=>{
     const org=id.at(-1).toUpperCase();
@@ -96,7 +101,7 @@ export function contractsPreview(shift,readForm,clock,portal,directory) {
         return report?[{week,version:report.version,metrics:report.metrics}]:[];
       }):[];
       const data={site:r.site,name:r.name,number:r.number,versions,reports};
-      return grant?data:{...data,customerId:r.customerId,revision:r.revision,draft:r.draft,
+      return grant?data:{...data,archived:!!r.archived,customerId:r.customerId,revision:r.revision,draft:r.draft,
         history:r.history.slice().reverse()};
     }
     const result=(receipt=null,replay=false)=>json(200,{requestId,actor:id,org,role,shiftId:shift.shiftId,today,
@@ -118,6 +123,7 @@ export function contractsPreview(shift,readForm,clock,portal,directory) {
     const prev=commands.get(command);
     if(prev) return prev.fingerprint===fingerprint?result(prev.receipt,true):fail(409,'KEY_CONFLICT');
     if(b.revision!==r.revision) return fail(409,'STALE');
+    if(r.archived) return fail(409,'SITE_ARCHIVED');
     if(r.history.length>=100) return fail(409,'FULL');
     const before=r.draft,c=r.contract;
     if((op==='save' && before?.state==='Review') ||
