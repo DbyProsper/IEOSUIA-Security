@@ -24,7 +24,7 @@ function classify(rows,event,now) {
   return null;
 }
 
-export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock())) {
+export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock()),handsetActive=()=>true) {
   shift.offlineActors=groups.flatMap(g=>g.actors.map(({id,role,label})=>
     ({id,role,label,site:g.site,device:g.device})));
   return async (req,json)=>{
@@ -41,7 +41,8 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
         !['guard','supervisor'].includes(actor.role)) return deny();
     const guard=actor.role==='guard';
     if (guard && actor.id!==g.owner) return deny();
-    const now=clock(),blocked=g.revocation?'REVOKED':now>=g.expires?'EXPIRED':null;
+    const now=clock(),blocked=g.revocation?'REVOKED':now>=g.expires?'EXPIRED':
+      !handsetActive(g.org,g.owner)?'EMPLOYMENT':null;
     const context={shiftId:shift.shiftId,device:g.device,site:g.site};
     const result=(receipt=null,replay=false)=>json(200,{...context,actor:id,requestId,receipt,replay,
       version:g.version,blocked:g.revocation?'REVOKED':blocked,expires:g.expires,
@@ -89,7 +90,7 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     if (b.op==='resolve' && !row) return deny();
     if (g.version!==b.version) return fail(409,'REFRESH');
     if (b.op==='revoke') {
-      if (blocked) return fail(409,'DEVICE_INACTIVE');
+      if (blocked && blocked!=='EMPLOYMENT') return fail(409,'DEVICE_INACTIVE');
       g.revocation={...audit,before:'ENROLLED',after:'REVOKED'};
       g.version++;
       return remember(g.revocation);

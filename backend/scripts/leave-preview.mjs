@@ -21,7 +21,7 @@ function roster(shift,branch,dates) {
   return {guards,shifts,rows:[],revision:0};
 }
 
-export function leavePreview(shift,readForm,clock) {
+export function leavePreview(shift,readForm,clock,staff) {
   const teams=new Map(),receipts=new Map();
   const anchor=clock();
   const dates=Array.from({length:28},(_,i)=>sast(anchor+(i-7)*day));
@@ -51,12 +51,16 @@ export function leavePreview(shift,readForm,clock) {
       a.company===company && a.branch===branch);
     if (!team || !actor) return deny();
     const reviewer=['hr','operations_manager'].includes(actor.role);
-    if (!reviewer && (actor.role!=='guard' || !team.guards.includes(actor.guard))) return deny();
+    if (!reviewer && (actor.role!=='guard' || !team.guards.includes(actor.guard) ||
+      (staff && !staff.rosterActive(actor.guard)))) return deny();
     const now=clock(),today=sast(now);
+    const revision=()=>team.revision+(staff?.branchRevision(branch)??0);
+    const inactive=team.guards.filter(g=>staff && !staff.rosterActive(g));
     const visible=r=>r.company===company && r.branch===branch && (reviewer || r.guard===actor.guard);
     const affected=r=>team.shifts.filter(s=>s.assigned.includes(r.guard) && overlap(s,r));
     // Project from the current rows so a decision response includes its own staffing change.
-    const absent=s=>s.assigned.filter(g=>team.rows.some(r=>r.status==='Approved' && r.guard===g && overlap(s,r)));
+    const absent=s=>s.assigned.filter(g=>(s.to>=today && inactive.includes(g)) ||
+      team.rows.some(r=>r.status==='Approved' && r.guard===g && overlap(s,r)));
     const impact=r=>affected(r).map(s=>{
       const away=absent(s),before=s.assigned.length-away.length;
       return {shift:s.id,before,after:before-(away.includes(r.guard)?0:1),required:s.assigned.length};
@@ -70,7 +74,7 @@ export function leavePreview(shift,readForm,clock) {
       const shifts=reviewer?team.shifts.map(s=>({...s,absent:absent(s)})):
         team.shifts.filter(s=>s.assigned.includes(actor.guard)).map(({assigned,...s})=>s);
       json(200,{shiftId:shift.shiftId,actor:actor.id,branch,today,dates,rows,shifts,requestId,receipt,
-        guards:reviewer?team.guards:[actor.guard],revision:team.revision});
+        guards:reviewer?team.guards:[actor.guard],inactive:reviewer?inactive:[],revision:revision()});
     }
     if (!post) return result();
     const b=form.input,key=request.headers['idempotency-key'];
@@ -85,7 +89,7 @@ export function leavePreview(shift,readForm,clock) {
     const fingerprint=JSON.stringify([company,branch,actor.id,actor.role,actor.guard,...fields.map(k=>b[k])]);
     const prior=receipts.get(key);
     if (prior) return prior.fingerprint===fingerprint?result(prior.receipt):conflict();
-    if (b.revision!==team.revision || b.today!==today) return conflict();
+    if (b.revision!==revision() || b.today!==today) return conflict();
     const event={requestId,actor:actor.id,by:actor.label,at:new Date(now).toISOString(),before:row?.status??null};
     if (submit) {
       if (!dates.includes(b.from) || !dates.includes(b.to) || b.from>b.to)
@@ -111,7 +115,7 @@ export function leavePreview(shift,readForm,clock) {
     }
     // No awaits between revision check, decision and receipt. Published assignments stay intact.
     team.revision++;
-    const receipt={...event,id:row.id,kind:b.kind,after:row.status,revision:team.revision,retroactive:row.from<today};
+    const receipt={...event,id:row.id,kind:b.kind,after:row.status,revision:revision(),retroactive:row.from<today};
     row.history.push(receipt);
     receipts.set(key,{fingerprint,receipt});
     result(receipt);

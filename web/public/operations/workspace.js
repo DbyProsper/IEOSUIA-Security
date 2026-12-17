@@ -15,6 +15,7 @@ let equipmentActors;
 let fleetActors;
 let tripActors,unmountTrips;
 let leaveActors;
+let staffActors,unmountStaff,staffProfile;
 let analyticsActors,unmountAnalytics;
 let notificationActors,unmountNotifications;
 let unmountOutbox,messagingProfile;
@@ -106,6 +107,7 @@ labels.equipment = 'Equipment custody';
 labels.vehicles = 'Vehicle register';
 labels.trips = 'Vehicle trips';
 labels.leave = 'Leave & availability';
+labels.staff = 'Guard profiles';
 labels.analytics = 'Operational analytics';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
@@ -1164,6 +1166,8 @@ function routedSite() {
   return match && sites[Number(match[1])-1] ? Number(match[1])-1 : null;
 }
 function render() {
+  unmountStaff?.();
+  unmountStaff=undefined;
   document.querySelector('#book-editor[open]')?.close();
   document.querySelector('#briefing-editor[open]')?.close();
   unmountDrill?.();
@@ -1276,6 +1280,7 @@ function render() {
   if (view === 'vehicles') renderVehicles();
   if (view === 'trips') renderTrips();
   if (view === 'leave') renderLeave();
+  if (view === 'staff') renderStaff();
   if (view === 'analytics') renderAnalytics();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
@@ -1459,6 +1464,19 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderStaff() {
+  content.innerHTML='<section class="staff"><p role="status">Loading guard profiles…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!staffActors) throw new Error();
+    const {mountStaff}=await import('./staff.js');
+    if(root.isConnected) unmountStaff=mountStaff(root,staffActors,shiftId,escapeText,staffProfile,
+      id=>{staffProfile=id;});
+  } catch {
+    root.innerHTML='<p role="alert">Guard profiles unavailable. Reload the preview.</p>';
+  }
+}
+
 async function renderZones() {
   content.innerHTML='<section class="zones"><p role="status">Loading geofences…</p></section>';
   const root=content.firstElementChild;
@@ -2289,6 +2307,8 @@ function applyShift(shift) {
   fleetActors = shift.fleetActors;
   tripActors = shift.tripActors;
   leaveActors = shift.leaveActors;
+  staffActors=shift.staffActors;
+  document.querySelector('a[data-view="staff"]').hidden=!staffActors;
   analyticsActors = shift.analyticsActors;
   notificationActors = shift.notificationActors;
   document.querySelector('a[data-view="outbox"]').hidden = !notificationActors;

@@ -11,6 +11,7 @@ const errors={GAP:'Sequence gap. Reconnect in order to deliver the missing event
   REFRESH:'Server records changed. Refresh before reviewing.',
   SHIFT_CHANGED:'The demo shift changed. Reload to open the new shift. Old events remain isolated.',
   PREVIEW_FULL:'Demo limit reached. No new delivery confirmed.',DEVICE_REVOKED:'Device revoked. Upload blocked.',
+  DEVICE_EMPLOYMENT:'Guard inactive. Upload blocked.',
   DEVICE_EXPIRED:'Enrollment expired. Upload blocked.',STORAGE:'Device storage unavailable. No queue change confirmed.',
   LOST:'Receipt lost. Reconnect to retry the same event safely.',UNAVAILABLE:'This profile cannot access the device.'};
 const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
@@ -112,7 +113,7 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
     const rows=server?.rows??[];
     const conflicts=rows.filter(r=>r.receipt.after==='CONFLICT' && !r.review);
     const blocked=server?.blocked??device?.blocked;
-    const state=blocked?(blocked==='REVOKED'?'Revoked':'Expired'):server?'Connected':'Offline';
+    const state=blocked==='EMPLOYMENT'?'Guard inactive':blocked?(blocked==='REVOKED'?'Revoked':'Expired'):server?'Connected':'Offline';
     const heading=guard()?'On this device':'Supervisor review';
     const count=guard()?pending.length:conflicts.length;
     const caption=guard()?'awaiting receipt':count===1?'open conflict':'open conflicts';
@@ -147,7 +148,7 @@ export function mountOffline(root,actors,shiftId,sites,esc) {
       ${!guard() && server?`<details class="oq-card oq-device"><summary>Demo device settings</summary>
       <p>${esc(actor.device)} · Enrollment expires ${stamp(server.expires)}</p>
       ${server.revocation?`<p>Revoked by ${esc(server.revocation.by)} · ${stamp(server.revocation.at)}</p>`:
-        blocked?'':'<p>Revocation blocks this handset until the demo server restarts.</p><button data-action="revoke">Revoke demo device</button>'}</details>`:''}`;
+        blocked==='EXPIRED'?'':'<p>Revocation blocks this handset until the demo server restarts.</p><button data-action="revoke">Revoke demo device</button>'}</details>`:''}`;
   }
 
   async function sync(mode) {

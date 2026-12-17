@@ -18,6 +18,8 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
   const calendar=()=>{
     const weekDays=days();
     const cell=(guard,d)=>{
+      if(d>=data.today && data.inactive?.includes(guard))
+        return '<td><span class="lv-slot lv-request" title="Staff inactive">×<span class="lv-sr">Staff inactive</span></span></td>';
       const leave=data.rows.find(r=>r.guard===guard && r.status!=='Denied' && includes(r,d));
       const assigned=data.shifts.some(s=>includes(s,d) && (!reviewer() || s.assigned.includes(guard)));
       const key=leave?(pending(leave)?'request':'away'):assigned?'shift':'free';
@@ -37,7 +39,8 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
         `<th scope="col" ${d===data.today?'aria-current="date"':''}>${weekday.format(new Date(d))}<b>${Number(d.slice(-2))}</b></th>`).join('')}</tr></thead>
       <tbody>${data.guards.map(g=>`<tr><th scope="row">${e(g)}</th>${weekDays.map(d=>cell(g,d)).join('')}</tr>`).join('')}</tbody></table>
       <div class="lv-legend"><span><b class="lv-away">L</b> Leave</span><span><b class="lv-request">?</b> Requested</span>
-        <span><b class="lv-shift">S</b> Shift</span><span><b class="lv-free">·</b> Available</span></div>
+        <span><b class="lv-shift">S</b> Shift</span><span><b class="lv-free">·</b> Available</span>
+        ${data.inactive?.length?'<span><b class="lv-request">×</b> Staff inactive</span>':''}</div>
       </section>`;
   };
   function staffing() {
@@ -47,7 +50,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       const remaining=s.assigned.length-s.absent.length;
       return `<div class="lv-shift-row"><div><strong>${e(s.site)}</strong>
         <p>${range(s)} · ${s.hours} SAST</p><p>Assigned · ${s.assigned.join(', ')}</p>
-        ${s.absent.length?`<p>On leave · ${s.absent.join(', ')}</p>`:''}</div>
+        ${s.absent.length?`<p>${s.to>=data.today && s.absent.some(g=>data.inactive?.includes(g))?'Unavailable':'On leave'} · ${s.absent.join(', ')}</p>`:''}</div>
         <div>${badge(!remaining?'Uncovered':s.absent.length?'Short staffed':'Covered',!remaining?'high':s.absent.length?'warn':'')}
         <p>${remaining} of ${s.assigned.length} available</p>${s.to<data.today?'<small>Past shift</small>':''}</div></div>`;
     };
@@ -146,7 +149,9 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       if (!root.isConnected) return;
       if (!res.ok && res.status<500) {
         command=null;
-        root.innerHTML=`<p role="alert" tabindex="-1">${e(fresh.error)}</p><button data-refresh>Refresh leave</button>`;
+        root.innerHTML=`<p role="alert" tabindex="-1">${e(fresh.error)}</p><button data-refresh>Refresh leave</button>
+          <label>Demo role<select id="lv-role">${actors.map(a=>
+            `<option value="${a.id}" ${a.id===actor.id?'selected':''}>${e(a.label)}</option>`).join('')}</select></label>`;
         find('[role=alert]').focus();
         return;
       }
