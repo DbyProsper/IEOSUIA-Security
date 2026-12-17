@@ -4,7 +4,7 @@ import {serviceDate,moveDate} from './contract-terms.mjs';
 
 const skills=['Patrol','Access control','Response'];
 // SAST hours since the start date, with exclusive ends. At most two slots overlap.
-const windows={day:[6,18],evening:[16,24],night:[18,30],early:[4,8]};
+export const windows={day:[6,18],evening:[16,24],night:[18,30],early:[4,8]};
 const slots={day:'06:00 – 18:00',evening:'16:00 – 00:00',night:'18:00 – 06:00 (+1)',early:'04:00 – 08:00'};
 const uuid=/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const fields=['postId','skill','minimum','from','until','days','slot','replaces'];
@@ -82,22 +82,18 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
   const references=(row,post)=>plans.some(p=>p.row===row && p.templates.some(t=>
     t.postId===post.id && ['EFFECTIVE','DRAFT'].includes(t.state)));
 
-  async function handle(req,json) {
-    const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
-    const invalid=()=>fail(400,'INVALID_COMMAND'),deny=()=>fail(403,'UNAVAILABLE'),conflict=code=>fail(409,code);
-    if(!['GET','POST'].includes(req.method)) return fail(405,'METHOD_UNAVAILABLE');
-    const form=req.method==='POST'?await readForm(req,1536):null;
-    if(form?.error) return fail(form.status,'INVALID_COMMAND');
-    const actor=actors.find(a=>a.id===req.headers['x-demo-actor']);
+  // SEC-015 reads the same effective requirements and guard checks as the planner.
+  function context(actorId,now) {
+    const actor=actors.find(a=>a.id===actorId);
     if(!actor || actor.revoked || !Array.isArray(actor.sites) ||
-      !['operations_manager','supervisor'].includes(actor.role)) return deny();
+      !['operations_manager','supervisor'].includes(actor.role)) return;
     const {org,id,role}=actor,manager=role==='operations_manager';
     const company=staff.find(g=>g.org===org);
     const record=p=>register.find(r=>r.org===org && r.site===p.site && !r.archived);
     const scope=plans.filter(p=>p.org===org && p.row.org===org && p.row.site===p.site &&
       actor.sites.includes(p.site) && record(p));
-    if(!company || !scope.length) return deny();
-    const now=clock(),today=serviceDate(now),dates=Array.from({length:14},(_,i)=>moveDate(today,i));
+    if(!company || !scope.length) return;
+    const today=serviceDate(now),dates=Array.from({length:14},(_,i)=>moveDate(today,i));
     const range=[moveDate(today,-1),...dates];
     function project(p) {
       const r=record(p);
@@ -113,7 +109,7 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
             checks[date][slot]=reasons;
           }
         }
-        return {name:g.name,skill:g.qualification,checks};
+        return {id:g.id,name:g.name,skill:g.qualification,checks};
       });
       const effective=p.templates.filter(t=>t.state==='EFFECTIVE');
       const draft=manager?p.templates.find(t=>t.state==='DRAFT'):undefined;
@@ -124,6 +120,17 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
       return {site:p.site,name:r.name,branch:p.branch,posts,matrix,calendar,version,effective,draft,preview,
         history:p.history.filter(h=>manager || ['activate','retire'].includes(h.op)).reverse()};
     }
+    return {org,id,role,manager,today,dates,scope,project,slots,actor};
+  }
+  async function handle(req,json) {
+    const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
+    const invalid=()=>fail(400,'INVALID_COMMAND'),deny=()=>fail(403,'UNAVAILABLE'),conflict=code=>fail(409,code);
+    if(!['GET','POST'].includes(req.method)) return fail(405,'METHOD_UNAVAILABLE');
+    const form=req.method==='POST'?await readForm(req,1536):null;
+    if(form?.error) return fail(form.status,'INVALID_COMMAND');
+    const now=clock(),ctx=context(req.headers['x-demo-actor'],now);
+    if(!ctx) return deny();
+    const {org,id,role,manager,today,dates,scope,project,actor}=ctx;
     const result=(receipt=null,replay=false)=>json(200,{requestId,shiftId:shift.shiftId,actor:id,org,role,
       today,dates,slots,skills,sites:scope.map(project),receipt,replay});
     if(!form) return result();
@@ -190,5 +197,5 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
     commands.set(token,{hash,receipt});
     return result(receipt);
   }
-  return {handle,references};
+  return {handle,references,context};
 }

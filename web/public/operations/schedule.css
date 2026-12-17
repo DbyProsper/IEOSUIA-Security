@@ -1,0 +1,30 @@
+.schedule [hidden]{display:none}
+.schedule button:disabled{opacity:.5;cursor:default}
+.schedule .sf-tabs a{display:flex;align-items:center;margin-left:auto}
+.schedule .sf-week small{font-size:12px}
+.schedule .sf-week button{padding:7px 1px}
+.schedule .sf-grid .panel{padding:18px}
+.schedule .sf-grid{grid-template-columns:minmax(0,2fr) minmax(240px,1fr)}
+.schedule .sc-pool{border-radius:8px;padding:10px 12px;background:#f2f6f3;margin-top:12px}
+.sc-pool div{display:flex;gap:8px;flex-wrap:wrap}
+.sc-pool div:empty{display:none}
+.sc-pool:has(div:empty){display:none}
+.sc-pool span{cursor:grab;padding:7px 10px;background:white;border:1px solid #bacfc1;color:#165838;border-radius:6px;font-size:13px;font-weight:600;margin-top:6px}
+.sc-post{border:1px solid var(--line);border-radius:10px;padding:14px}
+.schedule .sc-post details{margin-top:10px;padding-top:10px;color:#506459;font-size:13px}
+.schedule .sc-post p{margin-bottom:6px}
+.sc-assignment{background:#f4f7f5;border-radius:8px;padding:10px 12px;margin:8px 0}
+.sc-assignment small{display:block}
+.schedule .sc-add{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:10px}
+.sc-add label{flex:1 1 130px}
+.schedule #sc-publish,.schedule #sc-work>.panel{margin-top:16px}
+.schedule #sc-work>.panel{padding:18px}
+.schedule #sc-work>.panel article{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.schedule details[open]+h2,.schedule details[open]+.sf-line{margin-top:14px}
+@container(max-width:780px){.schedule .sf-grid{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:470px){
+  .schedule .sf-grid .panel,.sc-post{padding:10px}
+  .schedule .sf-week small{font-size:10px}
+  .schedule .sf-tabs a{margin-left:0}
+  .schedule .sf-week button{font-size:11px}
+}

@@ -69,7 +69,8 @@ export function mountStaffing(root,actors,shiftId,esc,initial,requestedSite,reme
         <div class="sf-line"><small>${e.available} eligible for this window${e.demand>e.minimum?' · '+e.demand+' needed across posts at peak':''}</small>
         ${action('matrix','Check skills →',e.slot+'/'+e.date,'sf-link')}</div></article>`).join('')||
         '<p>No requirement starts or carries into this day.</p>'}
-      <p class="sf-note">Gaps show the largest shortage for a skill at the same time across posts. Count shared gaps once. Capacity does not reserve a guard.</p></section>`;
+      <p class="sf-note">Gaps show the largest shortage for a skill at the same time across posts. Count shared gaps once. Capacity does not reserve a guard.</p>
+      <div class="sf-actions"><a href="#schedule/${s.site}/${date}">Shift schedule →</a></div></section>`;
   }
   function matrix() {
     const part=slot==='night'?'night':'day',pool=s.matrix.filter(g=>!g.checks[date][part].length);

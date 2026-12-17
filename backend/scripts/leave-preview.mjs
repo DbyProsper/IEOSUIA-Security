@@ -1,4 +1,4 @@
-// SEC-039 local training shift. A fixed published roster stands in for SEC-015.
+// SEC-039 local training shift. Sample shifts fill dates without a published SEC-015 roster.
 import { randomUUID } from 'node:crypto';
 
 const company='demo-company-a';
@@ -21,7 +21,7 @@ function roster(shift,branch,dates) {
   return {guards,shifts,rows:[],revision:0};
 }
 
-export function leavePreview(shift,readForm,clock,staff) {
+export function leavePreview(shift,readForm,clock,staff,readRoster) {
   const teams=new Map(),receipts=new Map();
   const anchor=clock();
   const dates=Array.from({length:28},(_,i)=>sast(anchor+(i-7)*day));
@@ -61,16 +61,19 @@ export function leavePreview(shift,readForm,clock,staff) {
     if (!reviewer && (actor.role!=='guard' || !team.guards.includes(actor.guard) ||
       (staff && !staff.rosterActive(actor.guard)))) return deny();
     const now=clock(),today=sast(now);
-    const revision=()=>team.revision+(staff?.branchRevision(branch)??0);
+    const published=readRoster?.(branch)??{dates:[],rows:[],revision:0};
+    const schedule=[...team.shifts.filter(s=>!published.dates.includes(s.from)),...published.rows]
+      .sort((a,b)=>a.from.localeCompare(b.from));
+    const revision=()=>team.revision+(staff?.branchRevision(branch)??0)+published.revision;
     const inactive=team.guards.filter(g=>staff && !staff.rosterActive(g));
     const visible=r=>r.company===company && r.branch===branch && (reviewer || r.guard===actor.guard);
-    const affected=r=>team.shifts.filter(s=>s.assigned.includes(r.guard) && overlap(s,r));
+    const affected=r=>schedule.filter(s=>s.assigned.includes(r.guard) && overlap(s,r));
     // Project from the current rows so a decision response includes its own staffing change.
     const absent=s=>s.assigned.filter(g=>(s.to>=today && inactive.includes(g)) ||
       team.rows.some(r=>r.status==='Approved' && r.guard===g && overlap(s,r)));
     const impact=r=>affected(r).map(s=>{
       const away=absent(s),before=s.assigned.length-away.length;
-      return {shift:s.id,before,after:before-(away.includes(r.guard)?0:1),required:s.assigned.length};
+      return {shift:s.id,before,after:before-(away.includes(r.guard)?0:1),required:s.required??s.assigned.length};
     });
     function result(receipt=null) {
       const rows=team.rows.filter(visible).reverse().map(r=>({
@@ -78,8 +81,8 @@ export function leavePreview(shift,readForm,clock,staff) {
         history:reviewer?r.history:r.history.map(({at,after,by,retroactive})=>({at,after,by,retroactive})),
         ...(reviewer && r.status==='Requested'?{impact:impact(r)}:{}),
       }));
-      const shifts=reviewer?team.shifts.map(s=>({...s,absent:absent(s)})):
-        team.shifts.filter(s=>s.assigned.includes(actor.guard)).map(({assigned,...s})=>s);
+      const shifts=reviewer?schedule.map(s=>({...s,absent:absent(s)})):
+        schedule.filter(s=>s.assigned.includes(actor.guard)).map(({assigned,...s})=>s);
       json(200,{shiftId:shift.shiftId,actor:actor.id,branch,today,dates,rows,shifts,requestId,receipt,
         guards:reviewer?team.guards:[actor.guard],inactive:reviewer?inactive:[],revision:revision()});
     }

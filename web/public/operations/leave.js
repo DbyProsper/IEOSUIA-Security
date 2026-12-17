@@ -44,15 +44,15 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       </section>`;
   };
   function staffing() {
-    const all=data.shifts.filter(s=>s.absent?.length);
+    const all=data.shifts.filter(s=>s.absent?.length || s.required>s.assigned.length);
     const uncovered=all.filter(s=>s.absent.length===s.assigned.length);
     const line=s=>{
-      const remaining=s.assigned.length-s.absent.length;
+      const remaining=s.assigned.length-s.absent.length,required=s.required??s.assigned.length;
       return `<div class="lv-shift-row"><div><strong>${e(s.site)}</strong>
-        <p>${range(s)} · ${s.hours} SAST</p><p>Assigned · ${s.assigned.join(', ')}</p>
+        <p>${range(s)} · ${s.hours} SAST</p><p>Assigned · ${s.assigned.join(', ')||'None'}</p>
         ${s.absent.length?`<p>${s.to>=data.today && s.absent.some(g=>data.inactive?.includes(g))?'Unavailable':'On leave'} · ${s.absent.join(', ')}</p>`:''}</div>
-        <div>${badge(!remaining?'Uncovered':s.absent.length?'Short staffed':'Covered',!remaining?'high':s.absent.length?'warn':'')}
-        <p>${remaining} of ${s.assigned.length} available</p>${s.to<data.today?'<small>Past shift</small>':''}</div></div>`;
+        <div>${badge(!remaining?'Uncovered':remaining<required?'Short staffed':'Covered',!remaining?'high':remaining<required?'warn':'')}
+        <p>${remaining} of ${required} available</p>${s.to<data.today?'<small>Past shift</small>':''}</div></div>`;
     };
     return `<section class="panel lv-coverage">
       <div class="lv-bar"><h2>Staffing conflicts</h2>${badge('All 4 weeks','')}</div>

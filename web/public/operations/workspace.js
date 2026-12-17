@@ -34,8 +34,10 @@ let customerActors,unmountCustomers,customerProfile;
 let contractActors,unmountContracts,contractProfile;
 let postActors,unmountPosts,postProfile;
 let staffingActors,unmountStaffing,staffingProfile;
+let scheduleActors,unmountSchedule,scheduleProfile;
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
+  schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/>',
   zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
   certificate:'<circle cx="12" cy="9" r="6"/><path d="M8 14 6 22l6-3 6 3-2-8M9 9l2 2 4-4"/>',
   phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M9 10l2 2 4-4"/>',
@@ -107,6 +109,7 @@ labels.customers = 'Customers & contacts';
 labels.contracts = 'Service contracts & SLAs';
 labels.posts = 'Sites, buildings & guard posts';
 labels.staffing = 'Post staffing';
+labels.schedule = 'Shift schedule';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -1221,6 +1224,8 @@ function render() {
   unmountPosts = undefined;
   unmountStaffing?.();
   unmountStaffing=undefined;
+  unmountSchedule?.();
+  unmountSchedule=undefined;
   unmountZones?.();
   unmountZones=undefined;
   unmountStream?.();
@@ -1233,6 +1238,7 @@ function render() {
     /^#contracts\/SVC-\d+$/.test(location.hash) ? 'contracts' :
     /^#posts\/\d+$/.test(location.hash) ? 'posts' :
     /^#staffing\/\d+$/.test(location.hash) ? 'staffing' :
+    /^#schedule\/\d+\/\d{4}-\d{2}-\d{2}$/.test(location.hash) ? 'schedule' :
     /^#zones\/\d+$/.test(location.hash) ? 'zones' :
     location.hash.startsWith('#maps/') ? 'maps' :
     location.hash.startsWith('#equipment/') ? 'equipment' :
@@ -1290,6 +1296,7 @@ function render() {
   if (view === 'contracts') renderContracts();
   if (view === 'posts') renderPosts();
   if (view === 'staffing') renderStaffing();
+  if (view === 'schedule') renderSchedule();
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1532,6 +1539,23 @@ async function renderZones() {
   }
 }
 
+async function renderSchedule() {
+  content.innerHTML='<section class="staffing schedule"><p role="status">Loading schedule…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!scheduleActors) throw new Error();
+    const {mountSchedule}=await import('./schedule.js');
+    if(root.isConnected) unmountSchedule=mountSchedule(root,scheduleActors,shiftId,escapeText,scheduleProfile,
+      location.hash.split('/'),id=>{
+        scheduleProfile=id;
+        if(staffingActors?.some(a=>a.id===id)) staffingProfile=id;
+        if(postActors?.some(a=>a.id===id)) postProfile=id;
+      });
+  } catch {
+    root.innerHTML='<p role="alert">Schedule unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderStaffing() {
   content.innerHTML='<section class="staffing"><p role="status">Loading staffing requirements…</p></section>';
   const root=content.firstElementChild;
@@ -1541,6 +1565,7 @@ async function renderStaffing() {
     if(root.isConnected) unmountStaffing=mountStaffing(root,staffingActors,shiftId,escapeText,staffingProfile,
       Number(location.hash.split('/')[1]),id=>{
         staffingProfile=id;
+        if(scheduleActors?.some(a=>a.id===id)) scheduleProfile=id;
         if(postActors?.some(a=>a.id===id)) postProfile=id;
       });
   } catch {
@@ -2405,6 +2430,8 @@ function applyShift(shift) {
   contractActors = shift.contractActors;
   postActors = shift.postActors;
   staffingActors = shift.staffingActors;
+  scheduleActors = shift.scheduleActors;
+  document.querySelector('a[data-view="schedule"]').hidden=!scheduleActors;
   document.querySelector('a[data-view="staffing"]').hidden = !staffingActors;
   zoneActors=shift.zoneActors;
   document.querySelector('a[data-view="zones"]').hidden=!zoneActors;
