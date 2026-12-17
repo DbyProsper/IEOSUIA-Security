@@ -31,7 +31,8 @@ import { equipmentPreview } from './equipment-preview.mjs';
 import { vehiclesPreview } from './vehicles-preview.mjs';
 import { tripsPreview } from './trips-preview.mjs';
 import { leavePreview } from './leave-preview.mjs';
-import { staffPreview } from './staff-preview.mjs';
+import { staffExample, staffPreview } from './staff-preview.mjs';
+import { certificationsPreview } from './certifications-preview.mjs';
 import { portalExample } from './client-portal-preview.mjs';
 import { analyticsPreview, operationsArchive, operationsScope, reportPath } from './analytics-preview.mjs';
 
@@ -213,6 +214,8 @@ const assets = new Map([
   ['leave.js', 'text/javascript'],
   ['staff.js', 'text/javascript'],
   ['staff.css', 'text/css'],
+  ['certifications.js', 'text/javascript'],
+  ['certifications.css', 'text/css'],
   ['leave.css', 'text/css'],
   ['analytics.js', 'text/javascript'],
   ['analytics.css', 'text/css'],
@@ -364,7 +367,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const reservations = new Map();
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
-  const staff = staffPreview(shift,readForm,drillClock);
+  const staffGroups=staffExample(drillClock());
+  const certifications=certificationsPreview(shift,readForm,drillClock,staffGroups);
+  const staff = staffPreview(shift,readForm,drillClock,staffGroups,certifications.shiftCheck);
   const leave = leavePreview(shift,readForm,drillClock,staff);
   const portal = portalExample();
   const directory = customerExample();
@@ -421,6 +426,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/subscriptions') return subscriptions(request,json);
     if (request.url === api+'/maps') return maps(request,json);
     if (request.url === api+'/staff') return staff.handle(request,json);
+    if (request.url === api+'/certifications') return certifications.handle(request,json);
     if (request.url === api+'/offline-sync') return offline(request,json);
     if (request.url === api+'/location-policy') return privacy(request,json);
     if (request.url === api+'/automation-rules') return sla.handle(request,json);
@@ -597,7 +603,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
-  const timer=setInterval(outbox.tick,500).unref();
+  const timer=setInterval(()=>{outbox.tick();certifications.tick();},500).unref();
   server.once('close',()=>clearInterval(timer));
   return server;
 }

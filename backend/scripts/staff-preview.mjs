@@ -11,7 +11,7 @@ const exact=(v,keys)=>v && typeof v==='object' && !Array.isArray(v) &&
   Object.keys(v).length===keys.length && keys.every(k=>Object.hasOwn(v,k));
 const reference=n=>'DEMO-'+String(n).padStart(3,'0');
 const localId=(org,n)=>org+'-'+String(n).padStart(4,'0');
-const eligible=r=>r?.state==='Active' && r.documents && r.qualification!=='Pending';
+export const eligible=r=>r?.state==='Active' && r.documents && r.qualification!=='Pending';
 const snapshot=({history,...r})=>({...r});
 const day=at=>new Date(at+7200000).toISOString().slice(0,10);
 
@@ -31,7 +31,7 @@ export function staffExample(now) {
   });
 }
 
-export function staffPreview(shift,readForm,clock,groups=staffExample(clock())) {
+export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),shiftCheck) {
   shift.staffActors=groups.flatMap(g=>g.actors.map(({id,label})=>({id,label})));
   const member=(org,person)=>groups.find(g=>g.org===org)?.rows.find(r=>r.person===person);
   // These aliases connect the original fixed roster and handset fixtures to demo people only.
@@ -57,7 +57,7 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock())) 
     if(!actor || actor.revoked || actor.org!==group.org || !['hr','company_admin'].includes(actor.role)) return deny();
     const {org,rows,commands}=group;
     const result=(receipt=null,replay=false)=>json(200,{requestId,shiftId:shift.shiftId,org,actor:actorId,
-      rows:rows.map(r=>({...r,eligible:eligible(r),actions:Object.keys(transitions[r.state]),
+      rows:rows.map(r=>({...r,eligible:eligible(r),shiftCheck:shiftCheck?.(r),actions:Object.keys(transitions[r.state]),
         roster:rosterLabel(r),
         handset:r.person===reference(org==='A'?11:31)?'Demo handset '+org:null,
         history:r.history.slice().reverse()})),receipt,replay});
@@ -100,6 +100,7 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock())) 
       if(prior.fingerprint!==fingerprint) return conflict('KEY_CONFLICT');
       // A past positive check cannot be replayed after an employment change.
       if(check && row.version!==b.version) return conflict('STALE');
+      if(op==='shift' && shiftCheck && shiftCheck(row).stamp!==prior.receipt.policy.stamp) return conflict('STALE');
       return result(prior.receipt,true);
     }
     if(!create && row.version!==b.version) return conflict('STALE');
@@ -125,8 +126,9 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock())) 
       if(op==='terminate') row.ended=day(at);
     }
     if(!check) row.version++;
-    const receipt={requestId,org,id:row.id,actor:actorId,by:actor.label,at,op,before,after:snapshot(row),
-      reason:v?.reason?.trim()??null,decision:check?(eligible(row)?'Eligible':'Blocked'):null};
+    const policy=op==='shift'?shiftCheck?.(row):undefined;
+    const receipt={requestId,org,id:row.id,actor:actorId,by:actor.label,at,op,before,after:snapshot(row),policy,
+      reason:v?.reason?.trim()??null,decision:check?((policy?.allowed??eligible(row))?'Eligible':'Blocked'):null};
     row.history.push(receipt);
     commands.set(token,{receipt,fingerprint});
     return result(receipt);

@@ -16,6 +16,7 @@ let fleetActors;
 let tripActors,unmountTrips;
 let leaveActors;
 let staffActors,unmountStaff,staffProfile;
+let certificationActors,unmountCertifications,certificationProfile,selectedGuard;
 let analyticsActors,unmountAnalytics;
 let notificationActors,unmountNotifications;
 let unmountOutbox,messagingProfile;
@@ -34,6 +35,7 @@ let postActors,unmountPosts,postProfile;
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
+  certificate:'<circle cx="12" cy="9" r="6"/><path d="M8 14 6 22l6-3 6 3-2-8M9 9l2 2 4-4"/>',
   posts: '<path d="M3 21h18M6 21V8h12v13M3 8l3-5h12l3 5H3ZM6 14h12M12 8v6"/>',
   settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   customers: '<path d="M4 5h16v16H4zM8 5V2m8 3V2M8 18c0-4 8-4 8 0"/><circle cx="12" cy="10.5" r="2.5"/>',
@@ -108,6 +110,7 @@ labels.vehicles = 'Vehicle register';
 labels.trips = 'Vehicle trips';
 labels.leave = 'Leave & availability';
 labels.staff = 'Guard profiles';
+labels.certifications = 'Licences & training';
 labels.analytics = 'Operational analytics';
 labels['occurrence-book'] = 'Occurrence book';
 const content = document.querySelector('#content');
@@ -1166,6 +1169,8 @@ function routedSite() {
   return match && sites[Number(match[1])-1] ? Number(match[1])-1 : null;
 }
 function render() {
+  unmountCertifications?.();
+  unmountCertifications=undefined;
   unmountStaff?.();
   unmountStaff=undefined;
   document.querySelector('#book-editor[open]')?.close();
@@ -1281,6 +1286,7 @@ function render() {
   if (view === 'trips') renderTrips();
   if (view === 'leave') renderLeave();
   if (view === 'staff') renderStaff();
+  if (view === 'certifications') renderCertifications();
   if (view === 'analytics') renderAnalytics();
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
@@ -1464,6 +1470,22 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderCertifications() {
+  content.innerHTML='<section class="certs"><p role="status">Loading certification register…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!certificationActors) throw new Error();
+    const {mountCertifications}=await import('./certifications.js');
+    if(root.isConnected) unmountCertifications=mountCertifications(root,certificationActors,shiftId,escapeText,
+      certificationProfile,selectedGuard,(actor,id,openProfile)=>{
+        certificationProfile=actor;
+        selectedGuard=id;
+        if(openProfile) staffProfile=actor;
+      });
+  } catch {
+    root.innerHTML='<p role="alert">Certification register unavailable. Reload the preview.</p>';
+  }
+}
 async function renderStaff() {
   content.innerHTML='<section class="staff"><p role="status">Loading guard profiles…</p></section>';
   const root=content.firstElementChild;
@@ -1471,7 +1493,7 @@ async function renderStaff() {
     if(!staffActors) throw new Error();
     const {mountStaff}=await import('./staff.js');
     if(root.isConnected) unmountStaff=mountStaff(root,staffActors,shiftId,escapeText,staffProfile,
-      id=>{staffProfile=id;});
+      id=>{staffProfile=id;},selectedGuard,(actor,id)=>{certificationProfile=actor;selectedGuard=id;});
   } catch {
     root.innerHTML='<p role="alert">Guard profiles unavailable. Reload the preview.</p>';
   }
@@ -2308,6 +2330,8 @@ function applyShift(shift) {
   tripActors = shift.tripActors;
   leaveActors = shift.leaveActors;
   staffActors=shift.staffActors;
+  certificationActors=shift.certificationActors;
+  document.querySelector('a[data-view="certifications"]').hidden=!certificationActors;
   document.querySelector('a[data-view="staff"]').hidden=!staffActors;
   analyticsActors = shift.analyticsActors;
   notificationActors = shift.notificationActors;

@@ -1,0 +1,67 @@
+.certs{container-type:inline-size;overflow-wrap:anywhere;font-size:14px}
+.certs :is(select,input,button){font:inherit;font-weight:400;min-width:0;max-width:100%;border:1px solid #cdd9d0;background:white;border-radius:8px;color:inherit;padding:9px 12px;min-height:41px}
+.certs button{font-weight:600}
+.certs button:hover{background:#eff6ef}
+.certs button:disabled{opacity:.6}
+.certs .ct-main{color:white;background:var(--green);border-color:var(--green)}
+.certs .ct-main:hover{background:#114d36}
+.certs .ct-danger{color:#9b3326}
+.certs label{display:grid;gap:5px;font-weight:600;font-size:13px;min-width:0}
+.ct-bar,.ct-line{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.ct-bar,.ct-check .ct-line{align-items:flex-end}
+.certs small,.certs p{display:block;font-size:13px;color:var(--muted)}
+.ct-bar small{margin:0 0 10px auto}
+.certs h2{font-size:18px;letter-spacing:-.4px}
+.certs h3{font-size:15px}
+.ct-policy{margin:18px 0 12px;padding:14px 17px;border:1px solid #cfdecf;background:#ebf3e8;border-radius:10px}
+.ct-policy b{margin-right:10px}
+.ct-policy small{margin-top:3px}
+.ct-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.ct-filters button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:6px;font-size:13px}
+.ct-filters strong{font-size:20px}
+.ct-filters button[aria-pressed=true]{background:#204c3c;color:white;border-color:#204c3c}
+.ct-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:16px;align-items:start}
+.ct-grid .panel{min-width:0;overflow:hidden}
+.ct-list h2{padding:17px 17px 0}
+.ct-list>small{padding:0 17px 13px}
+.ct-list label{display:none}
+.ct-list>div{overflow:auto;max-height:695px;position:relative}
+.ct-list button{display:block;width:100%;border-radius:0;border:0;border-top:1px solid var(--line);text-align:left;padding:14px 16px}
+.ct-list button[aria-pressed=true]{background:#eef6ec;box-shadow:inset 4px 0 var(--green)}
+.ct-list button:focus-visible{outline-offset:-4px}
+.ct-list small{font-weight:400;margin-top:3px}
+.ct-list .ct-note{color:#8e4b10}
+.ct-tag{font-size:12px;font-weight:650;padding:4px 10px;border-radius:18px;background:#def1e1;color:#18553d;margin-left:auto}
+.ct-tag:is([data-state=Expired],[data-state=Blocked],[data-state=Revoked],[data-state=Missing],[data-state=Terminated]),#ct-result[data-blocked=true]{background:#fae7e3;color:#933529}
+.ct-tag:is([data-state=Expiring],[data-state=Suspended]),.certs .ct-alert,#ct-status.ct-error{background:#fff2da;color:#7b460b}
+.ct-tag:is([data-state=Pending],[data-state=Applicant]),.ct-pending{background:#ebf2fc;color:#275489}
+.ct-detail :is(header,section,article),.ct-pad{padding:17px 20px;border-bottom:1px solid var(--line)}
+.ct-detail header{background:linear-gradient(110deg,#eef5e9,#fafcf9)}
+.ct-detail header a{display:inline-block;margin-top:7px;font-weight:650;color:var(--green)}
+.ct-detail header a:hover{text-decoration:underline}
+.ct-detail :is(p,small,.ct-line:not(:first-child):not(:empty)){margin-top:6px}
+.ct-review,.ct-pending,.ct-alert,#ct-result,#ct-status:not(:empty){margin:10px 0;padding:10px 13px;border-radius:8px;font-size:13px}
+.ct-review{background:#f4f7f4;border:1px solid var(--line);display:grid;gap:9px}
+.ct-check label{flex:1 1 145px}
+#ct-result,#ct-status{background:#edf2ed;font-weight:600}
+#ct-result[data-blocked=false],#ct-status:not(.ct-error){color:#15543a;background:#e0f1df}
+#ct-result p{color:inherit;font-weight:400;margin-top:3px}
+.ct-history details{border-top:1px solid var(--line);padding:10px 0;margin-top:10px}
+.ct-history summary{cursor:pointer;font-weight:600}
+.ct-history summary small{display:inline-block;font-weight:400;margin-left:5px}
+@container(max-width:760px){
+  .ct-grid{grid-template-columns:minmax(0,1fr)}
+  .ct-list>div{display:none}
+  .ct-list label{display:grid;padding:0 16px 16px}
+  .ct-list h2{padding-bottom:12px}
+  .ct-list>small{display:none}
+  .ct-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .ct-bar small{margin:0}
+}
+@container(max-width:460px){
+  .ct-bar label{flex:1 1 180px}
+  .ct-bar small{width:100%}
+  .ct-filters button{padding:7px 9px;font-size:12px}
+  .ct-detail :is(header,section,article){padding:15px}
+  .ct-check button{width:100%}
+}

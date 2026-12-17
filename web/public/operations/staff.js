@@ -12,7 +12,7 @@ const button=(op,title,style='')=>`<button type="button" data-op="${op}" class="
 const tag=state=>`<span class="gs-tag" data-state="${state}">${state}</span>`;
 const options=(items,value)=>items.map(x=>`<option ${value===x?'selected':''}>${x}</option>`).join('');
 
-export function mountStaff(root,actors,shiftId,esc,initial,remember) {
+export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuard,openCertifications) {
   if(!document.querySelector('#staff-style')) {
     const link=document.createElement('link');
     link.id='staff-style';
@@ -65,6 +65,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember) {
         .map(k=>`<p>${k==='documents'?'Documents':k[0].toUpperCase()+k.slice(1)} · ${esc(before[k])} → ${esc(after[k])}</p>`).join(''):'';
       return `<details><summary>${messages[h.op]}${h.decision?' · '+h.decision:''} <small>${stamp.format(h.at)} SAST</small></summary>
         <p>${esc(h.by)} · v${after.version} · ${after.state}</p>${changes}
+        ${h.policy?`<p>${h.policy.date} · Day shift · ${esc(h.policy.reasons.join(', ')||'Requirements met')}</p>`:''}
         ${h.reason?`<p>${esc(h.reason)}</p>`:''}<small>${h.requestId}</small></details>`;
     }).join('');
     return `<div class="gs-section"><h3>Profile history (${r.history.length})</h3>${history||'<p>No changes in this session.</p>'}</div>`;
@@ -88,8 +89,10 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember) {
         button('edit','Edit profile')+r.actions.map(op=>button(op,labels[op],op==='terminate'?'gs-danger':'gs-main')).join('')}</div>
       <div id="gs-confirm"></div></div>
       <div class="gs-section"><h3>Employment eligibility</h3>
-      <p>Check the current staff record without assigning a shift or enrolling a device.</p>
-      <div class="gs-gates">${['shift','device'].map(op=>`<div><b>${messages[op]}</b>${tag(r.eligible?'Eligible':'Blocked')}
+      <p>Today’s day shift includes credential checks. Device checks use employment only. Neither issues access.</p>
+      ${r.shiftCheck?.reasons.length?`<p class="gs-hint">${esc(r.shiftCheck.reasons.join(' · '))}</p>`:''}
+      ${profile.value.endsWith('-hr')?'<p><a href="#certifications">Licences &amp; training →</a></p>':''}
+      <div class="gs-gates">${['shift','device'].map(op=>`<div><b>${messages[op]}</b>${tag((op==='shift'?r.shiftCheck?.allowed:r.eligible)?'Eligible':'Blocked')}
         ${button(op,op==='shift'?'Check shift':'Check device')}</div>`).join('')}</div>
       <p id="gs-check" role="status" tabindex="-1"></p>
       ${r.roster?`<p><a href="#leave">Leave &amp; availability →</a> ${r.roster} · ${r.branch}</p>`:''}
@@ -114,7 +117,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember) {
     const stop=op==='terminate'||op==='suspend';
     find('#gs-confirm').innerHTML=`<form data-kind="${op}"><h3>${labels[op]} ${esc(current.name)}?</h3>
       <p>${stop?'New shift and device access will be blocked. Published duties stay on record.':'This enables employment eligibility for new shifts and devices.'}
-      ${op==='terminate'?' Termination is final in this demo.':''}</p>
+      ${op==='terminate'?' Termination is final in this demo.':stop?'':' Shift eligibility also requires valid credentials.'}</p>
       <label>Reason<input name="reason" required maxlength="120" placeholder="Demo reason"></label>
       <div class="gs-flex"><button class="${op==='terminate'?'gs-danger':'gs-main'}">Confirm ${{activate:'activation',suspend:'suspension',reinstate:'reinstatement',terminate:'termination'}[op]}</button>${button('cancel','Cancel')}</div></form>`;
     find('[name=reason]').focus();
@@ -148,11 +151,13 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember) {
       remember(actor);
       notice();
       work.inert=false;
-      directory(data.receipt?.id??id);
+      directory(data.receipt?.id??id??selectedGuard);
+      selectedGuard=undefined;
       if(data.receipt?.decision) {
         const check=find('#gs-check');
         check.dataset.state=data.receipt.decision;
-        check.textContent=messages[op]+' · '+data.receipt.decision+' · '+current.state+' · v'+current.version;
+        check.textContent=[messages[op],data.receipt.decision,...(data.receipt.policy?.reasons??[]),
+          'Employment: '+current.state,'v'+current.version].join(' · ');
         check.focus();
       } else if(op) {
         notice(messages[op]+' · '+current.name+' · '+current.id);
@@ -170,6 +175,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember) {
   }
   profile.onchange=()=>{model=current=null;request();};
   root.onclick=e=>{
+    if(e.target.closest('a[href="#certifications"]') && current) openCertifications(profile.value,current.id);
     const target=e.target.closest('button');
     if(!target || busy) return;
     const {id,op}=target.dataset;
