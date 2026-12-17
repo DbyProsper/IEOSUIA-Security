@@ -17,8 +17,9 @@ import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from '
 import { settingsPreview } from './settings-preview.mjs';
 import { customerExample,customersPreview } from './customers-preview.mjs';
 import { contractsPreview,contractRegister } from './contracts-preview.mjs';
-import { postsPreview } from './posts-preview.mjs';
-import { mapsPreview } from './maps-preview.mjs';
+import { postsPreview,operationsManagers } from './posts-preview.mjs';
+import { mapsPreview,mapsExample } from './maps-preview.mjs';
+import { zonesPreview } from './zones-preview.mjs';
 import { offlinePreview } from './offline-preview.mjs';
 import { privacyPreview } from './privacy-preview.mjs';
 import { slaPreview } from './sla-preview.mjs';
@@ -194,6 +195,8 @@ const assets = new Map([
   ['contracts.css', 'text/css'],
   ['posts.js', 'text/javascript'],
   ['posts.css', 'text/css'],
+  ['zones.js', 'text/javascript'],
+  ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
   ['event-stream.css', 'text/css'],
   ['inspections.js', 'text/javascript'],
@@ -364,12 +367,15 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory);
   const register = contractRegister(shift,portal,directory);
   const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register);
-  const posts = postsPreview(shift,readForm,drillClock,register,directory);
+  const managers=operationsManagers();
+  const posts = postsPreview(shift,readForm,drillClock,register,directory,managers);
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
   const accounts = subscriptionExample();
   const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts);
   const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()));
-  const maps = mapsPreview(shift,readForm,drillClock);
+  const atlas=mapsExample(shift.sites,drillClock());
+  const maps = mapsPreview(shift,readForm,drillClock,atlas);
+  const zones=zonesPreview(shift,readForm,drillClock,register,managers,atlas);
   const offline = offlinePreview(shift,readForm,drillClock);
   const privacy = privacyPreview(shift,readForm,drillClock);
   const archive = operationsArchive(portal);
@@ -418,6 +424,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/customers') return customers(request,json);
     if (request.url === api+'/contracts') return contracts(request,json);
     if (request.url === api+'/posts') return posts(request,json);
+    if (request.url === api+'/zones') return zones(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

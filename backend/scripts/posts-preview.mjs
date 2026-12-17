@@ -27,11 +27,16 @@ function seed(r) {
   return {site:r.site,org:r.org,state:'Active',buildings,posts,version:1,history:[]};
 }
 
-export function postsPreview(shift,readForm,clock,register,directory) {
+export function operationsManagers() {
+  return ['A','B'].map(org=>({id:'ops-'+org,org,role:'operations_manager',
+    label:'Operations manager · '+org,sites:org==='A'?[1,2]:[4]}));
+}
+
+export function postsPreview(shift,readForm,clock,register,directory,managers=operationsManagers()) {
   const rows=register.map(seed),commands=new Map();
   const actors=directory.flatMap(g=>[
     ...g.actors.filter(a=>a.role==='company_admin'),
-    {id:'ops-'+g.org,org:g.org,role:'operations_manager',label:'Operations manager · '+g.org,sites:g.org==='A'?[1,2]:[4]}
+    ...managers.filter(a=>a.org===g.org)
   ]);
   shift.postActors=actors.map(({id,org,label})=>({id,org,label}));
   return async function handler(req,json) {

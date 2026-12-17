@@ -30,7 +30,9 @@ let settingsActors,unmountSettings,settingsProfile;
 let customerActors,unmountCustomers,customerProfile;
 let contractActors,unmountContracts,contractProfile;
 let postActors,unmountPosts,postProfile;
+let zoneActors,unmountZones,zoneProfile;
 const paths = {
+  zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
   posts: '<path d="M3 21h18M6 21V8h12v13M3 8l3-5h12l3 5H3ZM6 14h12M12 8v6"/>',
   settings: '<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   customers: '<path d="M4 5h16v16H4zM8 5V2m8 3V2M8 18c0-4 8-4 8 0"/><circle cx="12" cy="10.5" r="2.5"/>',
@@ -96,6 +98,7 @@ labels.settings = 'Company settings';
 labels.customers = 'Customers & contacts';
 labels.contracts = 'Service contracts & SLAs';
 labels.posts = 'Sites, buildings & guard posts';
+labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
 labels.visitors = 'Visitor & contractor log';
@@ -1199,6 +1202,8 @@ function render() {
   unmountContracts = undefined;
   unmountPosts?.();
   unmountPosts = undefined;
+  unmountZones?.();
+  unmountZones=undefined;
   unmountStream?.();
   unmountStream = undefined;
   unmountTrips?.();
@@ -1208,6 +1213,7 @@ function render() {
   const requested = /^#(analytics|subscriptions)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
     /^#contracts\/SVC-\d+$/.test(location.hash) ? 'contracts' :
     /^#posts\/\d+$/.test(location.hash) ? 'posts' :
+    /^#zones\/\d+$/.test(location.hash) ? 'zones' :
     location.hash.startsWith('#maps/') ? 'maps' :
     location.hash.startsWith('#equipment/') ? 'equipment' :
     location.hash.startsWith('#visitors/') ? 'visitors' :
@@ -1262,6 +1268,7 @@ function render() {
   if (view === 'customers') renderCustomers();
   if (view === 'contracts') renderContracts();
   if (view === 'posts') renderPosts();
+  if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
   if (view === 'visitors') renderVisitors();
@@ -1452,6 +1459,22 @@ function investigationLink(record) {
   return '<a class="case-link" href="#investigations/' + encodeURIComponent(record.id) + '">Investigation · ' +
     escapeText(record.investigation?.state ?? 'Unassigned') + ' →</a>';
 }
+async function renderZones() {
+  content.innerHTML='<section class="zones"><p role="status">Loading geofences…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!zoneActors) throw new Error();
+    const {mountZones}=await import('./zones.js');
+    if(root.isConnected) unmountZones=mountZones(root,zoneActors,shiftId,escapeText,zoneProfile,
+      id=>{
+        zoneProfile=id;
+        if(postActors?.some(a=>a.id===id)) postProfile=id;
+      },Number(location.hash.split('/')[1]));
+  } catch {
+    root.innerHTML='<p role="alert">Geofences unavailable. Reload the preview.</p>';
+  }
+}
+
 async function renderPosts() {
   content.innerHTML='<section class="posts"><p role="status">Loading guard posts…</p></section>';
   const root=content.firstElementChild;
@@ -1459,7 +1482,10 @@ async function renderPosts() {
     if(!postActors) throw new Error();
     const {mountPosts}=await import('./posts.js');
     if(root.isConnected) unmountPosts=mountPosts(root,postActors,shiftId,escapeText,postProfile,
-      id=>{postProfile=id;},id=>{customerProfile=id;},Number(location.hash.split('/')[1]));
+      id=>{
+        postProfile=id;
+        if(zoneActors?.some(a=>a.id===id)) zoneProfile=id;
+      },id=>{customerProfile=id;},Number(location.hash.split('/')[1]));
   } catch {
     root.innerHTML='<p role="alert">Guard posts unavailable. Reload the preview.</p>';
   }
@@ -2278,6 +2304,8 @@ function applyShift(shift) {
   customerActors = shift.customerActors;
   contractActors = shift.contractActors;
   postActors = shift.postActors;
+  zoneActors=shift.zoneActors;
+  document.querySelector('a[data-view="zones"]').hidden=!zoneActors;
   document.querySelector('a[data-view="posts"]').hidden = !postActors;
   document.querySelector('a[data-view="contracts"]').hidden = !contractActors;
   document.querySelector('a[data-view="customers"]').hidden = !customerActors;
