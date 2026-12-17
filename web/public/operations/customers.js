@@ -70,7 +70,7 @@ export function mountCustomers(root,actors,shiftId,esc,initial,remember) {
       <div class="crm-heading"><div><small>${esc(c.reference)}${c.client?' · Client '+esc(c.client):''} · v${c.version}</small>
       <h2>${esc(c.name)}</h2></div>${badge(c.stage)}${locked?'':'<button id="crm-edit">Edit customer</button>'}</div>
       ${c.sites.length?`<details class="crm-sites"><summary>Linked service sites (${c.sites.length})</summary>
-        ${c.sites.map(s=>`<p>${esc(s.name)} · ${esc(s.number)}</p>`).join('')}</details>`:''}
+        ${c.sites.map(s=>`<p>${esc(s.name)} · <a class="accent" href="#contracts/${esc(s.number)}">${esc(s.number)} →</a></p>`).join('')}</details>`:''}
       <div class="crm-line"><h3>Contact directory</h3>${locked?'':'<button id="crm-add">+ Add contact</button>'}</div>
       <div class="crm-filters">${['All contacts','Eligible escalations'].map(f=>`<button data-filter="${f}" aria-pressed="${filter===f}">${f}</button>`).join('')}</div>
       <p>${c.stage==='Active'?'Consent applies to email for the listed role. No messages are sent.':'Only active customers can have eligible contacts.'}</p>

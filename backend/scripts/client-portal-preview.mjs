@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import createOperationsExample from '../../web/public/operations/example.cjs';
 import {analyticsPreview,reportPath,weekRows} from './analytics-preview.mjs';
+import {serviceDate,termsOn} from './contract-terms.mjs';
 
 const weeks = ['2026-12-07', '2026-11-30'];
 const day = 86400000;
@@ -63,17 +64,16 @@ function access(db, actor, now) {
   const user=db.actors.get(actor);
   if (user?.state!=='active' || !['client','account_manager'].includes(user.role)) return;
   const sites=db.contracts.filter(c=>c.org===user.org && c.client===user.client &&
-    user.sites.includes(c.site) && c.state==='approved' &&
-    now>=midnight(c.from) && now<midnight(c.until)+day);
+    user.sites.includes(c.site) && termsOn(c,serviceDate(now)));
   return {user,sites};
 }
 
-function publication(db,contract,week) {
+export function publication(db,contract,week) {
   const start=midnight(week), end=start+7*day;
   if(start<midnight(contract.from) || end>midnight(contract.until)+day) return;
-  const terms=contract.versions.filter(v=>midnight(v.from)<=start).sort((a,b)=>b.version-a.version)[0];
+  const terms=termsOn(contract,week);
   // Avoid projecting a single set of terms over an amended week.
-  if(!terms || contract.versions.some(v=>midnight(v.from)>start && midnight(v.from)<end)) return;
+  if(!terms || end>midnight(terms.end)+day) return;
   const allowed=key=>contract.grants.includes(key);
   const published=row=>same(contract,row) && row.approved===true && row.week===week;
   const release=db.releases.find(published);
@@ -179,7 +179,7 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       if(!c || !weeks.includes(week)) return denied();
       const report=publication(db,c,week);
       if(!operation) return json({site:c.site,week,client:user.client,contract:c.number,until:c.until,analytics:user.role==='client',
-        contact:c.contact,report,checkedAt:new Date(now).toISOString(),expiresAt:midnight(c.until)+day});
+        contact:c.contact,report,checkedAt:new Date(now).toISOString(),expiresAt:midnight(termsOn(c,serviceDate(now)).end)+day});
       if(!report) return denied();
       if(operation==='export') return report.exportable?file('site-'+id+'-'+week,reportText(c,week,report)):denied();
       const event=report.events.find(e=>e.id===eventId);

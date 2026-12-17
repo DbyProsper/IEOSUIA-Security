@@ -60,8 +60,9 @@ export function customersPreview(shift,readForm,clock,contracts,groups=customerE
     if(!actor || actor.org!==g.org || actor.revoked || !['company_admin','account_manager'].includes(actor.role)) return deny();
     const {org,rows,commands,history}=g;
     function project(row) {
-      const sites=row.client?contracts.filter(c=>c.org===({A:1,B:2})[org] && c.client===row.client)
-        .map(({name,number})=>({name,number})):[];
+      const sites=contracts.filter(c=>c.org===({A:1,B:2})[org] &&
+        (c.customerId?c.customerId===row.id:row.client && c.client===row.client))
+        .map(({name,number})=>({name,number}));
       const contacts=row.contacts.map(c=>({...c,address:'desk-'+c.id.slice(0,8)+'@example.invalid',
         eligible:contactEligible(g,{org,customerId:row.id,contactId:c.id,version:c.version,purpose:c.role})}));
       return {...row,sites,contacts,next:stages[row.stage]};

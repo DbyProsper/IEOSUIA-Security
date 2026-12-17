@@ -1,20 +1,18 @@
 // SEC-044. Synthetic daily charges only. All provider operations stay in memory.
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
+import {baseRates,schedule,termsOn} from './contract-terms.mjs';
 
 const day = '2026-12-15'; // SAST service date
 const samples = ['confirmed','lost','outage','rejected','policy','mismatch'];
 const keyFormat = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const roles = {approve:'company_owner',send:'finance',lookup:'finance',reconcile:'finance',credit:'finance'};
 
-function terms(c) {
-  return c.versions.filter(v=>v.from<=day).sort((a,b)=>b.from.localeCompare(a.from))[0]?.version;
-}
-
 function eligible(row) {
   const c=row.contract, s=row.source;
+  const terms=termsOn(c,day);
   return c.org===s.org && c.site===s.site && c.client===s.client && c.number===s.number &&
-    c.state==='approved' && c.from<=day && day<=c.until && terms(c)===s.revision;
+    !!terms && terms.version===s.revision && terms.guardRate===s.lines[0]?.rate && terms.patrolRate===s.lines[1]?.rate;
 }
 
 function priced(fields,policy) {
@@ -61,10 +59,13 @@ export function billingExample(contracts,provider=mockInvoices()) {
   }
   const rows=contracts.map(contract=>{
     const {number,site,client,org}=contract;
-    const lines=[{name:'Guard coverage',quantity:site===1?24:12,rate:14500},
-      {name:'Mobile patrol',quantity:site+1,rate:26000}];
+    // Show the last quote for expired fixtures, but never approve it outside its period.
+    const terms=termsOn(contract,day)??schedule(contract).filter(v=>v.from<=day).at(-1);
+    const {guardRate,patrolRate}=terms??baseRates;
+    const lines=[{name:'Guard coverage',quantity:site===1?24:12,rate:guardRate},
+      {name:'Mobile patrol',quantity:site+1,rate:patrolRate}];
     const source=priced({key:org+'/'+number+'/'+day,number,site,client,org,date:day,
-      revision:terms(contract),currency:'ZAR',lines},1);
+      revision:terms?.version??null,currency:'ZAR',lines},1);
     return {contract,source,id:'CHG-'+number.slice(4),version:1,state:'DRAFT',approval:null,
       receipt:null,credit:null,events:[]};
   });
