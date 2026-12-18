@@ -212,6 +212,8 @@ const assets = new Map([
   ['swaps.css', 'text/css'],
   ['attendance.js', 'text/javascript'],
   ['attendance.css', 'text/css'],
+  ['corrections.js', 'text/javascript'],
+  ['corrections.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
@@ -463,6 +465,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/schedule') return schedule.handle(request,json);
     if (request.url === api+'/shift-swaps') return schedule.swaps(request,json);
     if (request.url === api+'/attendance') return attendance(request,json);
+    if (request.url === api+'/attendance-exceptions') return attendance.corrections(request,json);
     if (request.url === api+'/zones') return zones(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);

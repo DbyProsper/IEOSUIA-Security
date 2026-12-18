@@ -36,11 +36,13 @@ let postActors,unmountPosts,postProfile;
 let staffingActors,unmountStaffing,staffingProfile;
 let scheduleActors,unmountSchedule,scheduleProfile;
 let attendanceActors,unmountAttendance,attendanceProfile,privacyProfile;
+let correctionActors,correctionProfile;
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/>',
   swaps:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',
   attendance:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  corrections:'<path d="M15 4H5v16h14v-6M10 11l8-8 3 3-8 8-4 1z"/>',
   zones: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
   certificate:'<circle cx="12" cy="9" r="6"/><path d="M8 14 6 22l6-3 6 3-2-8M9 9l2 2 4-4"/>',
   phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M9 10l2 2 4-4"/>',
@@ -115,6 +117,7 @@ labels.staffing = 'Post staffing';
 labels.schedule = 'Shift schedule';
 labels.swaps = 'Shift swaps';
 labels.attendance = 'Attendance';
+labels.corrections = 'Attendance corrections';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -1305,6 +1308,7 @@ function render() {
   if (view === 'staffing') renderStaffing();
   if (view === 'schedule' || view === 'swaps') renderSchedule(view==='swaps');
   if (view === 'attendance') renderAttendance();
+  if (view === 'corrections') renderCorrections();
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1547,6 +1551,22 @@ async function renderZones() {
   }
 }
 
+async function renderCorrections() {
+  content.innerHTML='<section class="staffing corrections"><p role="status">Loading corrections…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    if(!correctionActors) throw new Error();
+    const {mountCorrections}=await import('./corrections.js');
+    if(root.isConnected) unmountAttendance=mountCorrections(root,correctionActors,shiftId,escapeText,
+      correctionProfile,actor=>{
+        correctionProfile=actor.id;
+        attendanceProfile=attendanceActors.find(a=>a.org===actor.org && a.role==='supervisor')?.id;
+      });
+  } catch {
+    root.innerHTML='<p role="alert">Corrections unavailable. Reload the local preview.</p>';
+  }
+}
+
 async function renderAttendance() {
   content.innerHTML='<section class="staffing attendance"><p role="status">Loading attendance…</p></section>';
   const root=content.firstElementChild;
@@ -1557,6 +1577,7 @@ async function renderAttendance() {
       attendanceProfile,id=>{
         attendanceProfile=id;
         const a=attendanceActors.find(row=>row.id===id);
+        correctionProfile=correctionActors?.find(c=>c.org===a.org && c.role==='supervisor')?.id;
         selectedDevice=a.device;
         deviceProfile=deviceActors?.find(d=>d.org===a.org && d.role===a.role)?.id;
         privacyProfile=a.role==='guard'?'guard-'+a.org:undefined;
@@ -2461,6 +2482,8 @@ function applyShift(shift) {
   staffingActors = shift.staffingActors;
   scheduleActors = shift.scheduleActors;
   attendanceActors = shift.attendanceActors;
+  correctionActors = shift.correctionActors;
+  document.querySelector('a[data-view="corrections"]').hidden=!correctionActors;
   document.querySelector('a[data-view="attendance"]').hidden=!attendanceActors;
   document.querySelector('a[data-view="schedule"]').hidden=!scheduleActors;
   document.querySelector('a[data-view="swaps"]').hidden=!scheduleActors;

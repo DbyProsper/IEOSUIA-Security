@@ -199,3 +199,134 @@ test('SEC-017 activated spare uses its own proof and shares the guard’s single
   assert.equal(end.complete,true);
   assert.deepEqual(end.events.map(e=>e.device),[device,'Demo handset A']);
 });
+
+const supervisor='supervisor-A',hr='staff-A-hr',hourMs=3600000;
+async function correctionFixture(t,sample='outside') {
+  const f=await fixture(t),{call,advance,event,base,start}=f;
+  await call(event());
+  advance(2*hourMs);
+  if(sample) await call(event('out',sample));
+  const request=(body=null,actor=supervisor,key)=>call(body,actor,'attendance-exceptions',key);
+  const row=async(actor=supervisor)=>(await request(null,actor)).rows[0];
+  const propose=r=>({...base,op:'propose',assignment:r.assignment,version:r.version,reason:'Gate log checked',
+    in:start.now,out:start.now+hourMs});
+  const decide=(r,op='approve')=>({...base,op,assignment:r.assignment,version:r.version,
+    proposal:r.pending.id,reason:'Compared with register'});
+  return {...f,request,row,propose,decide};
+}
+
+test('SEC-018 flagged clock-out closes only on approval and keeps the original evidence and note',async t=>{
+  const {call,request,row,propose,decide,review,event}=await correctionFixture(t);
+  const first=await row();
+  assert.equal(first.status,'Open');
+  await call(review(first.source[1]),supervisor);
+  const raw=await row();
+  assert.equal(raw.evidence[1].review.reason,'Check with site lead');
+  assert.equal(raw.evidence[1].status,'Exception');
+  assert.ok(raw.evidence[1].flags.includes('Outside zone'));
+  assert.doesNotMatch(JSON.stringify(raw),/sampleId|accuracy|metres|fixAt|consentId/);
+  const pending=(await request(propose(raw))).rows[0];
+  assert.equal(pending.status,'Under review');
+  assert.equal((await call()).session,raw.original.in);
+  assert.equal((await row(hr)).handoff,undefined);
+  const final=(await request(decide(pending),hr)).rows[0];
+  assert.deepEqual(final.evidence,raw.evidence);
+  assert.deepEqual(final.history.map(e=>e.status),['Under review','Approved','Applied']);
+  assert.deepEqual(final.history.map(e=>e.actor),[supervisor,hr,hr]);
+  for(const e of final.history) {
+    assert.deepEqual(e.before,raw.original);
+    assert.deepEqual(e.after,final.effective);
+    assert.ok(e.reason);
+  }
+  const guard=await call();
+  assert.deepEqual(guard.adjustment,final.effective);
+  assert.equal(guard.session,undefined);
+  assert.equal(guard.complete,true);
+  assert.equal((await call(event('out'))).code,'SESSION_CHANGED');
+});
+
+test('SEC-018 retroactive correction replaces the export input once, including after a second correction',async t=>{
+  const {row,request,propose,decide,advance}=await correctionFixture(t,'gate');
+  advance(48*hourMs);
+  const initial=await row(hr);
+  assert.equal(initial.handoff.durationMs,2*hourMs);
+  assert.equal((await row()).handoff,undefined);
+  for(const ms of [hourMs,5400123]) {
+    const prior=await row();
+    await request({...propose(prior),out:prior.original.in+ms});
+    const waiting=await row(hr);
+    assert.equal(waiting.handoff,undefined);
+    await request(decide(waiting),hr);
+    const result=await row(hr);
+    assert.deepEqual(result.original,initial.original);
+    assert.deepEqual(result.history.at(-1).before,prior.effective);
+    assert.equal(result.handoff.durationMs,ms);
+    assert.equal(result.handoff.adjustmentId,result.history.at(-1).id);
+    assert.deepEqual(result.handoff.source,initial.source);
+  }
+});
+
+test('SEC-018 foreign supervisor and HR, site tampering, guards and role reversal are denied',async t=>{
+  const {row,request,propose,decide}=await correctionFixture(t);
+  const body=propose(await row());
+  for(const actor of ['supervisor-B','staff-B-hr']) assert.deepEqual((await request(null,actor)).rows,[]);
+  for(const actor of ['guard-A','staff-A-company_admin','unknown']) assert.equal((await request(null,actor)).status,403);
+  assert.equal((await request(body,hr)).status,403);
+  assert.equal((await request({...body,site:4})).status,403);
+  assert.equal((await request({...body,org:'B',site:4},'supervisor-B')).status,403);
+  await request(body);
+  const decision=decide(await row());
+  assert.equal((await request(decision,supervisor)).status,403);
+  assert.equal((await request({...decision,org:'B',site:4},'staff-B-hr')).status,403);
+  assert.equal((await row()).history.length,1);
+});
+
+test('SEC-018 duplicate approval and competing decisions cannot apply twice',async t=>{
+  const {request,row,propose,decide}=await correctionFixture(t);
+  const body=propose(await row()),k=randomUUID();
+  await request(body,supervisor,k);
+  assert.equal((await request(body,supervisor,k)).replay,true);
+  assert.equal((await request({...body,reason:'Other'},supervisor,k)).code,'KEY_CONFLICT');
+  const pending=await row(),cmd=decide(pending),key=randomUUID();
+  const send=()=>request(cmd,hr,key);
+  const [a,b]=await Promise.all([send(),send()]);
+  assert.deepEqual(a.receipt,b.receipt);
+  assert.notEqual(a.replay,b.replay);
+  assert.equal((await request(cmd,hr)).code,'CASE_CHANGED');
+  assert.equal((await request(decide(pending,'reject'),hr)).code,'CASE_CHANGED');
+  assert.equal((await row()).history.length,3);
+});
+
+test('SEC-018 evidence changes block approval, rejection preserves accepted times and allows resubmission',async t=>{
+  const {request,row,propose,decide,call,event}=await correctionFixture(t);
+  await request(propose(await row()));
+  const first=await row();
+  await call(event('out'));
+  assert.equal((await request(decide(first),hr)).code,'CASE_CHANGED');
+  const stale=await row();
+  assert.equal(stale.stale,true);
+  assert.equal((await request(decide(stale),hr)).code,'EVIDENCE_CHANGED');
+  await request(decide(stale,'reject'),hr);
+  const rejected=await row();
+  assert.equal(rejected.status,'Rejected');
+  assert.deepEqual(rejected.effective,rejected.original);
+  assert.equal((await request(propose(rejected))).rows[0].status,'Under review');
+});
+
+test('SEC-018 missing out needs cutoff, both reasons and a changed interval inside the shift',async t=>{
+  const {request,row,propose,decide,advance}=await correctionFixture(t,null);
+  const active=await row(),body=propose(active);
+  assert.equal((await request(body)).code,'STILL_ACTIVE');
+  advance(24*hourMs);
+  assert.equal((await row()).missing,true);
+  for(const override of [{reason:' '},{reason:'x\nx'},{reason:'x'.repeat(241)},{actor:hr}])
+    assert.equal((await request({...body,...override})).status,400);
+  for(const override of [{in:active.start-1},{out:active.end+1},{out:body.in},{out:1.5},{in:null}])
+    assert.equal((await request({...body,...override})).code,'INVALID_TIMES');
+  const pending=(await request(body)).rows[0];
+  const cmd=decide(pending);
+  assert.equal((await request({...cmd,reason:''},hr)).status,400);
+  assert.equal((await request({...cmd,out:active.end},hr)).status,400);
+  await request(cmd,hr);
+  assert.equal((await request(propose(await row()))).code,'NO_CHANGE');
+});

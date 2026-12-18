@@ -3,6 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {checkProof,deviceBlock} from './devices-preview.mjs';
 import {checkZone} from './zones-preview.mjs';
 import {attendancePolicy} from './privacy-preview.mjs';
+import {correctionsPreview} from './corrections-preview.mjs';
 
 const samples={
   gate:['At the gate',.3,5],outside:['Outside zone',1.6,5],mock:['Mock location',.3,5],
@@ -33,7 +34,8 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     id,org,site,role,device:g.device,member:member.id,
     label:role==='guard'?member.name+' · '+org+(g.staffOwner?' · Spare':''):label
   }));
-  return async(req,json)=>{
+  const corrections=correctionsPreview({shift,readForm,clock,profiles,groups,events,reviews});
+  const handle=async(req,json)=>{
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
     const deny=()=>fail(403,'UNAVAILABLE'),invalid=()=>fail(400,'INVALID_COMMAND'),stop=code=>fail(409,code);
     if(!['GET','POST'].includes(req.method)) return fail(405,'METHOD_UNAVAILABLE');
@@ -69,9 +71,9 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     const zone=effective(org,site);
     const rows=events.filter(e=>e.org===org && e.site===site && e.member===member.id);
     const shifts=roster(member,site,now);
-    const open=()=>rows.find(e=>e.op==='in' && e.status==='Accepted' &&
+    const open=()=>rows.find(e=>e.op==='in' && e.status==='Accepted' && !corrections.applied(e.assignment) &&
       !rows.some(o=>o.assignment===e.assignment && o.op==='out' && o.status==='Accepted'));
-    const closed=a=>rows.some(e=>e.assignment===a.id && e.op==='out' && e.status==='Accepted');
+    const closed=a=>!!corrections.applied(a.id) || rows.some(e=>e.assignment===a.id && e.op==='out' && e.status==='Accepted');
     function result(receipt=null,replay=false) {
       const session=open();
       const assignment=session?shifts.find(a=>a.id===session.assignment):
@@ -80,10 +82,12 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
         now>=assignment.start && now<assignment.end;
       return json(200,{...context,actor:id,requestId,receipt,replay,now,name:member.name,blocked,
         assignment,session:session?.at,complete:assignment && closed(assignment),
+        adjustment:assignment && corrections.applied(assignment.id)?.after,
         policy:guard?{version:policy.version,consent:policy.consent,days:policy.policy.days,
           consentId:access.allowed?policy.consentId:null}:undefined,
         samples:guard && ready && access.allowed && zone?Object.keys(samples).map(k=>observe(zone,k,now,now)):[],
         events:rows.slice().reverse().map(({sampleId,...e})=>({...e,review:reviews.get(e.id),
+          adjustment:corrections.applied(e.assignment)?.after,
           retained:guard?policy.records.some(r=>r.id===sampleId):undefined}))});
     }
     if(!form) return result();
@@ -111,6 +115,7 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
       }
       const event={id:randomUUID(),...context,actor:id,member:member.id,device,post:a.post,siteName:a.siteName,
         assignment:a.id,number:a.number,op:b.op,at:b.at,received:now,status,flags,
+        start:a.start,end:a.end,date:a.date,
         sampleId:access.save(evidence,b.at)};
       events.push(event);
       rows.push(event);
@@ -118,11 +123,13 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     } else {
       const e=rows.find(e=>e.id===b.target && e.status==='Exception');
       if(!e || e.actor===id) return deny();
-      if(reviews.has(e.id)) return stop('REVIEWED');
+      if(reviews.has(e.id) || corrections.applied(e.assignment)) return stop('REVIEWED');
       receipt={id:randomUUID(),status:'Reviewed',actor:id,target:e.id,reason:b.reason.trim(),at:now};
       reviews.set(e.id,receipt);
     }
     commands.set(token,{digest,receipt});
     return result(receipt);
   };
+  handle.corrections=corrections.handle;
+  return handle;
 }

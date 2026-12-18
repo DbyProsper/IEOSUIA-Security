@@ -76,8 +76,9 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
       Device · ${stamp(e.at)}<br>Server · ${stamp(e.received)}</p>
       ${warn?`<p class="sf-warn">${esc(e.flags.join(' · '))}</p>`:''}
       ${actor.role==='guard'?`<small>${e.retained?'GPS sample held in Location privacy':'Location sample expired'}</small>`:''}
+      ${e.adjustment?`<p class="sf-note">Corrected shift · ${stamp(e.adjustment.in)} – ${stamp(e.adjustment.out)}</p>`:''}
       ${e.review?`<p class="sf-note">Reviewed by ${esc(e.review.actor)} · ${stamp(e.review.at)}<br>${esc(e.review.reason)}</p>`:
-        actor.role==='supervisor' && warn?`<form data-target="${esc(e.id)}">
+        actor.role==='supervisor' && warn && !e.adjustment?`<form data-target="${esc(e.id)}">
           <label>Review note<input required maxlength="160" placeholder="Use a fictional reason"></label>
           ${button('review','Mark reviewed',true)}</form>`:''}</article>`;
   }
@@ -88,7 +89,8 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
       <div class="sf-actions">${button('sync','Sync now',true)}${button('discard','Discard local copy')}</div>`;
     if(!a) return session?'<p class="sf-warn">An earlier session remains open. Ask the supervisor to check the history.</p>':
       '<p>No current published assignment at this handset’s site. Check the shift schedule.</p>';
-    if(complete) return '<p>Clock-out recorded. Your shift is complete.</p>';
+    if(complete) return m.adjustment?`<p>Shift complete · HR correction applied.<br>${stamp(m.adjustment.in)} – ${stamp(m.adjustment.out)}</p>`:
+      '<p>Clock-out recorded. Your shift is complete.</p>';
     if(a.problem) return `<p class="sf-warn">${esc(a.problem)}. Contact the supervisor.</p>`;
     if(now<a.start || now>=a.end) return `<p>${now<a.start?'Clock-in opens at the scheduled start.':'This shift has ended. Ask the supervisor to review any missing events.'}</p>`;
     if(p.consent==='ended') return '<p>Location duty ended. Check Location privacy.</p>';
@@ -105,7 +107,8 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
   }
   function draw() {
     const {assignment:a,events,session,complete,blocked}=m,guard=actor.role==='guard';
-    const count=events.filter(e=>e.flags.length && !e.review).length;
+    const outstanding=e=>e.flags.length && !e.review && !e.adjustment;
+    const count=events.filter(outstanding).length;
     const title=session?(!a || m.now>=a.end?'Missing clock-out':'On duty'):complete?'Clocked out':'Off duty';
     work.innerHTML=`<div class="at-head"><div><small>${esc(m.name)} · ${guard?esc(actor.device):'Attendance review'} · SAST</small>
       <h2>${esc(a?.siteName??'No current assignment')}</h2>
@@ -113,11 +116,12 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
       <div>${badge(title,title==='Missing clock-out')}${session?`<small>Since ${stamp(session,true)}</small>`:''}</div></div>
       <div class="sf-grid"><section class="panel">${guard?guardPanel():`<h2>Supervisor review · ${count} pending</h2>
         <p>Reviewing an exception keeps the original event and duty state unchanged. Location samples stay private.</p>
+        <a href="#corrections">Review attendance corrections →</a>
         ${blocked?`<p class="sf-warn">Primary device · ${esc(blocked)}</p>`:''}
-        ${events.filter(e=>e.flags.length && !e.review).map(history).join('')||'<p class="sf-note">No outstanding exceptions.</p>'}`}
+        ${events.filter(outstanding).map(history).join('')||'<p class="sf-note">No outstanding exceptions.</p>'}`}
         <div class="sf-actions"><a href="#privacy">Location privacy →</a><a href="#devices">Devices →</a>
         ${guard && m.policy.consentId?button('withdraw','Withdraw consent'):''}</div></section>
-      <aside class="panel"><h2>Attendance history</h2>${events.filter(e=>guard || !e.flags.length || e.review).map(history).join('')||
+      <aside class="panel"><h2>Attendance history</h2>${events.filter(e=>guard || !outstanding(e)).map(history).join('')||
         '<p>No accepted or reviewed events yet.</p>'}</aside></div>`;
   }
   async function send(route,body=null,key=crypto.randomUUID()) {
