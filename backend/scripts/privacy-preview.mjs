@@ -38,6 +38,27 @@ function settle(g,now,log) {
   }
 }
 
+// Keep synthetic attendance readings under the same expiry, disclosure and purge rules.
+export function attendancePolicy(g,real,context,actor,requestId) {
+  const now=real+g.offset;
+  const log=(op,before)=>g.audit.push({...context,requestId,at:now,
+    by:op==='attendance'?actor.label:'Policy clock',actor:op==='attendance'?actor.id:'system',
+    op,reason:null,purpose:null,before,after:snapshot(g),version:g.version});
+  settle(g,now,log);
+  return {
+    allowed:g.consent==='allowed' && now>=g.duty.start && now<g.duty.end,
+    save(evidence,at) {
+      const before=snapshot(g),id=randomUUID();
+      g.records.push({id,duty:g.duty.number,notice:g.policy.revision,exportable:g.policy.exports,
+        zone:'Duty zone v'+evidence.zoneVersion,source:'Synthetic attendance',accuracyMeters:evidence.accuracy,
+        sourceAt:at+g.offset,receivedAt:now,expires:at+g.offset+g.policy.days*day,evidence});
+      g.version++;
+      log('attendance',before);
+      return id;
+    }
+  };
+}
+
 export function privacyPreview(shift,readForm,clock,groups=privacyExample(clock())) {
   shift.privacyActors=groups.flatMap(g=>g.actors.map(({id,role,label,site})=>({id,role,label,site})));
   return async (req,json)=>{
@@ -110,6 +131,8 @@ export function privacyPreview(shift,readForm,clock,groups=privacyExample(clock(
         if ((op==='withdraw')!==(g.consent==='allowed') || (op==='decline' && g.consent==='declined'))
           return reject(409,'REFRESH');
         g.consent={allow:'allowed',decline:'declined',withdraw:'withdrawn'}[op];
+        g.allowedAt=op==='allow'?real:null;
+        g.consentId=op==='allow'?requestId:null;
         break;
       case 'sample':
         g.records.push({id:randomUUID(),duty:g.duty.number,notice:g.policy.revision,exportable:g.policy.exports,

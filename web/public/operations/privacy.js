@@ -3,7 +3,7 @@ const format=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day
   hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const stamp=ms=>format.format(ms)+' SAST';
 const duration=n=>n===1?'24 hours':'7 days';
-const actions={allow:'Consent given',decline:'Consent declined',withdraw:'Consent withdrawn',
+const actions={attendance:'Attendance sample',allow:'Consent given',decline:'Consent declined',withdraw:'Consent withdrawn',
   end:'Duty ended',expireDuty:'Duty expired',assign:'New duty assigned',sample:'Location sample',
   policy:'Notice updated',export:'Auditor export',dsar:'Personal data request',purge:'Expired samples purged',advance:'Demo clock advanced'};
 const messages={allow:'Consent recorded for this duty. Add a sample to test collection.',
@@ -27,7 +27,7 @@ function download(report) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-export function mountPrivacy(root,actors,shiftId,sites,esc) {
+export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
   if (!document.querySelector('#privacy-style')) {
     const link=document.createElement('link');
     link.id='privacy-style';
@@ -41,6 +41,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc) {
     <p role="status" tabindex="-1"></p><div id="lp-body"></div>`;
   const $=q=>root.querySelector(q);
   const profile=$('#lp-profile'),status=$('[role=status]'),body=$('#lp-body');
+  if(initial) profile.value=initial;
   const life=new AbortController();
   let state,busy=false,timer;
 
@@ -96,8 +97,8 @@ export function mountPrivacy(root,actors,shiftId,sites,esc) {
       <strong class="lp-state ${allowed?'lp-on':''}">${states[consent]}</strong></header>
       <div class="lp-grid"><section><div class="lp-heading"><h2>Location use notice</h2><span>v${policy.revision}</span></div>
       <dl><dt>Purpose</dt><dd>Verify on-duty presence at ${siteName} only.</dd>
-      <dt>Collected</dt><dd>Demo zone, accuracy, source and receipt times. Each sample requires a manual action.</dd>
-      <dt>Access</dt><dd>Guard’s own copy${policy.exports?' and audited exports for duty compliance':''}. Supervisor access is off.</dd>
+      <dt>Collected</dt><dd>Demo zone, distance, accuracy, source and receipt times. Each sample requires a manual action.</dd>
+      <dt>Access</dt><dd>Guard’s own copy${policy.exports?' and audited exports for duty compliance':''}. Supervisors see clock times and attendance flags only.</dd>
       <dt>Retention</dt><dd>Up to <b>${duration(policy.days)}</b> from capture. The access log remains after expiry.</dd></dl>
       <p class="lp-hint">This demo uses opt-in consent. The legal basis and retention period still need owner and legal review.</p>
       ${actor.role==='guard'?guardControls(state):''}</section>

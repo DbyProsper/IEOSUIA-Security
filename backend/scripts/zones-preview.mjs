@@ -41,7 +41,7 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
       active:{...anchor,radius:100,version:1,state:'Effective',author:'Demo fixture'},history:[]};
   });
   const commands=new Map();
-  return async (req,json)=>{
+  const handle=async (req,json)=>{
     const requestId=randomUUID();
     const fail=(status,code)=>json(status,{code,requestId});
     const deny=()=>fail(403,'UNAVAILABLE'),invalid=()=>fail(400,'INVALID_COMMAND'),conflict=code=>fail(409,code);
@@ -116,4 +116,10 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
     commands.set(token,{fingerprint,receipt});
     return result(receipt);
   };
+  handle.effective=(org,site)=>{
+    if(!register.some(s=>s.org===org && s.site===site && !s.archived) ||
+      !atlas.rows.some(s=>s.org===org && s.id===site && s.consent)) return null;
+    return rows.find(r=>r.org===org && r.site===site)?.active;
+  };
+  return handle;
 }

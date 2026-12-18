@@ -1,0 +1,54 @@
+// Optional SEC-017 fixture. Publish through the planner while its clock is before cutoff.
+import {pathToFileURL} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {startOperationsPreview} from './operations-preview.mjs';
+import {serviceDate} from './contract-terms.mjs';
+
+export async function startAttendanceDemo(port=53362,clock=Date.now) {
+  const start=clock(),hour=new Date(start+7200000).getUTCHours();
+  const midnight=Date.parse(serviceDate(start)+'T00:00:00+02:00');
+  const slot=hour<6 || hour>=18?'night':hour>=16?'evening':'day';
+  let planning=hour<6?midnight-1:start;
+  const date=serviceDate(planning);
+  const server=await startOperationsPreview(port,undefined,()=>planning??clock());
+  const origin='http://127.0.0.1:'+server.address().port;
+  planning=Date.parse(date+'T05:00:00+02:00');
+  try {
+    for(const org of ['A','B']) {
+      async function call(route,body) {
+        const response=await fetch(origin+'/api/preview/operations/'+route,{
+          method:body?'POST':'GET',headers:{origin,'Content-Type':'application/json',
+            'X-Demo-Actor':'ops-'+org,'Idempotency-Key':randomUUID()},body:JSON.stringify(body)});
+        const data=await response.json();
+        if(!response.ok) throw new Error(route+' '+org+' '+data.code);
+        return data;
+      }
+      const initial=await call('staffing'),s=initial.sites[0];
+      const base={shiftId:initial.shiftId,org,site:s.site};
+      if(slot!=='day') {
+        const saved=await call('staffing',{...base,version:s.version,op:'save',values:{
+          postId:s.posts[slot==='evening'?1:0].id,from:date,until:date,slot,skill:'Patrol',minimum:1,
+          days:[0,1,2,3,4,5,6],replaces:null}});
+        const draft=saved.sites[0];
+        await call('staffing',{...base,version:draft.version,op:'activate',
+          values:{id:draft.draft.id,acknowledged:draft.preview.some(r=>r.gap)}});
+      }
+      let day=(await call('schedule')).sites[0].days[0];
+      const apply=async(op,values)=>{
+        day=(await call('schedule',{...base,date,op,values,version:day.version})).sites[0].days[0];
+      };
+      await apply('assign',{requirement:day.requirements.find(r=>r.slot===slot && r.skill==='Patrol').id,guard:org+'-0001'});
+      await apply('propose',{});
+      await apply('publish',{reason:day.missing?'Attendance demo covers one guard only':''});
+    }
+    planning=null;
+    return server;
+  } catch(error) {
+    server.close();
+    throw error;
+  }
+}
+if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
+  const server=await startAttendanceDemo();
+  console.log('Attendance demo at http://127.0.0.1:'+server.address().port+'/#attendance');
+}

@@ -123,7 +123,8 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
   }
   function inbox() {
     return `<div class="sf-summary"><h2>${esc(model.name)} · My shifts</h2><small>Local notices · SAST</small></div>
-      <div class="sf-tabs"><a href="#swaps">Shift swaps →</a></div>
+      <div class="sf-tabs"><a href="#swaps">Shift swaps →</a>
+        ${['roster-A-0001','roster-B-0001'].includes(profile.value)?'<a href="#attendance">Attendance →</a>':''}</div>
       <section class="panel"><h2>Roster notifications</h2>${model.notices.map(n=>`<article>
         <div class="sf-line"><h3>${esc(n.site)} · ${fmt(n.date)}</h3>${tag(n.current?'Current':'Superseded')}</div>
         <p>Version ${n.number} · Published ${at(n.at)}</p>

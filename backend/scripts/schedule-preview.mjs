@@ -184,5 +184,18 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
     return result(receipt);
   }
   const swaps=swapPreview({shift,readForm,clock,staffing,profiles,staff,books,dayView});
-  return {handle,leaveRoster,swaps};
+  // Read only the latest publication, including yesterday's overnight carry.
+  function attendanceRoster(member,site,now) {
+    const ctx=staffing.guardContext(member,now);
+    const plan=ctx?.scope.find(p=>p.site===site);
+    if(!plan) return [];
+    const s=ctx.project(plan);
+    return [moveDate(ctx.today,-1),ctx.today].flatMap(date=>{
+      if(!books.get(keyOf(ctx.org,site,date))?.published) return [];
+      const v=dayView(ctx,s,date,now).view.published;
+      return v.assignments.filter(a=>a.guard===member.id && serviceDate(a.end-1)>=ctx.today)
+        .map(({id,start,end,post,problem})=>({id,start,end,post,problem,date,siteName:v.siteName,number:v.number}));
+    }).sort((a,b)=>a.start-b.start);
+  }
+  return {handle,leaveRoster,swaps,attendanceRoster};
 }

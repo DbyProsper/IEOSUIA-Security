@@ -24,7 +24,8 @@ import { mapsPreview,mapsExample } from './maps-preview.mjs';
 import { zonesPreview } from './zones-preview.mjs';
 import { offlineExample,offlinePreview } from './offline-preview.mjs';
 import { devicesPreview } from './devices-preview.mjs';
-import { privacyPreview } from './privacy-preview.mjs';
+import { privacyExample,privacyPreview } from './privacy-preview.mjs';
+import { attendancePreview } from './attendance-preview.mjs';
 import { slaPreview } from './sla-preview.mjs';
 import { readinessPreview } from './readiness-preview.mjs';
 import { eventStreamPreview } from './event-stream-preview.mjs';
@@ -209,6 +210,8 @@ const assets = new Map([
   ['schedule.css', 'text/css'],
   ['swaps.js', 'text/javascript'],
   ['swaps.css', 'text/css'],
+  ['attendance.js', 'text/javascript'],
+  ['attendance.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
@@ -403,7 +406,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const handsets=offlineExample(drillClock());
   const devices=devicesPreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive);
   const offline = offlinePreview(shift,readForm,drillClock,handsets,staff.handsetActive);
-  const privacy = privacyPreview(shift,readForm,drillClock);
+  const policies=privacyExample(drillClock());
+  const privacy = privacyPreview(shift,readForm,drillClock,policies);
+  const attendance=attendancePreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive,
+    schedule.attendanceRoster,zones.effective,policies);
   const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
   const analytics = analyticsPreview(actor=>settings.reportScope(operationsScope(archive,actor)));
@@ -456,6 +462,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/staffing') return staffing.handle(request,json);
     if (request.url === api+'/schedule') return schedule.handle(request,json);
     if (request.url === api+'/shift-swaps') return schedule.swaps(request,json);
+    if (request.url === api+'/attendance') return attendance(request,json);
     if (request.url === api+'/zones') return zones(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
