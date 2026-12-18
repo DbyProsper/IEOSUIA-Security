@@ -69,7 +69,8 @@ export function mountCorrections(root,actors,shiftId,esc,initial,remember) {
         <button value="reject" class="sf-danger">Reject</button></div></form>`:
         `<p class="sf-note">Waiting for HR. Switch the demo profile to HR · ${esc(actor.org)} to review.</p>`}`;
     if(hr) return r.handoff?`<div class="cr-total"><small>Timesheet source · ${r.handoff.adjustmentId?'Corrected':'Recorded'}</small>
-      <strong>${duration(r.handoff.durationMs)}</strong><small>Hours, minutes, seconds · Preview only</small></div>`:
+      <strong>${duration(r.handoff.durationMs)}</strong><small>Hours, minutes, seconds · Preview only</small>
+      <a href="#timesheets">Open timesheets →</a></div>`:
       '<p class="sf-note">A supervisor must submit a correction before HR can decide.</p>';
     if(!r.eligible) return '<p class="sf-note">Wait for a clock-out attempt or the end of the shift to propose a correction.</p>';
     const field=op=>{

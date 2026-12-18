@@ -131,5 +131,6 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     return result(receipt);
   };
   handle.corrections=corrections.handle;
+  handle.timesheetSources=corrections.timesheetSources;
   return handle;
 }

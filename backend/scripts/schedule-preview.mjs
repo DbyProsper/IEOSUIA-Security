@@ -197,5 +197,17 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
         .map(({id,start,end,post,problem})=>({id,start,end,post,problem,date,siteName:v.siteName,number:v.number}));
     }).sort((a,b)=>a.start-b.start);
   }
-  return {handle,leaveRoster,swaps,attendanceRoster};
+  // A prior service date remains reconcilable after it drops out of the guard's rolling schedule.
+  function timesheetRoster(org) {
+    const rows=[];
+    for(const b of books.values()) {
+      if(b.org!==org || !b.published) continue;
+      const {number,siteName,assignments}=b.published;
+      for(const {id,guard,name,start,end,post} of assignments) {
+        rows.push({org,site:b.site,siteName,date:b.date,assignment:id,member:guard,name,number,start,end,post});
+      }
+    }
+    return rows;
+  }
+  return {handle,leaveRoster,swaps,attendanceRoster,timesheetRoster};
 }

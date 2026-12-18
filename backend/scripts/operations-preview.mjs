@@ -12,7 +12,8 @@ import { communicationsPreview } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
 import { outboxPreview } from './outbox-preview.mjs';
 import { qrPreview } from './qr-preview.mjs';
-import { billingPreview } from './billing-preview.mjs';
+import { billingPreview,billingExample } from './billing-preview.mjs';
+import { timesheetsPreview } from './timesheets-preview.mjs';
 import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from './subscriptions-preview.mjs';
 import { settingsPreview } from './settings-preview.mjs';
 import { customerExample,customersPreview } from './customers-preview.mjs';
@@ -214,6 +215,8 @@ const assets = new Map([
   ['attendance.css', 'text/css'],
   ['corrections.js', 'text/javascript'],
   ['corrections.css', 'text/css'],
+  ['timesheets.js', 'text/javascript'],
+  ['timesheets.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
@@ -398,7 +401,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);
   const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references);
-  const billing = billingPreview(shift,readForm,drillClock,portal.contracts);
+  const billingData=billingExample(portal.contracts);
+  const billing = billingPreview(shift,readForm,drillClock,portal.contracts,billingData);
   const accounts = subscriptionExample();
   const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts);
   const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()));
@@ -412,6 +416,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const privacy = privacyPreview(shift,readForm,drillClock,policies);
   const attendance=attendancePreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive,
     schedule.attendanceRoster,zones.effective,policies);
+  const timesheets=timesheetsPreview(shift,readForm,drillClock,staffGroups,billingData.actors,
+    schedule.timesheetRoster,attendance.timesheetSources);
   const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
   const analytics = analyticsPreview(actor=>settings.reportScope(operationsScope(archive,actor)));
@@ -466,6 +472,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/shift-swaps') return schedule.swaps(request,json);
     if (request.url === api+'/attendance') return attendance(request,json);
     if (request.url === api+'/attendance-exceptions') return attendance.corrections(request,json);
+    if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
+      return timesheets(request,json,request.url===api+'/payroll-exports');
     if (request.url === api+'/zones') return zones(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);

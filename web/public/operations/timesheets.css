@@ -1,0 +1,40 @@
+.timesheets .sf-tools a{margin-left:auto}
+.ts-choice,.ts-empty{margin-top:16px}
+.ts-head{background:#173d32;color:#fff;padding:18px 22px;border-radius:14px;margin:16px 0}
+.ts-head h2{font-size:21px;margin-bottom:4px}
+.ts-head small{color:#d2e8dd}
+.ts-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border-top:1px solid #ffffff33;margin-top:14px;padding-top:12px}
+.ts-summary strong{display:block;font-variant-numeric:tabular-nums;font-size:clamp(18px,3.6cqw,26px);margin-top:3px}
+.ts-summary>div:last-child strong{color:#c2eb95}
+.ts-summary strong.ts-long{font-size:14px}
+.ts-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;margin:14px 0}
+.ts-week div{display:grid;gap:4px;align-content:start;background:#f4f7f5;border-radius:9px;padding:10px 1px;color:var(--muted)}
+.ts-week strong{color:#234034;font-size:16px}
+.ts-week span{font-size:12px;font-variant-numeric:tabular-nums}
+.ts-week .ts-duty{background:#daf0dc;box-shadow:inset 0 0 0 1px #91c6a0;color:#125334;font-weight:650}
+.ts-duty small{color:#175737}
+.ts-interval,.timesheets .ts-ot{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;font-size:13px}
+.ts-interval span{font-variant-numeric:tabular-nums}
+.timesheets .ts-ot{padding:10px 12px;background:#f4f7f5;border-radius:9px}
+.ts-ot input{width:95px}
+.timesheets .sf-grid details{font-size:13px}
+.timesheets summary{color:var(--green);margin-bottom:8px}
+.timesheets aside ol{list-style:none;display:flex;flex-wrap:wrap;gap:8px 12px;padding:0;margin:14px 0;font-size:12px;color:var(--muted)}
+.timesheets aside li{display:flex;align-items:center;gap:5px}
+.timesheets aside li:before{content:"";height:8px;width:8px;background:#d8e3dc;border-radius:50%}
+.timesheets aside .ts-done{color:var(--green);font-weight:650}
+.timesheets aside .ts-done:before{background:var(--green)}
+.timesheets aside button{width:100%;margin-top:10px}
+.timesheets code{display:block;font-size:12px;line-height:1.5;word-break:break-all}
+@container (max-width:860px){.timesheets .sf-grid{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:480px){
+  .ts-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ts-head{padding:14px}
+  .ts-week{gap:2px}
+  .ts-week span,.ts-week small{font-size:10px}
+  .timesheets .sf-tools a{margin:0}
+}
+@media(max-width:780px){
+  body[data-view="timesheets"] .rail nav{max-height:104px;overflow-y:auto}
+  body[data-view="timesheets"] .intro{margin-bottom:12px}
+}

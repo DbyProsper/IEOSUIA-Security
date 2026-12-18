@@ -104,5 +104,17 @@ export function correctionsPreview({shift,readForm,clock,profiles,groups,events,
     commands.set(token,{hash,receipt});
     return result(receipt);
   }
-  return {handle,applied};
+  function timesheetSources(org,now) {
+    const groups=new Map();
+    for(const e of events) {
+      if(e.org!==org) continue;
+      if(!groups.has(e.assignment)) groups.set(e.assignment,[]);
+      groups.get(e.assignment).push(e);
+    }
+    return Array.from(groups.values(),raw=>{
+      const {assignment,site,member,date,number,start,end,version,pending,handoff}=project(raw,true,now);
+      return {assignment,site,member,date,number,start,end,version,pending:!!pending,handoff};
+    });
+  }
+  return {handle,applied,timesheetSources};
 }
