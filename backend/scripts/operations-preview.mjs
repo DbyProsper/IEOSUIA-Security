@@ -10,7 +10,7 @@ import { evidencePreview } from './evidence-preview.mjs';
 import { investigationPreview } from './investigation-preview.mjs';
 import { sosPreview } from './sos-preview.mjs';
 import {siteSos} from './site-sos-preview.mjs';
-import { alertsPreview } from './alerts-preview.mjs';
+import { alertsPreview,siteAlerts } from './alerts-preview.mjs';
 import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
@@ -415,8 +415,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     incident.loggedAt = logged.toISOString();
   }
   const stream = eventStreamPreview(shift,readForm,sessions);
-  const alerts = alertsPreview(shift,readForm,stream.announce);
-  const responses = responsePreview(shift,readForm,alerts);
+  const alerts = shift.siteAlertDemo?siteAlerts(shift,readForm,drillClock):alertsPreview(shift,readForm,stream.announce);
+  const responses = !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
   const communications = communicationsPreview(shift,readForm);
   const messaging = notificationExample(shift);
   const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
@@ -474,7 +474,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const routes = patrolRoutesPreview(shift,readForm,drillClock,register,postRows,managers);
   const credentials=qrExample(shift,drillClock);
   const qr = qrPreview(shift,readForm,drillClock,credentials);
-  const sla = slaPreview(shift,readForm,drillClock);
+  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol);
   function advance(patrol,checkpoint,scanId) {
     sla.evaluate(patrol.site);
     routes.record(patrol,checkpoint,scanId);
@@ -542,7 +542,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const custodyRoute=/^\/api\/preview\/operations\/site-incidents\/(INC-\d{4,})\/evidence$/.exec(request.url);
     if(access.desk?.custody && custodyRoute) return access.desk.custody.handle(request,json,custodyRoute[1]);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
-    if (request.url === api + '/response-drill') return responses.handle(request,json);
+    if (request.url === api + '/response-drill') return responses?responses.handle(request,json):json(404,{error:'Unavailable'});
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
     if (inspectionSite) return inspections(request,Number(inspectionSite[1])-1,json);
     const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);

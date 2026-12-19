@@ -30,7 +30,7 @@ function sourceRows(shift,g,trigger,date,created) {
   }));
 }
 
-export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo)) {
+export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo),onPatrol) {
   const commands=shift.escalationDemo?{...fields,...patrolFields}:fields;
   const date=new Date(clock()+120*minute).toISOString().slice(0,10);
   const timers=new Map(),created=new Map();
@@ -83,7 +83,10 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
           record(g,now,'trigger',row.id,null,'watching','SLA clock',randomUUID(),rule.id);
         }
         if(item?.attempts) {
+          const triggered=!!item.kind;
           next=Math.min(next,patrol.tick(g,item,now));
+          // A simulated patrol jump changes only the SLA clock. Queue receipts use the shift clock.
+          if(!triggered && item.kind) onPatrol?.(g.org,g.site,item,clock());
           continue;
         }
         if (!item || item.state!=='watching') continue;

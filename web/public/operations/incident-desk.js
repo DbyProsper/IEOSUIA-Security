@@ -152,6 +152,15 @@ export function mountDesk(root,tools) {
     for(const button of view.querySelectorAll('[data-case]')) button.onclick=()=>{
       choose(button.dataset.case);draw();view.querySelector('article').focus();
     };
+    const queue=view.querySelector('a[href="#alerts"]');
+    if(queue && row.alert.startsWith('ALT-'+actor.org+'-')) queue.onclick=()=>{
+      try {
+        const key='alerts-'+shiftId;
+        const saved=sessionStorage.getItem(key);
+        if(!saved?.endsWith('-'+actor.org)) sessionStorage.setItem(key,'operator-'+actor.org);
+        sessionStorage.setItem('alert-target-'+shiftId,row.alert);
+      } catch {}
+    };
     const gallery=view.querySelector('[data-custody]');
     const inquiry=view.querySelector('[data-investigation]');
     if(inquiry) inquiry.onclick=()=>{

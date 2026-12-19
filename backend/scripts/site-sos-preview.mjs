@@ -66,11 +66,12 @@ export function siteSos(shift,readForm,clock,access,journal) {
       appendFileSync(journal,line,{flag:size?'a':'wx',flush:true,mode:0o600});
       size+=Buffer.byteLength(line);
       apply(event,digest);
-      return true;
     } catch {
       failed=true;
       return false;
     }
+    if(change.op==='escalate') access.alerts.sos?.(latest(change));
+    return true;
   }
   function advance(now) {
     for(const guard of guards) {
@@ -81,6 +82,7 @@ export function siteSos(shift,readForm,clock,access,journal) {
     }
   }
   // Elapsed deadlines are also evaluated on recovery and before any acknowledgement.
+  for(const row of signals) if(row.escalatedAt && !row.outcome) access.alerts.sos?.(row);
   advance(clock());
   const timer=setInterval(()=>advance(clock()),500);
   timer.unref();

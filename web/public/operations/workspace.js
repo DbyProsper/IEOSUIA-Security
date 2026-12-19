@@ -6,7 +6,7 @@ let deskProfiles,custodyProfiles,investigationProfiles;
 let shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff;
 let evidenceActors, investigationActors, hasInvestigationReport;
 let sosEnabled,unmountDrill,sosProfiles;
-let alertsEnabled,unmountAlerts;
+let alertsEnabled,alertProfiles,unmountAlerts;
 let responsesEnabled,unmountResponses;
 let communicationActors,unmountCommunications;
 let streamProfiles,unmountStream;
@@ -2187,7 +2187,12 @@ async function renderAlerts() {
     if (!alertsEnabled) throw new Error();
     const {mountAlerts} = await import('./alerts.js');
     if (root.isConnected) unmountAlerts = mountAlerts(root,{api,shiftId,sites,escapeText,badge,snapshotDate,icon,
-      responsesEnabled,updateBriefing:rows => { handover.alerts = rows; }});
+      profiles:alertProfiles,responsesEnabled,updateBriefing:rows => { handover.alerts = rows; },
+      selectHandover:actor=>{
+        bookActorId='supervisor-'+actor.org;
+        briefingScope=bookSite=actor.site-1;
+        saveBookPreference();
+      }});
   } catch {
     root.innerHTML = '<p role="alert">Alert queue unavailable. <button class="filter" id="refresh-shift">Retry</button></p>';
   }
@@ -2741,6 +2746,7 @@ function applyShift(shift) {
     document.querySelector('#nav').addEventListener('click',()=>menu.setAttribute('aria-expanded','false'));
   }
   alertsEnabled = shift.alertQueue === true;
+  alertProfiles = shift.alertProfiles;
   responsesEnabled = shift.responseDrill === true;
   communicationActors = shift.communicationActors;
   streamProfiles = shift.streamProfiles;

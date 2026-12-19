@@ -5,6 +5,10 @@
 .alerts button:disabled,.alerts input:disabled,.alerts select:disabled {cursor:default;opacity:.62}
 .aq-toolbar,.aq-toolbar label,.aq-actions,.aq-heading,.aq-owner,#aq-filters,.aq-row>span:first-child {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .aq-toolbar {gap:18px;margin-bottom:18px}
+#aq-site:not(:empty) {display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line);margin-bottom:5px}
+#aq-site strong {margin-right:auto;color:var(--rail)}
+#aq-site a {font-size:13px}
+.aq-detail .aq-caution {margin-top:12px;color:#86491e}
 .aq-toolbar label {font-size:13px;font-weight:600}
 .aq-toolbar select {font-weight:400}
 .aq-toolbar input {accent-color:var(--green);width:17px;height:17px;margin:0}
@@ -53,6 +57,7 @@
   #aq-rows .aq-row {padding:12px 16px}
 }
 @media (max-width:560px) {
+  #aq-site strong {width:100%}
   .aq-toolbar label:first-child {width:100%}
   .aq-toolbar select {flex:1}
   #aq-sync {margin-left:0;order:3;width:100%}

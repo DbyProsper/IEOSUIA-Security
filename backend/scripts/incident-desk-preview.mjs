@@ -141,8 +141,8 @@ export function incidentDesk(shift,readForm,clock,access) {
     }
     // Only a controlled emergency notification goes to the demo control room.
     if(row.severity==='Critical' && !row.alert) {
-      access.alerts.intake({id:row.id,site:site-1,priority:'Critical',name:'Emergency incident',loggedAt:at});
-      row.alert=access.alerts.list().find(a=>a.source===row.id).id;
+      const queue=access.alerts.forSite?.(org,site-1)??access.alerts;
+      row.alert=queue.intake({id:row.id,site:site-1,priority:'Critical',name:'Emergency incident',loggedAt:at});
     }
     row.version++;
     const event={op,at,actor:actor.id,requestId,from,to:summary(row),note:b.note?.trim(),

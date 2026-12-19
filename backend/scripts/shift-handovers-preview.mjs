@@ -34,12 +34,14 @@ export function siteHandovers(shift,access) {
     const location=shift.sites[site].name;
     // Read the drill first so an elapsed escalation deadline is reflected in the same queue snapshot.
     const drills=sos.openAt(site,org);
-    const queue=alerts.list().filter(r=>r.site===site && r.state!=='Resolved').map(r=>({
+    const obligations=sla.openAt(org,site);
+    const inbox=alerts.forSite?.(org,site)??alerts;
+    const queue=inbox.list().filter(r=>r.site===site && r.state!=='Resolved').map(r=>({
       id:r.id,name:r.name,priority:r.priority,state:r.state,version:r.version,source:r.source,
-      assignee:alerts.people.find(p=>p.id===r.owner)?.label,sos:r.source.startsWith('SOS-')
+      assignee:inbox.people.find(p=>p.id===r.owner)?.label,sos:r.source.startsWith('SOS-')
     }));
     const items=[
-      ...[...drills,...queue,...sla.openAt(org,site)].map(row=>({...row,site:location})),
+      ...[...drills,...queue,...obligations].map(row=>({...row,site:location})),
       ...(access.desk?.outstanding(org,site)??[]),
       ...current.items.filter(i=>!i.id.startsWith('ALT-'))
     ];
