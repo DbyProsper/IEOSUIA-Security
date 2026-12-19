@@ -17,11 +17,23 @@ export function demoSessions(sites) {
   ];
 }
 
+export function siteStreamSessions(sites,roster,managers) {
+  const site = n => ({id:String(n),name:sites[n-1].name});
+  return roster.flatMap(({org,index,people}) => [
+    ...people.filter(p=>!p.supervisor).map(({id,label})=>({
+      id,label,company:org,sites:[site(index+1)],queue:true
+    })),
+    ...managers.filter(m=>m.org===org && m.role==='operations_manager').map(m=>({
+      id:m.id,label:m.label,company:org,sites:m.sites.map(site),queue:false
+    }))
+  ]);
+}
+
 export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.sites)) {
   const secret = randomBytes(32), log = [], clients = new Set(), commands = new Map();
   const path = '/api/preview/operations/events';
   // Only the demo selector is public. Site lists travel on the scoped socket.
-  shift.streamProfiles = sessions.map(({id,company,label}) => ({id,company,label}));
+  shift.streamProfiles = sessions.map(({id,company,label,queue}) => ({id,company,label,queue}));
   function scope(session,site) {
     const p = sessions.find(s => s.id === session && !s.revoked);
     if (!p || !p.sites.length || (site !== 'all' && !p.sites.some(s => s.id === site))) return;
@@ -63,11 +75,11 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
     return event.id;
   }
   // Project only approved display fields. Exclude note contents and all command keys.
-  function announce(row,response) {
+  function announce(row,response,company) {
     const event = response ?? row.history.at(-1);
-    publish('A',String(row.site+1),{category:response ? 'Response' : 'Alert',
+    publish(company ?? 'A',String(row.site+1),{category:response ? 'Response' : 'Alert',
       title:response ? 'Response ' + response.state.toLowerCase().replaceAll('_',' ') : actions[event.action],
-      reference:response?.reference ?? row.id,detail:row.name,priority:row.priority,
+      reference:response?.reference ?? row.id,detail:company ? row.id : row.name,priority:row.priority,
       at:event.at,version:event.version,actor:event.actor});
   }
   function sample(company,site) {
@@ -76,7 +88,7 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
       reference:'DEMO-' + site + '-' + (index+1),detail:'Simulated site update',priority:null,
       at:new Date().toISOString(),version:1,actor:'Demo feed'});
   }
-  sample('B','1');
+  if (!shift.siteStreamDemo) sample('B','1');
 
   async function handle(request,json) {
     if (request.method !== 'POST') return json(405,{error:'Method unavailable'});

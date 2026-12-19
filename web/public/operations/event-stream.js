@@ -3,20 +3,45 @@ export function mergeBatch(state,b,s) {
   const require = condition => { if (!condition) throw new Error('Stream position mismatch'); };
   require(b.session === s.session && b.company === s.company && b.site === s.site && b.shiftId === s.shiftId);
   require(Number.isSafeInteger(b.start) && b.start >= 0 && Number.isSafeInteger(b.end) &&
-    Array.isArray(b.rows) && b.end === b.start+b.rows.length && b.cursor && (!b.start || b.older));
+    Array.isArray(b.rows) && b.rows.length <= 6 && b.end === b.start+b.rows.length &&
+    typeof b.cursor === 'string' && b.cursor.startsWith(b.end+'.') &&
+    (b.start ? typeof b.older === 'string' && b.older.startsWith(b.start+'.') : b.older === null));
+  require(b.type === 'ready' || b.rows.length > 0);
+  require(!b.sites || ['snapshot','ready'].includes(b.type));
   const history = b.type === 'history';
   if (history) require(state.older && b.cursor === state.older && b.end === state.rows[0].seq-1);
   else if (b.type === 'snapshot') require(!state.cursor);
   else if (b.type === 'ready') require(!b.rows.length && b.end === state.end && (!state.cursor || state.cursor === b.cursor));
-  else require(state.cursor && ['replay','update'].includes(b.type) && b.start === state.end);
+  else require(state.cursor && ['replay','update'].includes(b.type) && b.start === state.end &&
+    (state.end === 0 || b.older === state.cursor));
   const ids = new Set(state.rows.map(r => r.id));
   for (const [i,r] of b.rows.entries()) {
     require(r.seq === b.start+i+1 && r.id && !ids.has(r.id) && s.sites.includes(r.site) &&
-      (s.site === 'all' || s.site === r.site) && Number.isFinite(Date.parse(r.at)));
+      (s.site === 'all' || s.site === r.site) && Number.isFinite(Date.parse(r.at)) &&
+      ['Alert','Response','Training'].includes(r.category));
     ids.add(r.id);
   }
   if (history) return {...state,rows:[...b.rows,...state.rows],older:b.older};
   return {rows:[...state.rows,...b.rows],end:b.end,cursor:b.cursor,older:state.cursor ? state.older : b.older};
+}
+
+// A connection may end between replay pages. Only ready commits the pending rows and scope.
+export function catchUp(state,scope) {
+  let staged = state, pending = scope;
+  return b => {
+    if (b.type !== 'ready' && b.type !== (state.cursor ? 'replay' : 'snapshot'))
+      throw new Error('Unexpected stream packet');
+    if (b.type !== 'replay') {
+      const ids = b.sites.map(s=>s.id);
+      if (!ids.length || ids.some(id=>typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) ||
+          (pending.sites.length && ids.join() !== pending.sites.join()) ||
+          (scope.site !== 'all' && (ids.length !== 1 || ids[0] !== scope.site)))
+        return {unavailable:true};
+      pending = {...scope,sites:ids};
+    }
+    staged = mergeBatch(staged,b,pending);
+    if (b.type === 'ready') return {state:staged,scope:pending,caught:staged.end-state.end};
+  };
 }
 
 const empty = () => ({rows:[],end:0,cursor:null,older:null});
@@ -30,6 +55,7 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
     <div class="es-layout">
     <section class="panel es-feed" aria-label="Activity">
       <div class="es-head"><h2>Site activity</h2><span id="es-total"></span></div>
+      <div id="es-filters" role="group" aria-label="Filter loaded events"></div>
       <div id="es-warning" role="alert"></div>
       <ol id="es-list"></ol><p id="es-empty"></p>
       <button id="es-older" hidden>Load older events</button>
@@ -37,7 +63,8 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
     <aside class="es-side">
       <section class="panel"><h2>${icon('pulse')} Connection</h2>
         <dl><dt>Device</dt><dd>DELL · Local demo</dd><dt>Network</dt><dd id="es-link"></dd>
-        <dt>Last contact</dt><dd id="es-stamp"></dd><dt>Last replay</dt><dd id="es-replay"></dd></dl>
+        <dt>Last contact</dt><dd id="es-stamp"></dd><dt>Last replay</dt><dd id="es-replay"></dd>
+        <dt>Last sequence</dt><dd id="es-seq"></dd></dl>
         <button id="es-toggle">Disconnect feed</button>
       </section>
       <section class="panel es-drill"><h2>Test a reconnect</h2>
@@ -45,34 +72,55 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
         <button id="es-add" class="primary-action">Add demo event</button>
         <p id="es-message" role="status"></p></section>
       <p class="es-note">${icon('shield')} Viewing an event leaves the original work unchanged.</p>
-      <a id="es-queue" href="#alerts" target="_blank" rel="noopener">Open alert queue in new tab ↗</a>
+      <a id="es-queue" hidden target="_blank" rel="noopener">Open alert queue in new tab ↗</a>
     </aside></div>`;
   const get = id => root.querySelector('#es-'+id);
   const user = get('session'), site = get('site'), toggle = get('toggle'), more = get('older'), add = get('add');
   let scope, state, socket, phase, timer, watchdog, retries, generation = 0, fetching = false;
-  user.replaceChildren(...profiles.map(p => new Option('Company ' + p.company + ' · ' + p.label,p.id)));
+  user.replaceChildren(...profiles.map(p => new Option('Company ' + p.company + ' · ' +
+    p.label.replace(/ · [AB]$/,''),p.id)));
+  let filter = 'All';
+  const matches = (r,kind) => kind === 'All' || r.category === kind;
+  const filters = Object.entries({All:'All',Alert:'Alerts',Response:'Responses',Training:'Training'});
+  for (const [kind] of filters) {
+    const button = document.createElement('button');
+    button.onclick = () => { filter = kind; render(); };
+    get('filters').append(button);
+  }
   function render() {
     const list = get('list');
     const focused = list.contains(document.activeElement) ? document.activeElement.dataset.event : null;
-    list.innerHTML = state.rows.slice().reverse().map(r => {
+    filters.forEach(([kind,label],i) => {
+      const button = get('filters').children[i];
+      button.setAttribute('aria-pressed',String(filter === kind));
+      button.textContent = label+' '+state.rows.filter(r=>matches(r,kind)).length;
+    });
+    const shown = state.rows.filter(r=>matches(r,filter)).reverse();
+    list.innerHTML = shown.map(r => {
       const at = new Date(r.at);
       const glyph = r.category === 'Training' ? 'book' : r.category === 'Alert' ? 'bell' : 'people';
+      const link = scope.queue && r.category !== 'Training'
+        ? `<a href="#alerts/${esc(scope.session)}/${esc(r.detail)}" target="_blank" rel="noopener">${esc(r.detail)} ↗</a>`
+        : esc(r.detail);
       return `<li tabindex="-1" data-event="${esc(r.id)}"><time datetime="${at.toISOString()}">${clock.format(at)}<small>${day.format(at)}</small></time>
         <i class="es-${glyph}">${icon(glyph)}</i>
         <div><div class="es-line"><strong>${esc(r.title)}</strong>
         ${r.priority ? badge(r.priority,['Critical','High'].includes(r.priority) ? 'high' : 'warn') : badge('Demo')}</div>
-        <p>${esc(r.siteName)} · ${esc(r.detail)}</p>
-        <small>${esc(r.reference)} · v${esc(r.version)} · ${esc(r.actor)}</small></div></li>`;
+        <p>${esc(r.siteName)} · ${link}</p>
+        <small>#${r.seq} · ${r.reference === r.detail ? '' : esc(r.reference)+' · '}v${esc(r.version)} · ${esc(r.actor)}</small></div></li>`;
     }).join('');
     if (focused) [...list.children].find(el => el.dataset.event === focused)?.focus({preventScroll:true});
     get('total').textContent = state.cursor ? state.rows.length + ' of ' + state.end + ' · SAST' : '';
-    get('empty').textContent = state.rows.length ? '' : state.cursor ? 'No events for this selection yet.' :
+    get('seq').textContent = state.cursor ? '#'+state.end : '—';
+    get('empty').textContent = shown.length ? '' : state.rows.length ? 'No matches in the loaded events.' :
+      state.cursor ? 'No events for this selection yet.' :
       phase === 'Connecting' ? 'Connecting to the local shift…' : 'No events available.';
     more.hidden = !state.older;
     more.disabled = fetching || phase !== 'Live';
   }
   function status(value,warning = '') {
     phase = value;
+    get('queue').hidden = phase !== 'Live' || !scope.queueHref;
     get('status').dataset.live = String(value === 'Live');
     get('status').textContent = value;
     get('warning').textContent = warning;
@@ -113,7 +161,7 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
   function connect() {
     stop();
     const resume = !!state.cursor;
-    let caught = 0;
+    const receive = catchUp(state,scope);
     status('Connecting',resume ? 'Checking for missed events…' : '');
     const url = new URL(api + '/events',window.location.href);
     url.protocol = 'ws:';
@@ -136,19 +184,24 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
         if (b.type === 'heartbeat') {
           if (phase !== 'Live' || b.end !== state.end) return lost();
         } else {
-          if (phase === 'Live' ? b.type !== 'update' : !['snapshot','replay','ready'].includes(b.type)) return lost();
-          const next = b.sites ? {...scope,sites:b.sites.map(s => s.id)} : scope;
-          state = mergeBatch(state,b,next);
-          scope = next;
-          if (b.type === 'replay') caught += b.rows.length;
-          if (b.type === 'ready') {
-            if (scope.site === 'all')
-              site.replaceChildren(new Option('All assigned sites','all'),...b.sites.map(s => new Option(s.name,s.id)));
-            retries = 0;
-            status('Live');
-            if (resume) {
-              get('replay').textContent = caught + (caught === 1 ? ' event' : ' events');
-              get('message').textContent = caught ? 'Reconnected. Missed events restored.' : 'Reconnected. No missed events.';
+          if (phase === 'Live') {
+            if (b.type !== 'update') return lost();
+            state = mergeBatch(state,b,scope);
+          } else {
+            const result = receive(b);
+            if (result?.unavailable) return unavailable();
+            if (result) {
+              const {caught} = result;
+              state = result.state;
+              scope = result.scope;
+              if (scope.site === 'all')
+                site.replaceChildren(new Option('All assigned sites','all'),...b.sites.map(s => new Option(s.name,s.id)));
+              retries = 0;
+              status('Live');
+              if (resume) {
+                get('replay').textContent = caught + (caught === 1 ? ' event' : ' events');
+                get('message').textContent = caught ? 'Reconnected. Missed events restored.' : 'Reconnected. No missed events.';
+              }
             }
           }
           if (phase === 'Live') render();
@@ -163,8 +216,10 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
     generation++;
     const p = profiles.find(p => p.id === user.value);
     if (changeSession) site.replaceChildren(new Option('All assigned sites','all'));
-    scope = {session:p.id,company:p.company,sites:[],site:site.value,shiftId};
-    get('queue').hidden = p.company !== 'A';
+    const queueHref = p.queue ? '#alerts/'+p.id : p.queue === undefined && p.company === 'A' ? '#alerts' : '';
+    scope = {session:p.id,company:p.company,sites:[],site:site.value,shiftId,queue:p.queue,queueHref};
+    get('queue').href = queueHref;
+    filter = 'All';
     state = empty();
     retries = 0;
     fetching = false;
@@ -195,11 +250,11 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
       if (generation !== n) return;
       if (history) {
         if (phase !== 'Live') return;
-        const index = state.rows.length;
+        if (b.type !== 'history') throw new Error();
         state = mergeBatch(state,b,scope);
         render();
-        const first = get('list').children[index];
-        first.focus();
+        const first = [...get('list').children].find(el=>b.rows.some(r=>r.id===el.dataset.event));
+        (first ?? get('filters').querySelector('[aria-pressed=true]')).focus();
         get('message').textContent = b.rows.length === 1 ? '1 older event loaded.' : b.rows.length + ' older events loaded.';
       } else get('message').textContent = phase === 'Live' ? 'Demo event created.' : 'Demo event created. Reconnect to view it.';
     } catch {

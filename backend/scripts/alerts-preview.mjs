@@ -10,18 +10,21 @@ const severity = ['Critical','High','Medium','Low'];
 const operations = ['claim','acknowledge','note','escalate','reassign','resolve','reopen'];
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-// Each site owns its rows, receipts and revision counter. Never publish site data
-// through the legacy common shift snapshot or its event stream.
-export function siteAlerts(shift,readForm,clock) {
-  const queues=new Map(),actors=new Map();
-  shift.alertProfiles=[];
-  for(const [org,index] of [['A',0],['B',3]]) {
-    const people=[
+export function alertRoster() {
+  return [['A',0],['B',3]].map(([org,index])=>({org,index,people:[
       {id:'operator-'+org,label:'Operator 1 · '+org},
       {id:'operator2-'+org,label:'Operator 2 · '+org},
       {id:'supervisor-'+org,label:'Supervisor · '+org,supervisor:true}
-    ];
-    const queue=alertsPreview(shift,readForm,undefined,{org,index,people,clock});
+  ]}));
+}
+
+// Bind the publisher to the queue's own scope, never the caller's request.
+export function siteAlerts(shift,readForm,clock,roster=alertRoster(),announce) {
+  const queues=new Map(),actors=new Map();
+  shift.alertProfiles=[];
+  for(const {org,index,people} of roster) {
+    const publish=announce && ((row,response)=>announce(row,response,org));
+    const queue=alertsPreview(shift,readForm,publish,{org,index,people,clock});
     queues.set(org,{index,queue});
     for(const person of people) {
       actors.set(person.id,queue);

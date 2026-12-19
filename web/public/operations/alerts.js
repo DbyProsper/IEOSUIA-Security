@@ -11,6 +11,16 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
       selected = sessionStorage.getItem('alert-target-'+shiftId);
       sessionStorage.removeItem('alert-target-'+shiftId);
     } catch {}
+    const [,operator,alertId] = location.hash.split('/');
+    const linked = profiles.find(p=>!p.supervisor && p.id===operator);
+    if (linked) {
+      actor = linked.id;
+      selected = alertId?.startsWith('ALT-'+linked.org+'-') ? alertId : undefined;
+      try {
+        sessionStorage.setItem(storage,actor);
+        history.replaceState(null,'','#alerts');
+      } catch {}
+    }
   }
   const supervisor = () => data.people.some(p => p.id === actor && p.supervisor);
   let busy = false, offline = false, stale = false, pending, serial = 0, polling = false;

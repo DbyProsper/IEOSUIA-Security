@@ -10,7 +10,7 @@ import { evidencePreview } from './evidence-preview.mjs';
 import { investigationPreview } from './investigation-preview.mjs';
 import { sosPreview } from './sos-preview.mjs';
 import {siteSos} from './site-sos-preview.mjs';
-import { alertsPreview,siteAlerts } from './alerts-preview.mjs';
+import { alertsPreview,siteAlerts,alertRoster } from './alerts-preview.mjs';
 import { responsePreview,siteResponses } from './response-preview.mjs';
 import { communicationsPreview,siteCommunications } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
@@ -35,7 +35,7 @@ import { privacyExample,privacyPreview } from './privacy-preview.mjs';
 import { attendancePreview } from './attendance-preview.mjs';
 import { slaPreview } from './sla-preview.mjs';
 import { readinessPreview } from './readiness-preview.mjs';
-import { eventStreamPreview } from './event-stream-preview.mjs';
+import { eventStreamPreview,siteStreamSessions } from './event-stream-preview.mjs';
 import { inspectionsPreview } from './inspections-preview.mjs';
 import { visitorsPreview } from './visitors-preview.mjs';
 import { equipmentPreview } from './equipment-preview.mjs';
@@ -414,8 +414,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (logged > reference) logged.setUTCDate(logged.getUTCDate() - 1);
     incident.loggedAt = logged.toISOString();
   }
-  const stream = eventStreamPreview(shift,readForm,sessions);
-  const alerts = shift.siteAlertDemo?siteAlerts(shift,readForm,drillClock):alertsPreview(shift,readForm,stream.announce);
+  const managers=operationsManagers();
+  const roster=shift.siteAlertDemo ? alertRoster() : undefined;
+  const stream = eventStreamPreview(shift,readForm,shift.siteStreamDemo
+    ? siteStreamSessions(shift.sites,roster,managers) : sessions);
+  const alerts = shift.siteAlertDemo
+    ? siteAlerts(shift,readForm,drillClock,roster,shift.siteStreamDemo ? stream.announce : undefined)
+    : alertsPreview(shift,readForm,stream.announce);
   const responses = shift.siteResponseDemo ? siteResponses(shift,readForm,alerts,drillClock,sosJournal)
     : !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
   const legacyCommunications = !shift.siteCommunicationDemo && communicationsPreview(shift,readForm);
@@ -437,7 +442,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory);
   const register = contractRegister(shift,portal,directory);
   const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register);
-  const managers=operationsManagers();
   const postRows=postRegister(register);
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);

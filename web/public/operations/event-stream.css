@@ -11,6 +11,12 @@
 .es-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,30%);gap:20px;align-items:start}
 .stream h2 {font-size:18px;letter-spacing:-.025em}
 .es-head {justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:18px 22px}
+#es-filters {display:flex;gap:6px;flex-wrap:wrap;padding:14px 14px 0}
+#es-filters button {font-size:12px;padding:7px 10px;border-radius:18px;font-variant-numeric:tabular-nums}
+#es-filters button[aria-pressed=true] {background:var(--rail);color:white;border-color:var(--rail)}
+#es-list a {font-weight:600;color:var(--green);text-underline-offset:3px}
+#es-list li+li {border-top:1px solid var(--line)}
+#es-queue[hidden] {display:none}
 #es-total,.stream small {font-size:12px;color:var(--muted)}
 #es-warning:not(:empty) {padding:14px 20px;background:#fff2d6;color:#784411}
 #es-empty:not(:empty) {text-align:center;color:var(--muted);padding:58px 18px}

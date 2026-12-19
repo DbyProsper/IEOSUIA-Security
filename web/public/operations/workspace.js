@@ -1421,6 +1421,7 @@ function render() {
     location.hash.startsWith('#visitors/') ? 'visitors' :
     location.hash.startsWith('#inspections/') ? 'inspections' :
     location.hash.startsWith('#communications/') ? 'communications' :
+    alertProfiles && /^#alerts\/operator2?-[AB](\/ALT-[AB]-\d+)?$/.test(location.hash) ? 'alerts' :
     location.hash.startsWith('#responses/') ? 'responses' : location.hash.slice(1);
   const siteIndex = routedSite();
   const savedReport = api && requested.startsWith('handover/');
