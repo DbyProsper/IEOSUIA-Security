@@ -6,10 +6,13 @@ const scenarios={current:'Current checkpoint',copy:'Copied proof',site:'Differen
 const reasons={REPLAY:'Copied or reused proof',WRONG_SITE:'Different site',WRONG_SHIFT:'Different shift',
   WRONG_ROUTE:'Wrong route',STALE:'Scan outside the time window',OUT_OF_ORDER:'Checkpoint already passed',
   EXPIRED:'Expired credential',REVOKED:'Credential revoked',INACTIVE:'Inactive credential',UNAVAILABLE:'Validator unavailable',
-  QR_CHANGED:'Credential replaced',MISMATCH:'Checkpoint mismatch',UNKNOWN:'Unknown credential'};
+  RUN_CLOSED:'Patrol already closed',QR_CHANGED:'Credential replaced',MISMATCH:'Checkpoint mismatch',UNKNOWN:'Unknown credential'};
 const failures={DUTY_CHANGED:'Duty changed. Check attendance.',EXPIRED_TICKET:'Capture expired. Check history, discard the local copy and scan again.',
   SHIFT_CHANGED:'The demo restarted. Reload this page.',WRONG_APP:'Use the browser that clocked in.',
   DEVICE_REVOKED:'Handset revoked. Check enrollment.',CLOCK_SKEW:'Check the handset time.',
+  RUN_CHANGED:'Patrol updated elsewhere. Refresh to review the latest progress.',
+  RUN_STATE:'Patrol status changed. Refresh to review it.',STOPS_REMAIN:'Checkpoints remain. Review the timeline.',
+  ALL_RECORDED:'Every checkpoint is recorded. Refresh to finish this patrol.',
   FULL:'The demo log is full.',KEY_CONFLICT:'Conflicting submission. Check history.'};
 const action=(op,label,primary=true)=>`<button type="button" data-op="${op}" class="${primary?'sf-primary':''}">${label}</button>`;
 function reader(nfc) {
@@ -20,8 +23,11 @@ function reader(nfc) {
     </svg>`;
 }
 
-export function mountScans(root,actors,shiftId,esc,initial,remember) {
-  for(const [id,file] of [['sf-style','staffing'],['scan-style','checkpoint-scans']]) {
+export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun) {
+  const runDemo=!!renderRun;
+  const styles=[['sf-style','staffing'],['scan-style','checkpoint-scans']];
+  if(runDemo) styles.push(['run-style','patrol-runs']);
+  for(const [id,file] of styles) {
     if(document.getElementById(id)) continue;
     const link=document.createElement('link');
     link.id=id;
@@ -75,6 +81,10 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
       <small>Sync within two minutes. No camera or physical reader is used.</small>`;
   }
   function draw() {
+    if(m.execution) {
+      work.innerHTML=renderRun(m,actor,pending,{esc,stamp,action,controls,evidence});
+      return;
+    }
     work.innerHTML=`<section class="scan-banner"><div><small>${esc(m.siteName)} · ${esc(m.patrol)} · Route v${m.version}</small>
       <h2>${esc(m.name)}</h2><small>${esc(m.guard)} · ${esc(m.device)}</small></div>
       <div><strong>${m.completed} of ${m.total} recorded</strong>
@@ -86,7 +96,8 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
   }
   async function send(body=null,key=crypto.randomUUID()) {
     const proof=actor.role==='guard'?await appProof(shiftId,actor,body,key):{};
-    const res=await fetch('/api/preview/operations/checkpoint-scans',{method:body?'POST':'GET',
+    const resource=runDemo && (!body || body.op)?'patrol-runs':'checkpoint-scans';
+    const res=await fetch('/api/preview/operations/'+resource,{method:body?'POST':'GET',
       headers:{...proof,'Content-Type':'application/json','X-Demo-Actor':actor.id,'Idempotency-Key':key},
       signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)]),body:body?JSON.stringify(body):undefined});
     const data=await res.json();
@@ -94,7 +105,7 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
     if(shiftId!==data.shiftId || actor.id!==data.actor) throw new Error('SHIFT_CHANGED');
     return data;
   }
-  async function run(op) {
+  async function run(op,reason='') {
     if(busy) return;
     busy=true;
     root.inert=true;
@@ -109,6 +120,14 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
         if(op==='discard') sessionStorage.removeItem(slot());
         pending=actor.role==='guard'?JSON.parse(sessionStorage.getItem(slot())):null;
         m=await send();
+      } else if(['start','finish','incomplete'].includes(op)) {
+        const {org,site,device,patrol,route,version,session:{assignment,clockIn}}=m;
+        m=await send({shiftId,org,site,device,assignment,clockIn,patrol,route,version,
+          revision:m.execution.revision,op,reason});
+        message=op==='start'?'Patrol started. Verify the first checkpoint.':
+          op==='finish'?'Patrol finished. All checkpoints recorded.':
+          'Patrol closed as incomplete. Missed checkpoints are listed below.';
+        warn=op==='incomplete';
       } else {
         if(op==='capture') {
           // Renew an idle screen before capturing. Never reassign a pending scan to a new stop.
@@ -133,7 +152,7 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
           pending=null;
           const e=m.receipt;
           warn=e.status!=='Recorded';
-          message=warn?`Rejected · ${reasons[e.outcome]??'Verification failed'}. No credit for this scan. Try again.`:
+          message=warn?`Rejected · ${reasons[e.outcome]??'Verification failed'}. No credit for this scan.${m.state==='In progress'?' Try again.':''}`:
             `${e.label} recorded by ${e.method}. ${m.completed} of ${m.total} checkpoints complete.`;
         }
       }
@@ -141,7 +160,7 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
     } catch(e) {
       if(life.signal.aborted) return;
       warn=true;
-      message=failures[e.message]??'Unable to confirm this scan. Refresh and check history.';
+      message=failures[e.message]??'Unable to confirm this action. Refresh and check history.';
       if(pending && op!=='refresh' && m?.actor===actor.id && !e.message.startsWith('DEVICE_')) draw();
       else work.innerHTML='<div class="sf-actions"><a href="#devices">Check enrollment →</a><a href="#attendance">Check attendance →</a></div>';
     } finally {
@@ -151,9 +170,16 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
     }
   }
   profile.onchange=()=>run('refresh');
+  root.onsubmit=e=>{
+    if(e.target.id!=='run-early') return;
+    e.preventDefault();
+    const reason=e.target.elements.reason.value.trim();
+    if(!reason) return status('Enter the reason for ending this patrol early.',true);
+    run('incomplete',reason);
+  };
   root.onclick=e=>{
     const b=e.target.closest('button');
-    if(!b || busy) return;
+    if(!b || busy || b.type==='submit') return;
     if(b.dataset.mode) {
       const sample=find('#scan-sample').value,offline=find('#scan-offline').checked;
       method=b.dataset.mode;
@@ -163,6 +189,32 @@ export function mountScans(root,actors,shiftId,esc,initial,remember) {
       find('[data-mode="'+method+'"]').focus({preventScroll:true});
     } else run(b.dataset.op);
   };
-  run('refresh');
-  return ()=>life.abort();
+  run('refresh').then(()=>{
+    if(runDemo && !life.signal.aborted && root.getBoundingClientRect().top<0)
+      document.querySelector('#title').scrollIntoView({block:'start'});
+  });
+  // The supervisor follows committed progress without disturbing open receipts on unchanged polls.
+  let polling=false;
+  const timer=runDemo && setInterval(async()=>{
+    if(busy || polling || actor?.role!=='supervisor' || document.hidden) return;
+    const viewer=actor;
+    polling=true;
+    try {
+      const updated=await send();
+      if(life.signal.aborted || busy || actor!==viewer) return;
+      if(!work.childElementCount || !m || m.actor!==viewer.id || m.execution.revision!==updated.execution.revision ||
+        !!m.session!==!!updated.session) {
+        m=updated;
+        draw();
+      }
+      status();
+    } catch {
+      if(!life.signal.aborted && !busy && actor===viewer) {
+        m=null;
+        work.replaceChildren();
+        notice.textContent='Live progress unavailable. Reconnecting…';
+      }
+    } finally {polling=false;}
+  },5000);
+  return ()=>{clearInterval(timer);life.abort();};
 }

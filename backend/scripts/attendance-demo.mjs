@@ -13,6 +13,14 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
   const date=serviceDate(planning);
   const shift=createOperationsExample();
   if(scanDemo) shift.scanDemo=true;
+  if(scanDemo==='runs') {
+    shift.runDemo=true;
+    for(const patrol of shift.patrols.filter(p=>p.state==='In progress')) {
+      patrol.progress=patrol.progress.replace(/^\d+/, '0');
+      patrol.state='Scheduled';
+      patrol.scanRequired=true;
+    }
+  }
   const server=await startOperationsPreview(port,shift,()=>planning??clock());
   const origin='http://127.0.0.1:'+server.address().port;
   planning=Date.parse(date+'T05:00:00+02:00');

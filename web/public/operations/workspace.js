@@ -39,7 +39,7 @@ let attendanceActors,unmountAttendance,attendanceProfile,privacyProfile;
 let correctionActors,correctionProfile;
 let timesheetActors,timesheetProfile;
 let routeActors,routeSelection={};
-let scanActors;
+let scanActors,runDemo;
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   scans:'<path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M3 12h18M8 7v2m4-2v2m4-2v2M8 15v2m4-2v2m4-2v2"/>',
@@ -126,6 +126,7 @@ labels.corrections = 'Attendance corrections';
 labels.timesheets = 'Timesheets';
 labels.routes = 'Patrol routes';
 labels.scans = 'Checkpoint scanner';
+labels.runs = 'Patrol execution';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -1319,7 +1320,7 @@ function render() {
   if (view === 'corrections') renderCorrections();
   if (view === 'timesheets') renderTimesheets();
   if (view === 'routes') renderPatrolRoutes();
-  if (view === 'scans') renderCheckpointScans();
+  if (view === 'scans' || view === 'runs') renderCheckpointScans(view);
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1562,17 +1563,18 @@ async function renderZones() {
   }
 }
 
-async function renderCheckpointScans() {
+async function renderCheckpointScans(view) {
   content.innerHTML='<section class="staffing checkpoint-scans"><p role="status">Loading scanner…</p></section>';
   const root=content.firstElementChild;
-  if(!scanActors?.length) {
+  if(!scanActors?.length || (view==='runs' && !runDemo)) {
     root.innerHTML='<p>Open the checkpoint verification demo to use the scanner.</p>';
     return;
   }
   try {
     const {mountScans}=await import('./checkpoint-scans.js');
+    const renderRun=runDemo?(await import('./patrol-runs.js')).renderRun:null;
     if(root.isConnected) unmountAttendance=mountScans(root,scanActors,shiftId,escapeText,attendanceProfile,
-      id=>{attendanceProfile=id;});
+      id=>{attendanceProfile=id;},renderRun);
   } catch {
     root.innerHTML='<p role="alert">Scanner unavailable. Reload the preview.</p>';
   }
@@ -2340,8 +2342,8 @@ function detailAction(group, record) {
     if (reviewOutcomes && record.state === 'In review') return completeReview;
     return incidentActions.get(record.state);
   }
-  if (record.state === 'Scheduled') return { route: 'start', label: 'Start demo patrol' };
   if (record.scanRequired) return null;
+  if (record.state === 'Scheduled') return { route: 'start', label: 'Start demo patrol' };
   if (record.state === 'In progress' && Number.isSafeInteger(record.completed) && record.completed < record.total) {
     const number = record.completed + 1;
     return { route: 'checkpoints/' + number, label: 'Record demo checkpoint ' + number };
@@ -2370,8 +2372,9 @@ function showDetails(group, i) {
       '<progress class="patrol-progress" aria-label="Completed checkpoints" value="' + Number(record.completed) +
       '" max="' + Number(record.total) + '"></progress>' +
       (record.routeVersion?'<p class="meta">Patrol follows route v'+Number(record.routeVersion)+'</p>':'') +
-      (record.scanRequired?'<a class="case-link" href="#scans">Checkpoint scanner →</a>':'') : '');
-  if(record.scanRequired) dialog.querySelector('a[href="#scans"]').onclick=()=>{
+      (record.scanRequired?(runDemo?'<a class="case-link" href="#runs">Patrol execution →</a>':
+        '<a class="case-link" href="#scans">Checkpoint scanner →</a>'):'') : '');
+  if(record.scanRequired) dialog.querySelector('a.case-link').onclick=()=>{
     const role=scanActors.find(a=>a.id===attendanceProfile)?.role??'guard';
     attendanceProfile=scanActors.find(a=>a.role===role && a.site===record.site+1)?.id;
   };
@@ -2547,7 +2550,9 @@ function applyShift(shift) {
   timesheetActors = shift.timesheetActors;
   routeActors = shift.routeActors;
   scanActors = shift.scanActors;
-  document.querySelector('a[data-view="scans"]').hidden=!scanActors;
+  runDemo=!!shift.runDemo;
+  document.querySelector('a[data-view="runs"]').hidden=!runDemo;
+  document.querySelector('a[data-view="scans"]').hidden=!scanActors || runDemo;
   document.querySelector('a[data-view="routes"]').hidden=!routeActors;
   document.querySelector('a[data-view="timesheets"]').hidden=!timesheetActors;
   document.querySelector('a[data-view="corrections"]').hidden=!correctionActors;
@@ -2772,7 +2777,7 @@ form.addEventListener('submit', async event => {
 });
 window.addEventListener('hashchange',event => {
   // The live queue can see an incident created after this tab loaded its shift.
-  if (api && new URL(event.oldURL).hash === '#scans') loadShift();
+  if (api && ['#scans','#runs'].includes(new URL(event.oldURL).hash)) loadShift();
   else if (api && alertsEnabled && new URL(event.oldURL).hash === '#alerts' &&
       location.hash.startsWith('#incidents/')) loadShift();
   else render();

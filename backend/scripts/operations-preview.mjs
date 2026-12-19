@@ -223,6 +223,8 @@ const assets = new Map([
   ['patrol-routes.css', 'text/css'],
   ['checkpoint-scans.js', 'text/javascript'],
   ['checkpoint-scans.css', 'text/css'],
+  ['patrol-runs.js', 'text/javascript'],
+  ['patrol-runs.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
@@ -447,11 +449,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     routes.record(patrol,checkpoint,scanId);
     patrol.completed=checkpoint;
     patrol.progress=checkpoint+' of '+patrol.total;
-    if(checkpoint===patrol.total) patrol.state='Complete';
+    if(checkpoint===patrol.total && !(shift.runDemo && patrol.scanRequired)) patrol.state='Complete';
     sla.evaluate(patrol.site);
   }
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
-    active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance});
+    active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,evaluate:sla.evaluate});
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -472,6 +474,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/outbox') return outbox.handle(request,json);
     if (request.url === api+'/qr-adapter') return qr(request,json);
     if (scans && request.url === api+'/checkpoint-scans') return scans(request,json);
+    if (shift.runDemo && scans && request.url === api+'/patrol-runs') return scans(request,json,true);
     if (request.url === api+'/billing-integration') return billing(request,json);
     if (request.url === api+'/subscriptions') return subscriptions(request,json);
     if (request.url === api+'/maps') return maps(request,json);

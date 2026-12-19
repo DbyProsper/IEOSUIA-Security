@@ -25,7 +25,7 @@ function sourceRows(shift,g,trigger,date,created) {
   return rows.filter(r=>r.site===g.site).map(r=>({
     id:r.id,name:r.name,state:r.state,revision:incident?r.history.length:r.completed,
     sourceAt:incident?(created.get(r.id)??Date.parse(r.loggedAt)):Date.parse(date+'T'+r.time+':00+02:00'),
-    outstanding:incident?r.state==='Open':['Scheduled','In progress'].includes(r.state)
+    outstanding:incident?r.state==='Open':['Scheduled','In progress','Incomplete'].includes(r.state)
   }));
 }
 
