@@ -64,7 +64,8 @@ export function qrExample(shift, clock, provider = mockQrProvider()) {
         const id = route.id+'-'+point;
         const binding = {org,route:route.id,site:route.site,point,shiftId:shift.shiftId};
         const item = {id,binding,site:shift.sites[route.site].name,name:route.name,version:0,rows:[],events:[]};
-        if (point === Math.min(route.completed+1,route.total)) {
+        if (point === Math.min(route.completed+1,route.total) ||
+          (shift.scanDemo && route.state==='In progress' && point>route.completed)) {
           const row = {...binding,id:'QR-'+randomUUID(),issued:now,expires:now+lifetime,state:'ACTIVE'};
           row.signature = provider.issue(row);
           item.rows.push(row);

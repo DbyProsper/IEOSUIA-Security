@@ -11,7 +11,8 @@ import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
 import { outboxPreview } from './outbox-preview.mjs';
-import { qrPreview } from './qr-preview.mjs';
+import { qrExample,qrPreview } from './qr-preview.mjs';
+import { checkpointScansPreview } from './checkpoint-scans-preview.mjs';
 import { billingPreview,billingExample } from './billing-preview.mjs';
 import { timesheetsPreview } from './timesheets-preview.mjs';
 import { patrolRoutesPreview } from './patrol-routes-preview.mjs';
@@ -220,6 +221,8 @@ const assets = new Map([
   ['timesheets.css', 'text/css'],
   ['patrol-routes.js', 'text/javascript'],
   ['patrol-routes.css', 'text/css'],
+  ['checkpoint-scans.js', 'text/javascript'],
+  ['checkpoint-scans.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
@@ -436,8 +439,19 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     patrol.total = Number(counts[2]);
   });
   const routes = patrolRoutesPreview(shift,readForm,drillClock,register,postRows,managers);
-  const qr = qrPreview(shift,readForm,drillClock);
+  const credentials=qrExample(shift,drillClock);
+  const qr = qrPreview(shift,readForm,drillClock,credentials);
   const sla = slaPreview(shift,readForm,drillClock);
+  function advance(patrol,checkpoint,scanId) {
+    sla.evaluate(patrol.site);
+    routes.record(patrol,checkpoint,scanId);
+    patrol.completed=checkpoint;
+    patrol.progress=checkpoint+' of '+patrol.total;
+    if(checkpoint===patrol.total) patrol.state='Complete';
+    sla.evaluate(patrol.site);
+  }
+  const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
+    active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance});
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -457,6 +471,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/notifications') return notifications(request,json);
     if (request.url === api+'/outbox') return outbox.handle(request,json);
     if (request.url === api+'/qr-adapter') return qr(request,json);
+    if (scans && request.url === api+'/checkpoint-scans') return scans(request,json);
     if (request.url === api+'/billing-integration') return billing(request,json);
     if (request.url === api+'/subscriptions') return subscriptions(request,json);
     if (request.url === api+'/maps') return maps(request,json);
@@ -593,6 +608,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (patrolRoute) {
         const patrol = shift.patrols.find(row => row.id === patrolRoute[1]);
         if (!patrol) return json(404, { error: 'Patrol not found' });
+        if (patrol.scanRequired) return json(409,{error:'Use checkpoint verification'});
         if (patrolRoute[2] === 'start') {
           if (patrol.state === 'Scheduled') patrol.state = 'In progress';
           return json(200, shift);
@@ -601,14 +617,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
         if (patrol.state === 'Scheduled' || checkpoint > patrol.total || checkpoint > patrol.completed + 1) {
           return json(409, { error: 'Checkpoint is unavailable' });
         }
-        if (checkpoint > patrol.completed) {
-          sla.evaluate(patrol.site);
-          routes.record(patrol,checkpoint);
-          patrol.completed = checkpoint;
-          patrol.progress = checkpoint + ' of ' + patrol.total;
-          if (checkpoint === patrol.total) patrol.state = 'Complete';
-          sla.evaluate(patrol.site);
-        }
+        if (checkpoint > patrol.completed) advance(patrol,checkpoint);
         return json(200, shift);
       }
       const match = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/(acknowledge|resolve)$/.exec(request.url);

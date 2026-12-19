@@ -103,7 +103,9 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
     return `<label>GPS scenario<select id="at-sample">${samples.map(r=>`<option value="${r.sample}" ${s===r?'selected':''}>${esc(r.label)}</option>`).join('')}</select></label>
       ${map(s)}
       <div class="sf-line"><label class="sf-accept"><input type="checkbox" id="at-offline" ${offline?'checked':''}> Simulate offline</label>
-      ${button('clock',opLabel(session?'out':'in'),true)}</div>`;
+      ${button('clock',opLabel(session?'out':'in'),true)}</div>
+      ${session && !document.querySelector('a[data-view="scans"]')?.hidden && actor.id==='guard-'+actor.org?
+        '<div class="sf-actions"><a href="#scans">Open checkpoint scanner →</a></div>':''}`;
   }
   function draw() {
     const {assignment:a,events,session,complete,blocked}=m,guard=actor.role==='guard';

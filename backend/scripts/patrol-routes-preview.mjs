@@ -38,12 +38,12 @@ export function patrolRoutesPreview(shift,readForm,clock,register,sites,managers
     runs.set(p.id,{route:route.id,version:1,points:route.versions[0].points});
     p.routeVersion=1;
   }
-  function record(p,number) {
+  function record(p,number,scanId) {
     const run=runs.get(p.id);
     if(!run) return;
     const point=run.points[number-1];
     run.events??=[];
-    run.events.push({route:run.route,version:run.version,checkpoint:point.id,number,at:clock()});
+    run.events.push({route:run.route,version:run.version,checkpoint:point.id,number,at:clock(),scanId});
   }
   async function handle(req,json) {
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
@@ -142,5 +142,11 @@ export function patrolRoutesPreview(shift,readForm,clock,register,sites,managers
     commands.set(token,{receipt,hash});
     return result(receipt);
   }
-  return {handle,record};
+  function assigned(org,site,patrol) {
+    const r=routes.find(r=>r.org===org && r.site===site && r.patrol===patrol);
+    const run=r && runs.get(patrol);
+    if(!run || run.route!==r.id) return;
+    return {route:r.id,version:run.version,points:run.points};
+  }
+  return {handle,record,assigned};
 }

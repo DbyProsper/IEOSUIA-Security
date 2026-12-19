@@ -131,6 +131,20 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     return result(receipt);
   };
   handle.corrections=corrections.handle;
+  // Only a current, published assignment with an accepted clock-in on this handset can scan.
+  handle.patrolDuty=(g,now)=>{
+    const member=profiles.find(p=>p.g===g && p.actor.id===g.owner)?.member;
+    if(!member || member.org!==g.org) return;
+    const rows=events.filter(e=>e.org===g.org && e.site===g.site && e.member===member.id && e.status==='Accepted');
+    for(const a of roster(member,g.site,now)) {
+      if(a.problem || now<a.start || now>=a.end || corrections.applied(a.id) ||
+        rows.some(e=>e.assignment===a.id && e.op==='out')) continue;
+      const session=rows.find(e=>e.assignment===a.id && e.number===a.number && e.op==='in' &&
+        e.actor===g.owner && e.device===g.device && e.at<=now);
+      if(session) return {assignment:a.id,number:a.number,start:a.start,end:a.end,clockIn:session.id,
+        since:session.at,member:member.id,siteName:a.siteName};
+    }
+  };
   handle.timesheetSources=corrections.timesheetSources;
   return handle;
 }

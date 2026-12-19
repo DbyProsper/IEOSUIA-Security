@@ -3,14 +3,17 @@ import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {startOperationsPreview} from './operations-preview.mjs';
 import {serviceDate} from './contract-terms.mjs';
+import createOperationsExample from '../../web/public/operations/example.cjs';
 
-export async function startAttendanceDemo(port=53362,clock=Date.now) {
+export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=false) {
   const start=clock(),hour=new Date(start+7200000).getUTCHours();
   const midnight=Date.parse(serviceDate(start)+'T00:00:00+02:00');
   const slot=hour<6 || hour>=18?'night':hour>=16?'evening':'day';
   let planning=hour<6?midnight-1:start;
   const date=serviceDate(planning);
-  const server=await startOperationsPreview(port,undefined,()=>planning??clock());
+  const shift=createOperationsExample();
+  if(scanDemo) shift.scanDemo=true;
+  const server=await startOperationsPreview(port,shift,()=>planning??clock());
   const origin='http://127.0.0.1:'+server.address().port;
   planning=Date.parse(date+'T05:00:00+02:00');
   try {
