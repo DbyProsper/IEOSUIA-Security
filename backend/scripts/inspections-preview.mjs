@@ -1,5 +1,6 @@
-// SEC-034. Isolated, fictional shift. No device, file or location access.
-import { randomUUID } from 'node:crypto';
+// SEC-034. Fictional visits and evidence references only. No device or location access.
+import { createHash,randomUUID } from 'node:crypto';
+import { siteJournal } from './site-journal.mjs';
 
 const company = 'demo-company-a';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -19,7 +20,40 @@ export function approvedChecklists() {
   ];
 }
 
-export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = approvedChecklists()} = {}) {
+// The staffing register owns the site and company grants. Re-evaluate them for every request.
+function profile(staffing,id,now) {
+  const access=staffing.context(id,now);
+  if(!access) return;
+  const {actor,org,manager,scope}=access;
+  return {id,label:actor.label,company:org,manager,sites:scope.map(p=>p.site-1)};
+}
+
+function inspectionStore(path,actors,inspections,commands) {
+  if (!path) throw new Error('Local inspection journal path required');
+  const writers=new Map();
+  for (const {company:org,sites} of actors.filter(p=>p.manager)) for (const site of sites) {
+    const number=site+1;
+    const apply=({at,key,signature,record,event})=>{
+      const prior=inspections.get(record.id);
+      if(!uuid.test(key) || commands.has(key) || record.company!==org || record.site!==site ||
+          !record.id.startsWith('INS-'+org+'-'+number+'-') || event.at!==at ||
+          event.version!==(prior?.version??0)+1 || event.version!==record.version ||
+          event.state!==record.state || !uuid.test(event.requestId) ||
+          (prior && (prior.inspector!==record.inspector ||
+            JSON.stringify(prior.checklist)!==JSON.stringify(record.checklist))))
+        throw new Error('Invalid inspection history');
+      const receipt={id:record.id,version:event.version,requestId:event.requestId,
+        org,site,actor:event.actor,kind:event.kind,key};
+      inspections.set(record.id,{...record,history:[...(prior?.history??[]),event]});
+      commands.set(key,{signature,receipt});
+    };
+    const file=path+'.inspections-'+org+'-'+number+'.jsonl';
+    writers.set(org+'/'+site,siteJournal(file,org,number,apply,'inspections'));
+  }
+  return writers;
+}
+
+export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = approvedChecklists(),staffing,path} = {}) {
   const all = shift.sites.map((_,i) => i);
   const people = [
     {id:'supervisor-01',label:'Supervisor 01',sites:all.filter(i => [0,3].includes(i)),company},
@@ -27,12 +61,17 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
     {id:'manager-01',label:'Operations manager',sites:all,manager:true,company},
     {id:'manager-02',label:'Operations manager B',sites:[0],manager:true,company:'demo-company-b'},
   ];
-  shift.inspectionActors = people.filter(p => p.company === company).map(({id,label,sites,manager}) =>
-    ({id,label,sites:[...sites],manager:!!manager}));
+  shift.inspectionActors = staffing ? shift.staffingActors.map(p=>profile(staffing,p.id,clock()))
+    .filter(Boolean).sort((a,b)=>Number(a.manager)-Number(b.manager)) :
+    people.filter(p => p.company === company).map(({id,label,sites,manager}) =>
+      ({id,label,sites:[...sites],manager:!!manager}));
   const inspections = new Map(), commands = new Map();
+  const writers=staffing && inspectionStore(path,shift.inspectionActors,inspections,commands);
   return async (request,site,json) => {
     const requestId = randomUUID();
-    const fail = (status,error) => json(status,{error,requestId});
+    const fail = (status,error) => json(status,{error,requestId,...(staffing ? {code:({
+      400:'INVALID_COMMAND',403:'UNAVAILABLE',405:'METHOD_UNAVAILABLE',409:'REVIEW_LATEST',
+      413:'TOO_LARGE',503:'SAVE_UNCONFIRMED'})[status]??'INVALID_REQUEST'} : {})});
     const deny = () => fail(403,'Inspection unavailable for this session.');
     const invalid = () => fail(400,'Check the inspection details and try again.');
     const conflict = () => fail(409,'This record or shift has changed. Refresh before continuing.');
@@ -40,37 +79,48 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
     if (!post && request.method !== 'GET') return fail(405,'Method unavailable.');
     const form = post && await readForm(request,12288);
     if (form?.error) return fail(form.status,form.error);
-    const actor = people.find(p => p.company === company && p.id === request.headers['x-demo-actor'] && p.sites.includes(site));
-    if (!actor) return deny();
     const now = clock(), at = new Date(now).toISOString(), today = sastDay(now);
+    const actorId=request.headers['x-demo-actor'];
+    const actor = staffing ? profile(staffing,actorId,now) : people.find(p=>p.company===company && p.id===actorId);
+    if (!actor?.sites.includes(site)) return deny();
+    const writer=writers?.get(actor.company+'/'+site);
+    if(staffing && !writer) return deny();
     const scoped = row => row?.company === actor.company && row.site === site &&
       (actor.manager || row.inspector === actor.id);
-    const result = (receipt = null) => json(200,{requestId,shiftId:shift.shiftId,site,actor:actor.id,today,receipt,
+    const result = (receipt = null,replay=false) => json(200,{requestId,shiftId:shift.shiftId,site,actor:actor.id,today,receipt,
+      ...(staffing?{org:actor.company,replay}:{}),
       catalog,rows:[...inspections.values()].filter(scoped).reverse().map(row => ({
         ...row,actions:row.actions.map(a => ({...a,overdue:!a.resolution && a.due < today})),
       }))});
     if (!post) return result();
 
-    const input = form.input, key = request.headers['idempotency-key'];
-    if (!uuid.test(key ?? '') || !input || typeof input !== 'object' || Array.isArray(input)) return invalid();
-    if (input.shiftId !== shift.shiftId) return conflict();
+    const body = form.input, key = request.headers['idempotency-key'];
+    if (!uuid.test(key ?? '') || !body || typeof body !== 'object' || Array.isArray(body)) return invalid();
+    if (body.shiftId !== shift.shiftId) return conflict();
+    if (staffing && (body.org!==actor.company || body.site!==site)) return deny();
+    const {shiftId,...input}=body;
+    if (staffing) {delete input.org;delete input.site;}
     const {kind,id,version,checklist,planned,answers,evidence,comment,due,index} = input;
-    if (!['schedule','start','save','submit','review','verify'].includes(kind)) return invalid();
+    if (!['schedule','start','save','submit','review','verify'].includes(kind) && !(staffing && kind==='report')) return invalid();
     if (actor.manager === true ? !['review','verify'].includes(kind) : ['review','verify'].includes(kind)) return deny();
     const row = inspections.get(id);
     if (kind !== 'schedule' && !scoped(row)) return deny();
-    const signature = JSON.stringify([actor.company,site,actor.id,Object.entries(input).sort(([a],[b]) => a.localeCompare(b))]);
+    const signature = createHash('sha256').update(JSON.stringify([actor.company,site,actor.id,
+      Object.entries(input).sort(([a],[b]) => a.localeCompare(b))])).digest('hex');
     const prior = commands.get(key);
-    if (prior) return signature === prior.signature ? result(prior.receipt) : conflict();
+    if (prior) return signature === prior.signature ? result(prior.receipt,true) : conflict();
     if (commands.size >= 2000) return fail(409,'Demo shift full.');
-    const fields = (...names) => exact(input,['shiftId','kind','id','version',...names]);
+    const fields = (...names) => exact(input,['kind','id','version',...names]);
     const stamp = {by:actor.label,actor:actor.id,at};
     let next;
     if (kind === 'schedule') {
       const template = catalog.find(c => c.id === checklist);
-      if (!exact(input,['shiftId','kind','checklist','planned']) || !template || !date(planned) || planned < today) return invalid();
-      if ([...inspections.values()].filter(r => r.site === site).length >= 50) return fail(409,'Demo site full.');
-      next = {id:'INS-'+String(inspections.size+1).padStart(3,'0'),site,company,inspector:actor.id,
+      if (!exact(input,['kind','checklist','planned']) || !template || !date(planned) || planned < today) return invalid();
+      const count=[...inspections.values()].filter(r=>r.company===actor.company && r.site===site).length;
+      if (count >= 50) return fail(409,'Demo site full.');
+      const reference=staffing ? 'INS-'+actor.company+'-'+(site+1)+'-'+String(count+1).padStart(3,'0')
+        : 'INS-'+String(inspections.size+1).padStart(3,'0');
+      next = {id:reference,site,company:actor.company,inspector:actor.id,
         supervisor:actor.label,planned,checklist:structuredClone(template),state:'Scheduled',version:1,
         answers:template.items.map(() => ({outcome:'',finding:'',fix:''})),score:null,actions:[],history:[]};
     } else {
@@ -88,8 +138,8 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
             answers.some(a => !exact(a,['outcome','finding','fix']) || !['','Pass','Finding'].includes(a.outcome) ||
               (a.outcome === 'Finding' ? !(note(a.finding) && note(a.fix)) : a.finding !== '' || a.fix !== ''))) return invalid();
         next.answers = answers;
-        if (evidence && !row.evidence) next.evidence = {...stamp,site,company,
-          photo:'DEMO-PHOTO-'+row.id,gps:'DEMO-GPS-SITE-'+(site+1),simulated:true};
+        if (evidence && !row.evidence) next.evidence = {...stamp,site,company:actor.company,
+          photo:'DEMO-PHOTO-'+row.id,gps:staffing?'DEMO-GPS-'+row.id:'DEMO-GPS-SITE-'+(site+1),simulated:true};
         if (kind === 'submit') {
           if (!next.evidence || answers.some(a => !a.outcome)) return fail(400,'Complete all checks and attach demo evidence.');
           next.score = Math.round(100*answers.filter(a => a.outcome === 'Pass').length/answers.length);
@@ -109,12 +159,21 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
         if (!fields('comment','index') || !note(comment) || !Number.isInteger(index)) return invalid();
         const action = row.actions.find(a => a.index === index);
         if (!action || action.resolution) return conflict();
-        next.actions = row.actions.map(a => a === action ? {...a,resolution:{...stamp,comment}} : a);
+        if (kind==='report' && action.report) return conflict();
+        if (staffing && kind==='verify' && !action.report) return fail(409,'Wait for the supervisor to report the fix.');
+        const field=kind==='report'?'report':'resolution';
+        next.actions = row.actions.map(a => a === action ? {...a,[field]:{...stamp,comment}} : a);
         if (next.actions.every(a => a.resolution)) next.state = 'Remediated';
       }
     }
     const event = {...stamp,kind,requestId,version:next.version,state:next.state};
-    if (kind === 'verify') event.index = index;
+    if (kind === 'verify' || kind==='report') event.index = index;
+    if (writer) {
+      // Append the full new version before publishing it. Rebuild history and receipts on restart.
+      const {history,...record}=next;
+      if(!writer({at,key,signature,record,event})) return fail(503,'Inspection save unconfirmed. Check the register.');
+      return result(commands.get(key).receipt);
+    }
     next.history = [...next.history,event];
     const receipt = {id:next.id,version:next.version,requestId};
     // Copy-on-write. Preserve previous versions and original receipts inside the shift only.

@@ -1,12 +1,12 @@
 import {appendFileSync,readFileSync,statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
-// One local preview writer per company. These checks detect accidental damage.
+// One local preview writer per site journal. These checks detect accidental damage.
 // A file on the demo PC is not a production audit store.
 const limit=4*1024*1024;
 const digest=event=>createHash('sha256').update(JSON.stringify(event)).digest('hex');
 
-export function communicationsJournal(path,org,site,apply) {
+export function siteJournal(path,org,site,apply,subject) {
   let size=0,seq=0,prev=null,failed=false;
   try {
     const file=statSync(path);
@@ -23,7 +23,7 @@ export function communicationsJournal(path,org,site,apply) {
       seq++;
     }
   } catch(error) {
-    if(error.code!=='ENOENT') throw new Error('Preserve the site communications journal for review.');
+    if(error.code!=='ENOENT') throw new Error('Preserve the site '+subject+' journal for review.');
   }
   return change=>{
     if(failed) return false;

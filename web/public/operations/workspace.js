@@ -490,7 +490,7 @@ function sitePage(i) {
     (postActors ? '<section class="panel below">' + head('Buildings &amp; guard posts','posts/' + (i + 1),'View posts') + '</section>' : '') +
     (mapActors ? '<section class="panel below">' + head('Site map','maps/' + (i + 1),'View map') + '</section>' : '') +
     (communicationActors?.some(a=>a.sites.includes(i)) ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
-    (inspectionActors ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
+    (inspectionActors?.some(a=>a.sites.includes(i)) ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
     (visitorActors ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '') +
     (equipmentActors ? '<section class="panel below">' + head('Equipment custody','equipment/' + (i + 1),'View equipment') + '</section>' : '');
 }

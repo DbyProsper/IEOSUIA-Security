@@ -427,7 +427,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const messaging = notificationExample(shift);
   const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
   const outbox = outboxPreview(shift,readForm,drillClock,messaging);
-  const inspections = inspectionsPreview(shift,readForm,inspectionOptions);
   const visitors = visitorsPreview(shift,readForm,drillClock);
   const equipment = equipmentPreview(shift,readForm,drillClock);
   const reservations = new Map();
@@ -444,6 +443,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register);
   const postRows=postRegister(register);
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
+  const inspections = inspectionsPreview(shift,readForm,shift.siteInspectionDemo
+    ? {clock:drillClock,staffing,path:sosJournal} : inspectionOptions);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);
   const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references);
   const billingData=billingExample(portal.contracts);

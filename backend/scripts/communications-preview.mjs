@@ -1,6 +1,6 @@
 // SEC-032. Local training mailboxes only. No outbound adapter or real credentials.
 import {randomUUID} from 'node:crypto';
-import {communicationsJournal} from './communications-journal.mjs';
+import {siteJournal} from './site-journal.mjs';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const exact = (input,fields) => Object.keys(input).length === fields.length && fields.every(k => Object.hasOwn(input,k));
 
@@ -53,7 +53,7 @@ export function communicationsPreview(shift,readForm,scope) {
       entries.set(row.id,row);
     }
   }
-  const save=scope && communicationsJournal(scope.path,organization,scope.site,apply);
+  const save=scope && siteJournal(scope.path,organization,scope.site,apply,'communications');
   function project(row,actor) {
     if (row.organization !== actor.organization) return [];
     const {id,kind,text,author,at,direction,targets,version} = row;
