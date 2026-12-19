@@ -2,6 +2,7 @@ const api = document.querySelector('meta[name=operations-api]')?.content;
 let { sites, incidents, patrols } = api ? { sites: [], incidents: [], patrols: [] } : createOperationsExample();
 let loadState = api ? 'loading' : 'ready';
 let incidentTypes = [];
+let deskProfiles;
 let shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff;
 let evidenceActors, investigationActors, hasInvestigationReport;
 let sosEnabled,unmountDrill;
@@ -229,6 +230,21 @@ function renderPatrolRegister() {
   updateResults();
 }
 const logFilters = { query: '', status: '', priority: '', assignee: '' };
+async function renderSiteIncidents(requested) {
+  const root=document.createElement('div');
+  content.replaceChildren(root);
+  try {
+    const {mountDesk}=await import('./incident-desk.js');
+    if(root.isConnected) mountDesk(root,{api,shiftId,profiles:deskProfiles,requested,escapeText,badge,
+      bookProof,showBookDenial,snapshotDate,selectBook:actor=>{
+        bookActorId=actor.role==='operator'?'supervisor-'+actor.org:actor.id;
+        briefingScope=actor.site-1;
+        saveBookPreference();
+      }});
+  } catch {
+    root.innerHTML='<p role="alert">Site incidents unavailable. Refresh the page to try again.</p>';
+  }
+}
 function renderIncidentLog() {
   content.innerHTML = '<section class="panel">' + head('Current incidents', 'activity', 'View activity') +
     '<form class="log-filters" role="search" aria-label="Find incidents">' +
@@ -1387,6 +1403,12 @@ function render() {
   if (siteIndex !== null) document.querySelector('#title').textContent = sites[siteIndex].name;
   if (savedReport) document.querySelector('#title').textContent = 'Saved shift handover';
   if (casePage) document.querySelector('#title').textContent = 'Incident case';
+  const scopedDesk=deskProfiles && (requested==='incidents' || /^incidents\/(new|INC-\d{4,})$/.test(requested));
+  if(scopedDesk) {
+    document.querySelector('#title').textContent=requested==='incidents/new'?'Log incident':'Site incidents';
+    if(requested!=='incidents/new') document.querySelector('#new-incident').hidden=false;
+  }
+  if(deskProfiles && requested==='incidents/samples') document.querySelector('#title').textContent='Control room examples';
   if (requested === 'investigations/report') document.querySelector('#title').textContent = 'Follow-up report';
   document.title = document.querySelector('#title').textContent + ' · IEOSUIA Security';
   document.querySelectorAll('[data-view]').forEach(link => {
@@ -1444,7 +1466,9 @@ function render() {
   if (siteIndex !== null) content.innerHTML = sitePage(siteIndex);
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
-  if (gallery) renderEvidencePage(gallery[1]);
+  if (scopedDesk) renderSiteIncidents(requested);
+  else if(deskProfiles && requested==='incidents/samples') renderIncidentLog();
+  else if (gallery) renderEvidencePage(gallery[1]);
   else if (casePage) renderIncidentCase(requested.slice('incidents/'.length));
   else if (view === 'incidents') renderIncidentLog();
   if (view === 'board') renderIncidentBoard();
@@ -2636,6 +2660,14 @@ function applyShift(shift) {
   }
   ({ sites, incidents, patrols, incidentTypes, shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff, evidenceActors } = shift);
   document.querySelector('a[data-view="occurrence-book"]').hidden = !bookActors;
+  deskProfiles=shift.deskProfiles;
+  if(deskProfiles && !document.querySelector('#desk-styles')) {
+    const link=document.createElement('link');
+    link.id='desk-styles';
+    link.rel='stylesheet';
+    link.href='./incident-desk.css';
+    document.head.append(link);
+  }
   document.querySelector('a[data-view="occurrence-book"]').toggleAttribute('data-duty',Boolean(shift.bookDemo));
   if(shift.handover?.relief && !document.querySelector('#handover-styles')) {
     const link=document.createElement('link');
@@ -2873,6 +2905,7 @@ const fields = form.querySelector('fieldset');
 const intakeStatus = document.querySelector('#intake-status');
 let draftKey;
 document.querySelector('#new-incident').addEventListener('click', () => {
+  if(deskProfiles) { location.hash='incidents/new'; return; }
   form.reset();
   form.elements.site.replaceChildren(new Option('Choose a site', ''), ...sites.map((site, i) => new Option(site.name, String(i))));
   const siteIndex = routedSite();

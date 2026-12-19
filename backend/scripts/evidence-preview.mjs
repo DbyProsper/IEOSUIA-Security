@@ -9,7 +9,7 @@ const samples = new Map([
 ]);
 const commandKey = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-function snapshot(incident, site, sample, at) {
+export function snapshot(incident, site, sample, at) {
   const lines = ['IEOSUIA Security · DEMO ONLY', samples.get(sample), incident.id + ' · ' + incident.name, site, 'Captured ' + at];
   if (sample === 'quarantine') lines.push('Harmless test fixture for a simulated blocked result.');
   if (sample === 'summary') lines.push('Logged ' + incident.loggedAt, 'Priority ' + incident.priority,

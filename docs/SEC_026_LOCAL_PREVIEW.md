@@ -1,4 +1,27 @@
-# SEC-026 incident assignment preview
+# SEC-026 incident management
+
+## Site incidents on DELL, 19 December 2026
+
+This local checkpoint follows [SEC-026](PROJECT_FEATURE_INVENTORY.md#sec-026-incident-reporting-and-categorization) and the incident lifecycle in the [developer brief](../IEOSUIA_Security_Developer_Handover/IEOSUIA_SECURITY_MASTER_DEVELOPER_BRIEF.md). Codex implemented and tested the preview. The scoped PM helper was unavailable on DELL. The 11 December planning snapshot cannot confirm live status. No PM records changed. Independent review and runtime acceptance remain pending.
+
+### Try the workflow
+
+Run `node backend/scripts/incident-desk-demo.mjs` and open the [Northbank door alarm](http://127.0.0.1:53371/#incidents/INC-1001). The server starts with two Northbank cases and one Westgate case. Use fictional details only. A reload retains changes while restarting the demo resets them.
+
+1. Use **Operator · A**. Select **Triage incident**, enter an assessment and submit. Assign the case to **Operator · A** with a reason.
+2. Optionally change severity or select **Escalate emergency**. A Critical report or escalation creates one linked simulated control room alert. The alert has its own acknowledgment. There is no dispatch.
+3. Start the investigation. Attach and confirm the demo timeline, then record the resolution. Check that the case stays on the site handover until closure.
+4. Switch to **Supervisor · A**, review the timeline and resolution, choose **Close incident**, enter the reason and check the witness box. Refresh and inspect the status history.
+
+### Scope and checks
+
+- The site register uses `/api/preview/operations/site-incidents`. It checks demo actor, organization, site and shift, with duty and device checks for guards. The server records the case reference, timestamp, actor, changes to status, severity and assignment, reasons and request reference. It rejects unsupported fields including client-supplied time and GPS.
+- Preview policy allows desk operators and supervisors to triage and assign or reassign a site operator or guard before investigation. Only the assignee can investigate, attach the timeline and resolve. A different supervisor must witness closure. Critical severity stays in effect after escalation.
+- The timeline is a server-generated example with a SHA-256 digest. Real evidence custody under SEC-027, authenticated identities and durable database records remain outstanding. Switching demo roles exercises workflow rules only. The older board, activity, reports and control room examples still use the earlier sample cases. Private site narratives stay out of the shared operations snapshot.
+- All five incident desk tests passed. The full `node --test backend/scripts/*.test.mjs` run passed 406 tests with no failures or skips. Checks included unauthorized transitions, wrong site, fabricated fields, replay, concurrent saves, escalation and handover changes.
+- In the in-app browser, Codex checked desktop and phone-width layouts, logged INC-1004, changed severity, triaged, assigned and escalated it, verified ALT-003 and the handover, then investigated, attached the timeline and resolved. Closure required the supervisor confirmation and survived reload at version 9. Site switching separated the registers and an off-duty guard was denied access. Two tabs edited INC-1005 at version 1. The stale save was blocked and refresh showed only the accepted triage at version 2.
+
+## Earlier incident assignment preview
 
 DELL, 14 December 2026. Codex implemented and tested this checkpoint in the local Security interface chat. The configured Project Manager helper was absent on DELL. Live status was unavailable, no PM record changed and no independent review took place.
 

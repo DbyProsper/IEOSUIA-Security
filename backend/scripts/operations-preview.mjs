@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import {bookAccessError,bookNumber,prepareSiteBooks,redactedBook} from './occurrence-book-preview.mjs';
 import {siteHandovers} from './shift-handovers-preview.mjs';
+import {incidentDesk} from './incident-desk-preview.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -168,6 +169,8 @@ const assets = new Map([
   ['workspace.css', 'text/css'],
   ['shift-handovers.js','text/javascript'],
   ['shift-handovers.css','text/css'],
+  ['incident-desk.js','text/javascript'],
+  ['incident-desk.css','text/css'],
   ['workspace.js', 'text/javascript'],
   ['evidence.js', 'text/javascript'],
   ['investigations.js', 'text/javascript'],
@@ -479,8 +482,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   }
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
     active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,evaluate:sla.evaluate});
-  const handleBook=occurrenceBook(shift,drillClock,{handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
-    sos,alerts,sla,roster:schedule.timesheetRoster});
+  const access={handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
+    sos,alerts,sla,roster:schedule.timesheetRoster};
+  const handleBook=occurrenceBook(shift,drillClock,access);
+  if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -527,6 +532,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/zones') return zones(request,json);
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
+    if (access.desk && request.url === api+'/site-incidents') return access.desk.handle(request,json);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
     if (request.url === api + '/response-drill') return responses.handle(request,json);
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
@@ -609,6 +615,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
         return json(200, shift);
       }
       if (request.url === api + '/incidents') {
+        if(access.desk) return json(403,{error:'Use the site incident register'});
         const key = request.headers['idempotency-key'];
         if (typeof key !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
           return json(400, { error: 'Invalid submission key' });

@@ -10,7 +10,8 @@ const fields={
 };
 
 // SEC-025. Keep packages and staff notes out of the general demo shift and browser snapshots.
-export function siteHandovers(shift,{sos,alerts,sla,roster}) {
+export function siteHandovers(shift,access) {
+  const {sos,alerts,sla,roster}=access;
   const receipts=new Map(),sites=new Map();
   const staff=shift.bookActors.filter(a=>a.canWrite);
   // A site-only reviewer can cover an incoming handover, without a handset or book permissions.
@@ -39,6 +40,7 @@ export function siteHandovers(shift,{sos,alerts,sla,roster}) {
     }));
     const items=[
       ...[...drills,...queue,...sla.openAt(org,site)].map(row=>({...row,site:location})),
+      ...(access.desk?.outstanding(org,site)??[]),
       ...current.items.filter(i=>!i.id.startsWith('ALT-'))
     ];
     const digest=createHash('sha256').update(JSON.stringify({shiftId,org,site,assignment,items})).digest('hex');

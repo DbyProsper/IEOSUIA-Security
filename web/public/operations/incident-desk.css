@@ -1,0 +1,73 @@
+.ic-desk {font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.ic-desk [hidden],.ic-desk [role=alert]:empty,.ic-saved:empty {display:none}
+.ic-desk h2 {font-size:18px;letter-spacing:-.025em}
+.ic-desk small,.ic-caption {display:block;font-size:12px;color:var(--muted)}
+.ic-bar,.ic-line,.ic-buttons {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ic-bar {padding:15px 20px;margin-bottom:18px;gap:16px 24px}
+.ic-bar>div {flex:1 1 auto}
+.ic-bar>label {width:220px}
+.ic-bar .case-link,.ic-buttons .case-link {font-size:14px}
+.ic-desk label {display:grid;gap:5px;font-size:13px;font-weight:600}
+.ic-desk select,.ic-desk textarea {border:1px solid #b9c9bf;border-radius:6px;color:inherit;padding:9px;background:white;min-width:0;min-height:42px;font-family:inherit;font-weight:400;font-size:14px}
+.ic-desk textarea {resize:vertical;line-height:1.5}
+.ic-desk button {min-height:42px}
+.ic-desk button:disabled {opacity:.6;cursor:default}
+.ic-grid {display:grid;grid-template-columns:minmax(265px, .8fr) minmax(0,1.75fr);gap:18px;align-items:start}
+.ic-grid>* {min-width:0}
+.ic-line {justify-content:space-between}
+.ic-queue>.ic-line {padding:14px 16px}
+.ic-queue select {padding:6px;min-height:36px;font-size:13px}
+.ic-cases {max-height:64vh;overflow:auto}
+.ic-cases button {text-align:left;display:block;width:100%;background:white;border:0;border-top:1px solid var(--line);padding:15px 18px}
+.ic-cases button:hover {background:#f6f9f5}
+.ic-cases button[aria-current=true] {box-shadow:inset 4px 0 var(--green);background:#edf6ee}
+.ic-desk .ic-cases button:focus-visible {outline-offset:-4px}
+.ic-cases strong {display:block;font-size:16px;margin:4px 0}
+.ic-id {font-weight:650;letter-spacing:.045em;color:var(--green);font-size:12px}
+.ic-caption {margin:12px 4px}
+.ic-card,.ic-history,.ic-blank {padding:22px}
+.ic-card:focus,.ic-saved:focus {outline-offset:2px;outline-color:var(--green)}
+.ic-card h2 {font-size:22px;margin:4px 0}
+.ic-desk .pill {font-size:12px}
+.ic-report,.ic-history p {white-space:pre-wrap}
+.ic-report {margin:14px 0;background:#f5f7f3;border-radius:6px;padding:12px 14px}
+.ic-progress {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:0;margin:20px 0;list-style:none;font-size:12px}
+.ic-progress li {padding-top:6px;color:var(--muted);border-top:5px solid #e2e9e1}
+.ic-progress .done {border-color:#6da886;color:var(--green)}
+.ic-progress [aria-current] {font-weight:700;border-color:var(--green)}
+.ic-help {margin:12px 0;color:var(--muted)}
+.ic-risk,.ic-saved {border-radius:6px;padding:11px 14px;margin-bottom:14px;background:#fff0e9;color:#883d28}
+.ic-risk a {font-weight:600;text-decoration:underline}
+.ic-saved {color:#205632;background:#e3f2df}
+.ic-buttons button {font-size:13px}
+.ic-desk .ic-risk-btn {color:#913921;border-color:#e4b6a6}
+.ic-danger {background:#a33522}
+.ic-create {max-width:720px;margin:auto}
+.ic-desk fieldset {display:grid;gap:15px;min-width:0;border:none;padding:14px 0 0;margin:0;border-top:1px solid var(--line)}
+.ic-desk .ic-confirm {display:flex;gap:10px;align-items:start;font-weight:400}
+.ic-confirm input {width:19px;height:19px;accent-color:var(--green);flex:none}
+.ic-desk [role=alert] {margin-top:12px;color:#903421}
+.ic-card details {margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:6px}
+.ic-card summary {cursor:pointer;color:var(--green);font-weight:600}
+.ic-card pre {white-space:pre-wrap;font-size:12px}
+.ic-history {margin-top:16px}
+.ic-history ol {padding:0 0 0 8px;margin:16px 0 0;list-style:none}
+.ic-history li {position:relative;border-left:2px solid var(--line);padding:0 0 18px 20px}
+.ic-history li:last-child {padding-bottom:0;border-color:transparent}
+.ic-history li::before {content:"";position:absolute;top:5px;left:-6px;width:10px;height:10px;border-radius:50%;background:#89ab94}
+.ic-history li:first-child::before {background:var(--green)}
+.ic-delta {font-size:13px;color:var(--green);margin:4px 0}
+@media(max-width:1120px) {
+  .ic-progress {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px}
+}
+@media(max-width:940px) {
+  .ic-grid {grid-template-columns:minmax(0,1fr);gap:4px}
+  .ic-cases {max-height:190px}
+  .ic-cases button {padding:10px 16px}
+  .ic-bar {gap:12px}
+  .ic-bar>label {width:100%}
+  .ic-card,.ic-history,.ic-bar {padding:15px}
+  .ic-bar>div {min-width:100%}
+  .ic-buttons button {min-height:44px}
+  .ic-queue select {min-height:42px}
+}
