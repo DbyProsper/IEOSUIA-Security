@@ -7,7 +7,7 @@ let shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActo
 let evidenceActors, investigationActors, hasInvestigationReport;
 let sosEnabled,unmountDrill,sosProfiles;
 let alertsEnabled,alertProfiles,unmountAlerts;
-let responsesEnabled,unmountResponses;
+let responsesEnabled,responseProfiles,unmountResponses;
 let communicationActors,unmountCommunications;
 let streamProfiles,unmountStream;
 let inspectionActors;
@@ -580,7 +580,8 @@ function briefingList(items, note, link = false) {
   return (note ? '<p class="briefing-message">' + escapeText(note) + '</p>' : '') +
     (items.length ? '<ul class="briefing-list">' + items.map(item => item.history ? occurrenceItem(item, link) :
       '<li><div><strong>' + escapeText(item.id + ' · ' + item.name) + '</strong><p class="meta">' +
-      escapeText(item.site + ' · ' + item.state) + '</p>' + (item.assignee ? ownerLabel(item) : '') + '</div>' +
+      escapeText(item.site + ' · ' + item.state) + '</p>' + (item.response?'<p>'+escapeText(item.response)+'</p>':'') +
+      (item.assignee ? ownerLabel(item) : '') + '</div>' +
       badge(item.priority, item.priority === 'High' ? 'high' : item.priority === 'Medium' ? 'warn' : '') + '</li>').join('') +
       '</ul>' : '<p class="meta">No open items for this briefing.</p>');
 }
@@ -2175,7 +2176,7 @@ async function renderResponses() {
   try {
     if (!responsesEnabled) throw new Error();
     const {mountResponses} = await import('./responses.js');
-    if (root.isConnected) unmountResponses = mountResponses(root,{api,shiftId,sites,escapeText,badge,icon,drawMap});
+    if (root.isConnected) unmountResponses = mountResponses(root,{api,shiftId,sites,escapeText,badge,icon,drawMap,profiles:responseProfiles});
   } catch {
     root.innerHTML = '<p role="alert">Response drill unavailable. <button class="filter" id="refresh-shift">Retry</button></p>';
   }
@@ -2748,6 +2749,7 @@ function applyShift(shift) {
   alertsEnabled = shift.alertQueue === true;
   alertProfiles = shift.alertProfiles;
   responsesEnabled = shift.responseDrill === true;
+  responseProfiles = shift.responseProfiles;
   communicationActors = shift.communicationActors;
   streamProfiles = shift.streamProfiles;
   inspectionActors = shift.inspectionActors;

@@ -36,7 +36,8 @@ export function mountHandover(root,initial,actor,tools) {
     const linked=item.source?.startsWith('INC-')?' · Linked to '+esc(item.source):'';
     return `<li class="ho-item ${item.sos?'ho-critical':''}"><div>
       <label>${editable?`<input type="checkbox" name="item" value="${i}" form="ho-sign">`:''}
-        <span><strong>${esc(item.id)} · ${esc(name)}</strong><small>${esc(item.state)}${item.assignee?' · '+esc(item.assignee):''}${linked}</small></span>
+        <span><strong>${esc(item.id)} · ${esc(name)}</strong><small>${esc(item.state)}${item.assignee?' · '+esc(item.assignee):''}${linked}</small>
+          ${item.response?`<small>${esc(item.response)}</small>`:''}</span>
       </label>${item.priority?badge(item.priority,['High','Critical'].includes(item.priority)?'high':'warn'):''}</div>
       ${item.history?`<ul class="briefing-list">${occurrenceItem(item,!relief)}</ul>`:''}
       ${item.sos?'<p>Review this open SOS separately. Signing leaves the drill and alert active.</p>':''}</li>`;

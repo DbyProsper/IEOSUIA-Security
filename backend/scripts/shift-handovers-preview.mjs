@@ -38,6 +38,7 @@ export function siteHandovers(shift,access) {
     const inbox=alerts.forSite?.(org,site)??alerts;
     const queue=inbox.list().filter(r=>r.site===site && r.state!=='Resolved').map(r=>({
       id:r.id,name:r.name,priority:r.priority,state:r.state,version:r.version,source:r.source,
+      ...(r.response?.responder?{response:r.response.reference+' · '+r.response.responder+' · '+r.response.state.replaceAll('_',' ').toLowerCase()}:{}),
       assignee:inbox.people.find(p=>p.id===r.owner)?.label,sos:r.source.startsWith('SOS-')
     }));
     const items=[

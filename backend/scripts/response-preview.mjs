@@ -1,4 +1,7 @@
-// SEC-031. In-memory training state only. No external adapters or position collection.
+import {randomUUID} from 'node:crypto';
+import {responseJournal} from './response-journal.mjs';
+
+// SEC-031 training only. No external adapters or position collection.
 const responders = [
   {id:'responder-01',label:'Responder 01',region:'West',delayed:true},
   {id:'responder-02',label:'Responder 02',region:'East'},
@@ -12,10 +15,32 @@ const progress = {
 };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-export function responsePreview(shift,readForm,alerts) {
+export function siteResponses(shift,readForm,alerts,clock,path) {
+  if(!path) throw new Error('Local drill journal path required');
+  const boards=new Map();
+  shift.responseProfiles=[];
+  for(const {org,site} of shift.alertProfiles.filter(p=>p.supervisor)) {
+    const queue=alerts.forSite(org,site-1);
+    const team=responders.filter(p=>!p.revoked && p.region===regionOf(site-1))
+      .map(p=>({...p,id:p.id+'-'+org,label:p.label+' · '+org}));
+    const journal=responseJournal(path+'.responses-'+org+'.jsonl',org,site);
+    const board=responsePreview(shift,readForm,queue,{org,site,team,clock,journal});
+    for(const {id,label} of [...queue.people,...team]) {
+      boards.set(id,board);
+      shift.responseProfiles.push({id,label,org,site});
+    }
+  }
+  return {handle(request,json) {
+    const board=boards.get(request.headers['x-demo-actor']);
+    return board?board.handle(request,json):json(403,{code:'UNAVAILABLE',requestId:randomUUID()});
+  }};
+}
+
+export function responsePreview(shift,readForm,alerts,scope) {
   shift.responseDrill = true;
   const records = new Map(), receipts = new Map();
-  const team = responders.filter(p => !p.revoked);
+  const team = scope?.team ?? responders.filter(p => !p.revoked);
+  const clock = scope?.clock ?? Date.now;
   const people = [...alerts.people,...team].map(({id,label}) => ({id,label}));
   let number = 0;
   function available(person,alert) {
@@ -33,10 +58,13 @@ export function responsePreview(shift,readForm,alerts) {
   async function handle(request,json) {
     const id = request.headers['x-demo-actor'];
     const actor = [...alerts.people,...team].find(p => p.id === id);
-    const deny = () => json(403,{error:'Unavailable for this demo user or region.'});
-    const conflict = () => json(409,{error:'Review the current alert and response status.'});
+    const requestId=randomUUID();
+    const fail=(status,code,error)=>json(status,scope?{code,requestId}:{error});
+    const deny = () => fail(403,'UNAVAILABLE','Unavailable for this demo user or region.');
+    const conflict = () => fail(409,'REVIEW_LATEST','Review the current alert and response status.');
+    const invalid = () => fail(400,'INVALID_COMMAND','Invalid response command.');
     if (!actor) return deny();
-    const result = (receipt = null) => {
+    const result = (receipt = null,replay=false) => {
       const rows = [];
       for (const alert of alerts.list()) {
         const last = records.get(alert.id);
@@ -54,23 +82,27 @@ export function responsePreview(shift,readForm,alerts) {
       }
       rows.sort((a,b) => Number(b.active)-Number(a.active) || Number(!b.state)-Number(!a.state) ||
         ['Critical','High','Medium','Low'].indexOf(a.priority)-['Critical','High','Medium','Low'].indexOf(b.priority));
-      return json(200,{shiftId:shift.shiftId,revision:alerts.revision,actor:id,people,rows,receipt});
+      const archive=scope?.journal.prior.filter(r=>!actor.region || r.responder===id).slice(0,10);
+      return json(200,{shiftId:shift.shiftId,revision:alerts.revision,actor:id,people,rows,receipt,
+        ...(scope?{org:scope.org,site:scope.site,requestId,replay,archive}:{})});
     };
     if (request.method === 'GET') return result();
-    if (request.method !== 'POST') return json(405,{error:'Method unavailable'});
+    if (request.method !== 'POST') return fail(405,'METHOD_UNAVAILABLE','Method unavailable');
     const {input,status,error} = await readForm(request,2048);
-    if (error) return json(status,{error});
+    if (error) return fail(status,'INVALID_COMMAND',error);
     const key = request.headers['idempotency-key'];
     const {shiftId,alertId,alertVersion,version,action,target} = input ?? {};
     if (!uuid.test(key ?? '') || typeof shiftId !== 'string' || typeof alertId !== 'string' ||
         !Number.isSafeInteger(version) || version < 0 || !Number.isSafeInteger(alertVersion) || alertVersion < 1 ||
         !['assign','cancel','accept','depart','arrive','resolve'].includes(action) ||
-        typeof target !== 'string' || (action === 'assign') !== !!target || Object.keys(input).length !== 6)
-      return json(400,{error:'Invalid response command.'});
+        typeof target !== 'string' || (action === 'assign') !== !!target || Object.keys(input).length !== (scope?9:6))
+      return invalid();
+    if(scope && (input.org!==scope.org || input.site!==scope.site)) return deny();
+    if(scope && input.commandId!==key) return invalid();
     if (shiftId !== shift.shiftId) return conflict();
     const signature = JSON.stringify([shiftId,id,alertId,alertVersion,version,action,target]);
     const prior = receipts.get(key);
-    if (prior) return prior.signature === signature ? result(prior.receipt) : conflict();
+    if (prior) return prior.signature === signature ? result(prior.receipt,true) : conflict();
     const alert = alerts.list().find(a => a.id === alertId);
     const last = records.get(alertId);
     if (!alert || (actor.region && (last?.responder !== id || actor.region !== regionOf(alert.site)))) return deny();
@@ -83,7 +115,7 @@ export function responsePreview(shift,readForm,alerts) {
       const person = team.find(p => p.id === target);
       if (!person || person.region !== regionOf(alert.site) || alert.owner !== id) return deny();
       if (!assign || !available(person,alert)) return conflict();
-      reference = 'RSP-' + String(++number).padStart(3,'0');
+      reference = (scope?'RSP-'+scope.org+'-':'RSP-') + String(number+1).padStart(3,'0');
       state = 'REQUESTED';
     } else if (action === 'cancel') {
       if (!actor.supervisor && alert.owner !== id) return deny();
@@ -96,10 +128,15 @@ export function responsePreview(shift,readForm,alerts) {
     }
     const responder = target || last.responder;
     const active = !!progress[state];
-    const event = {reference,responder,actor:id,at:new Date().toISOString(),state,version:version+1,alertVersion};
-    records.set(alertId,{...event,active,history:[...(last?.history ?? []),event]});
-    alerts.publishResponse(alertId,{reference,state,active,version:event.version},event);
+    const trace=scope?{org:scope.org,site:scope.site,shiftId,requestId,action,
+      from:action==='assign'?null:last.state}:{};
+    const event = {...trace,reference,responder,actor:id,at:new Date(clock()).toISOString(),state,version:version+1,alertVersion};
     const receipt = {key,alertId,...event};
+    if(scope && !scope.journal.append(receipt)) return fail(503,'RECEIPT_UNAVAILABLE');
+    if(action==='assign') number++;
+    records.set(alertId,{...event,active,history:[...(last?.history ?? []),event]});
+    alerts.publishResponse(alertId,{reference,state,active,version:event.version,
+      ...(scope?{at:event.at,responder:team.find(p=>p.id===responder).label}:{})},event);
     receipts.set(key,{signature,receipt});
     return result(receipt);
   }

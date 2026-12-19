@@ -7,6 +7,17 @@
 .responses button:hover:not(:disabled) {filter:brightness(.95)}
 .responses :disabled {opacity:.6;cursor:default}
 .rd-info {color:var(--muted);font-size:13px;margin:14px 0 20px}
+#rd-site:empty {display:none}
+#rd-site {color:var(--rail);margin-right:6px}
+#rd-archive:not(:empty) {margin-top:18px}
+#rd-archive>.panel {padding:16px 20px}
+#rd-archive summary {font-weight:600;color:var(--green);cursor:pointer}
+#rd-archive p {margin:10px 0}
+#rd-archive details details {border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.responses dialog {width:min(420px,calc(100% - 32px))}
+.responses dialog label {display:grid;gap:8px;font-weight:600}
+.responses dialog select {background:white;border:1px solid #cbd8cf;color:#203f32;border-radius:7px;padding:10px;font:inherit;min-width:0}
+.rd-buttons {flex-wrap:wrap}
 #rd-feedback:not(:empty) {padding:10px 14px;background:#e5efe1;color:#254931;border-radius:7px;margin-bottom:14px}
 #rd-board {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(360px,1fr);align-items:start;gap:18px}
 .rd-case {overflow:hidden}

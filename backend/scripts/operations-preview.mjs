@@ -11,7 +11,7 @@ import { investigationPreview } from './investigation-preview.mjs';
 import { sosPreview } from './sos-preview.mjs';
 import {siteSos} from './site-sos-preview.mjs';
 import { alertsPreview,siteAlerts } from './alerts-preview.mjs';
-import { responsePreview } from './response-preview.mjs';
+import { responsePreview,siteResponses } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
 import { outboxPreview } from './outbox-preview.mjs';
@@ -416,7 +416,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   }
   const stream = eventStreamPreview(shift,readForm,sessions);
   const alerts = shift.siteAlertDemo?siteAlerts(shift,readForm,drillClock):alertsPreview(shift,readForm,stream.announce);
-  const responses = !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
+  const responses = shift.siteResponseDemo ? siteResponses(shift,readForm,alerts,drillClock,sosJournal)
+    : !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
   const communications = communicationsPreview(shift,readForm);
   const messaging = notificationExample(shift);
   const notifications = notificationsPreview(shift,readForm,drillClock,messaging);

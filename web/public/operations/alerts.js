@@ -80,7 +80,8 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
     rows.innerHTML = visible.map(a => `<button class="aq-row" data-id="${esc(a.id)}" aria-pressed="${a.id === selected}">
       <span>${badge(a.priority,tone(a.priority))} ${esc(a.id)} <time>${clock(a.at)}</time></span>
       <strong>${esc(a.name)}</strong>${esc(sites[a.site].name)}
-      <span class="aq-line">${esc(a.state)} · ${esc(label(a.owner))}</span></button>`).join('') ||
+      <span class="aq-line">${esc(a.state)} · ${esc(label(a.owner))}</span>
+      ${a.response?.responder?`<span class="aq-line">${esc(a.response.responder)} · ${esc(a.response.state.replaceAll('_',' ').toLowerCase())}</span>`:''}</button>`).join('') ||
       '<p class="empty-list">No alerts in this view.</p>';
   }
   function actions(a) {
@@ -104,9 +105,11 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
     const link = byId('response');
     if (!responsesEnabled || !link || !a || (!a.acknowledgedAt && !a.response)) return;
     const state = a.response ? ' · ' + a.response.state.replaceAll('_',' ').toLowerCase() : '';
-    link.innerHTML = '<a class="case-link" href="#responses/' + esc(a.id) + '/' + esc(actor) +
+    const r=a.response;
+    link.innerHTML = (r?.responder?`<p>${esc(r.reference)} · ${esc(r.responder)} · ${clock(r.at)} SAST</p>`:'') +
+      '<a class="case-link" href="#responses/' + esc(a.id) + '/' + esc(actor) +
       '">Response drill' + esc(state) + ' →</a>' +
-      (a.response?.active ? '<p>Finish or cancel the drill before resolving this alert.</p>' : '');
+      (r?.active ? '<p>Complete the response before resolving this alert.</p>' : '');
   }
   function renderDetail() {
     const a = current();
