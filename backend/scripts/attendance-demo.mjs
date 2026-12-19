@@ -13,7 +13,8 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
   const date=serviceDate(planning);
   const shift=createOperationsExample();
   if(scanDemo) shift.scanDemo=true;
-  shift.escalationDemo=scanDemo==='escalations';
+  if(scanDemo==='book') shift.bookDemo=true;
+  shift.escalationDemo=scanDemo==='escalations' || shift.bookDemo===true;
   if(scanDemo==='runs' || shift.escalationDemo) {
     shift.runDemo=true;
     for(const patrol of shift.patrols.filter(p=>p.state==='In progress')) {

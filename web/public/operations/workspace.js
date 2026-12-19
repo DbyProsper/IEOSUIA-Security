@@ -591,15 +591,29 @@ function briefingPanel(scope) {
 function siteBriefingUrl(site) {
   return api + '/occurrence-book/' + (site + 1) + '/briefing';
 }
+async function bookProof(actor,body,key) {
+  if(actor.role!=='guard') return {};
+  const {appProof}=await import('./device-proof.js');
+  return appProof(shiftId,actor,body??null,key);
+}
+function showBookDenial(view,actor,code) {
+  const duty=actor.role==='guard' && code==='DUTY_REQUIRED';
+  view.innerHTML='<div class="book-empty" role="alert"><h3>'+(duty?'Clock in to open this site’s records':'Access unavailable')+'</h3><p>'+
+    (duty?'Use your assigned demo handset and active shift.':'Check the site profile and device before refreshing.')+'</p>'+
+    (duty?'<a class="case-link" href="#attendance">Open attendance →</a>':'')+'</div>';
+  if(duty) view.querySelector('a').onclick=()=>{attendanceProfile=actor.id;};
+}
 async function fetchBriefing(site, actor, command) {
   const options = {headers:{'X-Demo-Actor':actor.id}, cache:'no-store', signal:AbortSignal.timeout(8000)};
   if (command) {
     options.method = 'POST';
     options.headers['Content-Type'] = 'application/json';
+    options.headers['Idempotency-Key'] = command.commandId;
     options.body = JSON.stringify(command);
   }
+  Object.assign(options.headers,await bookProof(actor,command,command?.commandId));
   const response = await fetch(siteBriefingUrl(site), options);
-  if (!response.ok) throw Object.assign(new Error('Site briefing unavailable'), {status:response.status});
+  if (!response.ok) throw Object.assign(new Error('Site briefing unavailable'), {status:response.status,code:(await response.json()).code});
   const result = await response.json();
   if (result.shiftId !== shiftId || result.site !== site || result.actor !== actor.id ||
       !Array.isArray(result.items) || !Array.isArray(result.records) || !result.staff?.includes(actor.label)) {
@@ -620,8 +634,9 @@ function setupBriefings() {
     bookActorId = profile.value;
     const actor = bookActors.find(row => row.id === bookActorId);
     locationField.replaceChildren(...actor.sites.map(site => new Option(sites[site].name,site)));
-    if (actor.canWrite) locationField.add(new Option('All sites · incidents and alerts only','all'));
-    if (!actor.sites.includes(briefingScope) && !(actor.canWrite && briefingScope === 'all')) {
+    const allowAll=actor.canWrite && !actor.role;
+    if (allowAll) locationField.add(new Option('All sites · incidents and alerts only','all'));
+    if (!actor.sites.includes(briefingScope) && !(allowAll && briefingScope === 'all')) {
       briefingScope = actor.sites[0];
     }
     locationField.value = String(briefingScope);
@@ -662,7 +677,8 @@ function setupBriefings() {
         view.querySelector('#review-briefing').focus();
       }
       briefingNotice = null;
-    } catch {
+    } catch (error) {
+      if(error.status===403) return showBookDenial(view,actor,error.code);
       view.innerHTML = '<p class="panel empty-list" role="alert">Site briefing unavailable. Refresh the shift before reviewing.</p>';
     }
   }
@@ -1022,13 +1038,17 @@ function renderOccurrenceBook() {
     content.innerHTML = '<p role="status">The occurrence book requires a newer local preview.</p>';
     return;
   }
-  content.innerHTML = '<section class="panel book"><div class="panel-head"><h2>Current shift</h2>' +
+  const periods=Boolean(bookActors[0].role);
+  content.innerHTML = '<section class="panel book"><div class="panel-head"><h2>'+(periods?'Site journal':'Current shift')+'</h2>' +
     '<button class="primary-action" id="add-entry" hidden>Add entry</button></div>' +
     '<div class="log-filters"><label>Site<select id="book-site"></select></label>' +
-    '<label>Demo user<select id="book-actor"></select></label><button id="book-refresh">Refresh book</button></div>' +
+    '<label>Demo user<select id="book-actor"></select></label>' +
+    (periods?'<label>Shift<select id="book-period"><option value="all">All shifts</option><option value="current">Current shift</option><option value="previous">Previous shift</option></select></label>':'') +
+    '<button id="book-refresh">Refresh book</button></div>' +
     '<div id="book-results"></div></section>';
   const actorField = content.querySelector('#book-actor');
   const siteField = content.querySelector('#book-site');
+  const period = content.querySelector('#book-period');
   const add = content.querySelector('#add-entry');
   const results = content.querySelector('#book-results');
   bookActors.forEach(actor => actorField.add(new Option(actor.label, actor.id)));
@@ -1052,24 +1072,26 @@ function renderOccurrenceBook() {
     results.replaceChildren(view);
     add.hidden = true;
     add.onclick = null;
-    showBook(view, add, actor, bookSite);
+    showBook(view, add, actor, bookSite, period);
   }
   actorField.onchange = selectActor;
   siteField.onchange = loadBook;
+  if(period) period.onchange=loadBook;
   content.querySelector('#book-refresh').onclick = loadBook;
   selectActor();
 }
 
-async function showBook(view, add, actor, site) {
+async function showBook(view, add, actor, site, period) {
   const url = api + '/occurrence-book/' + (site + 1);
   const headers = {'X-Demo-Actor':actor.id};
   const currentShift = shiftId;
   const siteName = sites[site].name;
   async function requestBook(command, key) {
     const options = command ? {method:'POST', body:JSON.stringify(command),
-      headers:{...headers, 'Content-Type':'application/json', 'Idempotency-Key':key}} : {headers};
+      headers:{...headers, 'Content-Type':'application/json', 'Idempotency-Key':key}} : {headers:{...headers}};
+    Object.assign(options.headers,await bookProof(actor,command,key));
     const response = await fetch(url, {...options, cache:'no-store', signal:AbortSignal.timeout(8000)});
-    if (!response.ok) throw Object.assign(new Error('Book unavailable'), {status:response.status});
+    if (!response.ok) throw Object.assign(new Error('Book unavailable'), {status:response.status,code:(await response.json()).code});
     const result = await response.json();
     if (result.shiftId !== currentShift || result.actor !== actor.id || result.site !== site ||
         !Array.isArray(result.entries) || (command && !result.entries.some(row => row.id === result.saved))) {
@@ -1079,32 +1101,40 @@ async function showBook(view, add, actor, site) {
   }
   function draw({entries, saved, threads}) {
     if (!view.isConnected) return;
+    if(period && (bookTarget || (saved && period.value==='previous'))) period.value='all';
+    const visible=period && period.value!=='all'?entries.filter(row=>row.period===period.value):entries;
     const roots = new Map(threads?.map(row => [row.id,row]));
     const openCount = threads?.filter(row => row.state === 'Open').length;
     const corrections = new Map();
     for (const row of entries) {
-      if (!row.correctionOf) continue;
-      if (!corrections.has(row.correctionOf)) corrections.set(row.correctionOf, []);
-      corrections.get(row.correctionOf).push(row.id);
+      const parent=row.correctionOf || row.handoverOf;
+      if (!parent) continue;
+      if (!corrections.has(parent)) corrections.set(parent, []);
+      corrections.get(parent).push(row.id);
     }
     const jump = id => '<button class="book-link" data-jump="' + escapeText(id) + '">' + escapeText(id) + '</button>';
     view.innerHTML = '<div class="book-summary"><span role="status">' +
-      (saved ? escapeText(saved) + ' saved · ' : '') + entries.length + (entries.length === 1 ? ' entry' : ' entries') +
+      (saved ? escapeText(saved) + ' saved · ' : '') + visible.length + (visible.length === 1 ? ' entry' : ' entries') +
       ' · Oldest first · SAST</span>' + badge(actor.canWrite ? 'Read and append' : 'Read only') +
+      (actor.role==='supervisor'?'<button class="filter" data-export>Redacted export</button>':'') +
       (actor.canWrite && threads ? '<a class="case-link" href="#handover">View shift handover · ' + openCount + ' open →</a>' : '') + '</div>' +
-      (entries.length ? '<ol>' + entries.map((row, index) => {
+      '<div class="book-export" hidden></div>'+
+      (visible.length ? '<ol>' + visible.map(row => {
+        const index=entries.indexOf(row);
         const links = corrections.get(row.id);
         const root = roots.get(row.id);
         const open = root?.state === 'Open';
         return '<li tabindex="-1" id="entry-' + escapeText(row.id) + '"><div class="book-stamp"><strong>' +
           escapeText(row.id) + '</strong><time datetime="' + escapeText(row.at) + '">' +
-          snapshotDate.format(new Date(row.at)) + '</time></div><div><strong>' + escapeText(row.author) + '</strong>' +
+          snapshotDate.format(new Date(row.at)) + '</time>' +
+          (period?'<span class="book-period '+row.period+'">'+(row.period==='current'?'Current shift':'Previous shift')+'</span>':'')+
+          '</div><div><strong>' + escapeText(row.author) + '</strong>' +
           (row.correctionOf ? '<span class="book-parent">Correction to ' + jump(row.correctionOf) + '</span>' : '') +
           (row.handoverOf ? '<span class="book-parent">' + (row.handoverState === 'Open' ? 'Added to handover' : 'Resolution') +
             ' · ' + jump(row.handoverOf) + '</span>' : '') +
           (root?.state ? ' ' + badge(open ? 'Open for handover' : 'Resolved', open ? 'warn' : '') : '') +
           '<p>' + escapeText(row.text) + '</p>' +
-          (links ? '<div class="meta">Corrected by ' + links.map(jump).join(', ') + '</div>' : '') + '</div>' +
+          (links ? '<div class="meta">Follow-ups · ' + links.map(jump).join(', ') + '</div>' : '') + '</div>' +
           (actor.canWrite ? '<div class="book-actions">' + (root ? '<button class="filter" data-transfer="' + index + '">' +
             (open ? 'Record resolution' : 'Add to handover') + '</button>' : '') +
             '<button class="filter" data-correct="' + index + '" aria-label="Append correction to ' +
@@ -1114,10 +1144,19 @@ async function showBook(view, add, actor, site) {
           'Entries will appear here once a guard or supervisor records them.') + '</p></div>') +
       '<p class="book-foot">Demo entries stay in this local session until the preview server restarts.</p>';
     add.hidden = !actor.canWrite;
+    add.textContent=period?.value==='previous'?'Add to current shift':'Add entry';
     add.onclick = actor.canWrite ? () => edit() : null;
     view.onclick = event => {
       const button = event.target.closest('button');
-      if (button?.dataset.jump) document.getElementById('entry-' + button.dataset.jump)?.focus();
+      if (button?.dataset.jump) {
+        const linked=document.getElementById('entry-' + button.dataset.jump);
+        if(linked) linked.focus();
+        else {
+          bookTarget=button.dataset.jump;
+          draw({entries,threads});
+        }
+      }
+      if(button?.hasAttribute('data-export')) previewExport(button,visible);
       if (actor.canWrite && button?.hasAttribute('data-correct')) edit(entries[Number(button.dataset.correct)]);
       if (actor.canWrite && button?.hasAttribute('data-transfer')) {
         const row = entries[Number(button.dataset.transfer)];
@@ -1127,6 +1166,47 @@ async function showBook(view, add, actor, site) {
     const target = saved || bookTarget;
     bookTarget = null;
     if (target) document.getElementById('entry-' + target)?.focus();
+  }
+  async function previewExport(button,visible) {
+    const panel=view.querySelector('.book-export');
+    if(!panel.hidden) {
+      panel.hidden=true;
+      panel.replaceChildren();
+      button.textContent='Redacted export';
+      return;
+    }
+    const filter=period.value;
+    button.disabled=true;
+    panel.hidden=false;
+    panel.textContent='Preparing redacted entries…';
+    try {
+      const response=await fetch(url+'/export/'+filter,{headers,cache:'no-store',signal:AbortSignal.timeout(8000)});
+      const result=await response.json();
+      if(!panel.isConnected) return;
+      if(!response.ok || result.site!==site || result.period!==filter || result.rows.length!==visible.length ||
+        result.rows.some((r,i)=>r.id!==visible[i].id || r.at!==visible[i].at)) throw new Error('Book changed');
+      const columns=['Entry','Shift','Signed at (UTC)','Role','Action','Related entry'];
+      const rows=result.rows.map(r=>[r.id,r.period,r.at,r.role,r.action,r.related??'']);
+      const cells=(tag,values)=>values.map(v=>'<' + tag + '>'+escapeText(v)+'</'+tag+'>').join('');
+      panel.innerHTML='<div class="panel-head"><div><h3>Redacted export · '+escapeText(period.selectedOptions[0].textContent)+
+        '</h3><p>Names, site names and entry text are excluded. Times are in UTC.</p></div>'+
+        '<button class="primary-action">Download CSV</button></div>'+
+        '<div class="table-wrap" tabindex="0"><table><thead><tr>'+cells('th',columns)+'</tr></thead><tbody>'+
+        rows.map(row=>'<tr>'+cells('td',row)+'</tr>').join('')+'</tbody></table></div>';
+      panel.querySelector('button').onclick=()=>{
+        const csv=[columns,...rows].map(row=>row.join(',')+'\r\n').join('');
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+        link.download='occurrence-book-'+(site+1)+'-'+filter+'-redacted.csv';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      };
+    } catch {
+      panel.textContent='Export unavailable. Refresh the book to check for new entries.';
+    } finally {
+      button.disabled=false;
+      button.textContent='Close export';
+    }
   }
   function edit(original, transfer) {
     // Discard draft text and quoted entries when the dialog closes or the user navigates.
@@ -1149,7 +1229,7 @@ async function showBook(view, add, actor, site) {
         'The item leaves future briefings. Previous receipts stay unchanged.' :
         'The item stays in site briefings until someone records a resolution.');
     }
-    editor.querySelector('.meta').textContent = siteName + ' · ' + actor.label;
+    editor.querySelector('.meta').textContent = siteName + ' · ' + actor.label + (period?' · Current shift':'');
     quote.hidden = !original;
     quote.textContent = original?.text ?? '';
     field.value = status.textContent = '';
@@ -1177,6 +1257,11 @@ async function showBook(view, add, actor, site) {
           draw(result);
         }
       } catch (error) {
+        if(error.status===403 && view.isConnected) {
+          editor.close();
+          add.hidden=true;
+          return showBookDenial(view,actor,error.code);
+        }
         status.textContent = error.status === 409 ? 'The shift or entry changed. Close this form and refresh the book.' :
           error.status === 400 ? 'Check the entry for unsupported control characters.' :
           'Save unconfirmed. Retry with the same details to avoid a duplicate.';
@@ -1189,7 +1274,10 @@ async function showBook(view, add, actor, site) {
   }
   view.innerHTML = '<p class="empty-list" role="status">Loading entries…</p>';
   try { draw(await requestBook()); }
-  catch { view.innerHTML = '<p class="empty-list" role="alert">Book unavailable. Refresh the book or reload the shift.</p>'; }
+  catch(error) {
+    if(error.status===403) return showBookDenial(view,actor,error.code);
+    view.innerHTML = '<p class="empty-list" role="alert">Book unavailable. Refresh the book or reload the shift.</p>';
+  }
 }
 
 function routedSite() {
@@ -1652,6 +1740,7 @@ async function renderAttendance() {
     if(root.isConnected) unmountAttendance=mountAttendance(root,attendanceActors,shiftId,escapeText,
       attendanceProfile,id=>{
         attendanceProfile=id;
+        if(bookActors?.some(actor=>actor.role && actor.id===id)) bookActorId=id;
         const a=attendanceActors.find(row=>row.id===id);
         correctionProfile=correctionActors?.find(c=>c.org===a.org && c.role==='supervisor')?.id;
         selectedDevice=a.device;
@@ -2529,6 +2618,7 @@ function applyShift(shift) {
   }
   ({ sites, incidents, patrols, incidentTypes, shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff, evidenceActors } = shift);
   document.querySelector('a[data-view="occurrence-book"]').hidden = !bookActors;
+  document.querySelector('a[data-view="occurrence-book"]').toggleAttribute('data-duty',Boolean(shift.bookDemo));
   document.querySelector('a[data-view="follow-ups"]').hidden = !followUpOwners;
   investigationActors = shift.investigationActors;
   hasInvestigationReport = shift.hasInvestigationReport === true;

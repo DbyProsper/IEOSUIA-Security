@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import {bookAccessError,bookNumber,prepareSiteBooks,redactedBook} from './occurrence-book-preview.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -282,26 +283,42 @@ function shiftBriefing(shift, site, entries, records) {
 
 // SEC-024. Keep entries and site briefing receipts out of the general shift projection.
 // The caller selects a demo fixture. This does not authenticate a person.
-function occurrenceBook(shift) {
-  shift.bookActors = [
+function legacyBookActors(shift) {
+  return [
     {id:'guard-01', label:'Guard 01', sites:[3], canWrite:true},
     {id:'guard-02', label:'Guard 02', sites:[4], canWrite:true},
     {id:'supervisor-01', label:'Supervisor 01', sites:shift.sites.map((_, i) => i), canWrite:true},
     {id:'supervisor-02', label:'Supervisor 02', sites:shift.sites.map((_, i) => i), canWrite:true},
     {id:'client-01', label:'Client 01', sites:[3], canWrite:false},
   ];
+}
+function occurrenceBook(shift,clock,access) {
   const books = shift.sites.map(() => []);
+  if(shift.bookDemo) prepareSiteBooks(shift,books,clock());
   const siteRecords = shift.sites.map(() => []);
   const receipts = new Map();
-  return async function handleBook(request, site, json, briefing) {
+  return async function handleBook(request, site, json, suffix) {
+    const briefing=suffix==='/briefing';
     const actor = shift.bookActors.find(row => row.id === request.headers['x-demo-actor']);
     if (!actor?.sites.includes(site) || !books[site]) return json(403, {error:'Site unavailable'});
     const entries = books[site];
+    if (suffix && !briefing && (!shift.bookDemo || actor.role!=='supervisor')) return json(403,{error:'Export unavailable'});
+    if (briefing && !actor.canWrite) return json(403, {error:'Staff only'});
+    if (request.method!=='GET' && (request.method!=='POST' || (suffix && !briefing)))
+      return json(405, {error:'Method unavailable'});
+    if (request.method==='POST' && !actor.canWrite) return json(403, {error:'Read only'});
+    const command=request.method==='POST' ? await readForm(request,briefing?4096:8192) : null;
+    if (command?.error) return json(command.status, {error:command.error});
+    const now=clock();
+    if(shift.bookDemo) {
+      const code=bookAccessError(access,actor,request,shift.shiftId,command?.input??null,now);
+      if(code) return json(403,{code});
+      if(suffix && !briefing) {
+        const period=suffix.split('/').at(-1);
+        return json(200,{site,period,rows:redactedBook(entries,period)});
+      }
+    }
     if (briefing) {
-      if (!actor.canWrite) return json(403, {error:'Staff only'});
-      if (!['GET','POST'].includes(request.method)) return json(405, {error:'Method unavailable'});
-      const command = request.method === 'POST' ? await readForm(request,4096) : null;
-      if (command?.error) return json(command.status, {error:command.error});
       const current = shiftBriefing(shift, site, entries, siteRecords[site]);
       if (command) {
         const input = command.input;
@@ -314,11 +331,8 @@ function occurrenceBook(shift) {
     const result = saved => ({shiftId:shift.shiftId, site, actor:actor.id, entries, saved,
       threads:[...bookThreads(entries).values()].map(({id,state,history}) => ({id,state,lastEntry:history.at(-1).id}))});
     if (request.method === 'GET') return json(200, result());
-    if (request.method !== 'POST') return json(405, {error:'Method unavailable'});
-    if (!actor.canWrite) return json(403, {error:'Read only'});
     const key = request.headers['idempotency-key'];
-    const {input, status, error} = await readForm(request, 8192);
-    if (error) return json(status, {error});
+    const {input} = command;
     const {shiftId, text, correctionOf = null, handoverOf = null, handoverState = null} = input ?? {};
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key) ||
         typeof text !== 'string' || !text.trim() || text.length > 1000 ||
@@ -347,8 +361,10 @@ function occurrenceBook(shift) {
       if (handoverState !== (thread.state === 'Open' ? 'Resolved' : 'Open') ||
           input.lastEntry !== thread.history.at(-1).id) return json(409, {error:'Occurrence changed'});
     }
-    const id = 'OB-' + String(site + 1).padStart(2,'0') + '-' + String(entries.length + 1).padStart(4,'0');
-    entries.push(Object.freeze({id, author:actor.label, at:new Date().toISOString(), text:text.trim(), correctionOf,
+    const id = bookNumber(site+1,entries);
+    const at=new Date(Math.max(now,Date.parse(entries.at(-1)?.at) || 0)).toISOString();
+    entries.push(Object.freeze({id, author:actor.label, at, text:text.trim(), correctionOf,
+      ...(shift.bookDemo ? {role:actor.role,period:'current'} : {}),
       ...(handoverState ? {handoverOf, handoverState} : {})}));
     receipts.set(key, {id, fingerprint});
     return json(201, result(id));
@@ -359,7 +375,7 @@ function occurrenceBook(shift) {
 export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions) {
   const creations = new Map();
   shift.shiftId = randomUUID();
-  const handleBook = occurrenceBook(shift);
+  shift.bookActors=legacyBookActors(shift);
   const eligible = new Set(['guard-01','guard-02','supervisor-01','supervisor-02']);
   shift.incidentStaff = shift.bookActors.filter(row => eligible.has(row.id)).map(({id,label,sites}) => ({id,label,sites}));
   const handleEvidence = evidencePreview(shift, readForm);
@@ -456,6 +472,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   }
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
     active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,evaluate:sla.evaluate});
+  const handleBook=occurrenceBook(shift,drillClock,{handsets,active:staff.handsetActive,duty:attendance.patrolDuty});
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -523,7 +540,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api + '/investigations/report') return handleInvestigation(request,json,'report');
     const investigationRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/investigation$/.exec(request.url);
     if (investigationRoute) return handleInvestigation(request,json,investigationRoute[1]);
-    const bookRoute = /^\/api\/preview\/operations\/occurrence-book\/([1-9]\d*)(\/briefing)?$/.exec(request.url);
+    const bookRoute = /^\/api\/preview\/operations\/occurrence-book\/([1-9]\d*)(\/briefing|\/export\/(?:current|previous|all))?$/.exec(request.url);
     if (bookRoute) return handleBook(request, Number(bookRoute[1]) - 1, json, bookRoute[2]);
     if (request.method === 'POST') {
       if (request.url === api + '/handovers/acknowledge') {

@@ -104,6 +104,8 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
       ${map(s)}
       <div class="sf-line"><label class="sf-accept"><input type="checkbox" id="at-offline" ${offline?'checked':''}> Simulate offline</label>
       ${button('clock',opLabel(session?'out':'in'),true)}</div>
+      ${session && actor.id==='guard-'+actor.org && document.querySelector('a[data-view="occurrence-book"][data-duty]')?
+        '<div class="sf-actions"><a href="#occurrence-book">Open occurrence book →</a></div>':''}
       ${session && actor.id==='guard-'+actor.org?
         document.querySelector('a[data-view="runs"]:not([hidden])')?'<div class="sf-actions"><a href="#runs">Open patrol execution →</a></div>':
         document.querySelector('a[data-view="scans"]:not([hidden])')?'<div class="sf-actions"><a href="#scans">Open checkpoint scanner →</a></div>':'':''}`;
