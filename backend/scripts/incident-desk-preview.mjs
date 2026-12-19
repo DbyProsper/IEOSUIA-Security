@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {bookAccessError} from './occurrence-book-preview.mjs';
 import {snapshot} from './evidence-preview.mjs';
+import {siteEvidence} from './site-evidence-preview.mjs';
 
 const severities=['Low','Medium','High','Critical'];
 const required={
@@ -22,6 +23,8 @@ export function incidentDesk(shift,readForm,clock,access) {
   }));
   const staff=[...operators,...shift.bookActors.filter(a=>a.canWrite)];
   shift.deskProfiles=staff;
+  const custody=shift.custodyDemo?siteEvidence(shift,readForm,clock,access,rows,staff):null;
+  const validEvidence=r=>custody?custody.verify(r):r.evidence && hash(r.evidence.text)===r.evidence.sha256;
   const sameSite=(r,a)=>r.org===a.org && r.site===a.site;
   const name=a=>shift.sites[a.site-1].name;
   const label=id=>staff.find(a=>a.id===id)?.label;
@@ -67,7 +70,8 @@ export function incidentDesk(shift,readForm,clock,access) {
     const result=(receipt=null,replay=false)=>json(200,{shiftId,org,site,siteName:name(actor),
       actor:actor.id,requestId,receipt,replay,categories,severities,
       candidates:staff.filter(p=>eligible(p,actor)).map(p=>p.id),
-      cases:[...rows.values()].filter(r=>sameSite(r,actor)).reverse().map(r=>({...r,actions:actions(r,actor)}))});
+      cases:[...rows.values()].filter(r=>sameSite(r,actor)).reverse().map(r=>({...r,
+        fileCount:custody?.count(r),actions:actions(r,actor)}))});
     if(!form) return result();
     const key=req.headers['idempotency-key'];
     if(!b || typeof b.op!=='string' || !Object.hasOwn(required,b.op) || !uuid.test(key??'') ||
@@ -110,18 +114,23 @@ export function incidentDesk(shift,readForm,clock,access) {
           break;
         case 'escalate': row.severity='Critical'; break;
         case 'evidence': {
+          if(custody) {
+            row.evidence=custody.capture(row,'timeline',actor,now,requestId,true);
+            if(!row.evidence) return fail(409,'DEMO_FULL');
+            break;
+          }
           const text=snapshot({id:row.id,name:row.category,loggedAt:row.loggedAt,
             history:row.history.map(e=>({state:e.to.state,actor:label(e.actor),at:e.at}))},name(row),'timeline',at);
           row.evidence={id:'EV-'+row.id,at,text,sha256:hash(text),actor:actor.id};
           break;
         }
         case 'resolve':
-          if(!row.evidence || hash(row.evidence.text)!==row.evidence.sha256) return conflict();
+          if(!validEvidence(row)) return conflict();
           row.resolver=actor.id;
           row.state='Resolved';
           break;
         case 'close':
-          if(b.witnessed!==true || !row.evidence || hash(row.evidence.text)!==row.evidence.sha256) return invalid();
+          if(b.witnessed!==true || !validEvidence(row)) return invalid();
           row.state='Closed';
           break;
       }
@@ -140,5 +149,5 @@ export function incidentDesk(shift,readForm,clock,access) {
     receipts.set(key,{signature,receipt});
     return result(receipt);
   }
-  return {handle,outstanding};
+  return {handle,outstanding,custody};
 }

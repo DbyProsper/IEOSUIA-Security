@@ -2,7 +2,7 @@ const api = document.querySelector('meta[name=operations-api]')?.content;
 let { sites, incidents, patrols } = api ? { sites: [], incidents: [], patrols: [] } : createOperationsExample();
 let loadState = api ? 'loading' : 'ready';
 let incidentTypes = [];
-let deskProfiles;
+let deskProfiles,custodyProfiles;
 let shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff;
 let evidenceActors, investigationActors, hasInvestigationReport;
 let sosEnabled,unmountDrill;
@@ -230,6 +230,19 @@ function renderPatrolRegister() {
   updateResults();
 }
 const logFilters = { query: '', status: '', priority: '', assignee: '' };
+async function renderSiteCustody(id) {
+  const root=document.createElement('div');
+  content.replaceChildren(root);
+  document.querySelector('#title').textContent='Evidence & custody';
+  document.title=id+' · Evidence & custody · IEOSUIA Security';
+  try {
+    const {mountCustody}=await import('./site-evidence.js');
+    if(root.isConnected) mountCustody(root,{api,shiftId,id,profiles:custodyProfiles,escapeText,badge,
+      bookProof,showBookDenial,snapshotDate});
+  } catch {
+    root.innerHTML='<p role="alert">Evidence unavailable. Refresh the page to try again.</p>';
+  }
+}
 async function renderSiteIncidents(requested) {
   const root=document.createElement('div');
   content.replaceChildren(root);
@@ -1467,6 +1480,7 @@ function render() {
   else if (view === 'sites') renderSiteDirectory();
   const gallery = evidenceActors && /^incidents\/(INC-\d+)\/evidence$/.exec(requested);
   if (scopedDesk) renderSiteIncidents(requested);
+  else if(custodyProfiles && gallery && gallery[1].length>=8) renderSiteCustody(gallery[1]);
   else if(deskProfiles && requested==='incidents/samples') renderIncidentLog();
   else if (gallery) renderEvidencePage(gallery[1]);
   else if (casePage) renderIncidentCase(requested.slice('incidents/'.length));
@@ -2661,6 +2675,7 @@ function applyShift(shift) {
   ({ sites, incidents, patrols, incidentTypes, shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff, evidenceActors } = shift);
   document.querySelector('a[data-view="occurrence-book"]').hidden = !bookActors;
   deskProfiles=shift.deskProfiles;
+  custodyProfiles=shift.custodyProfiles;
   if(deskProfiles && !document.querySelector('#desk-styles')) {
     const link=document.createElement('link');
     link.id='desk-styles';

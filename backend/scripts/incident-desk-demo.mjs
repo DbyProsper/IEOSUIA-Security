@@ -1,7 +1,8 @@
 import {startAttendanceDemo} from './attendance-demo.mjs';
 import {randomUUID} from 'node:crypto';
 
-const server=await startAttendanceDemo(53371,Date.now,'incidents');
+const custody=process.argv.includes('--custody');
+const server=await startAttendanceDemo(custody?53372:53371,Date.now,custody?'custody':'incidents');
 const origin='http://127.0.0.1:'+server.address().port;
 const api=origin+'/api/preview/operations';
 const {shiftId}=await (await fetch(api)).json();
@@ -16,4 +17,13 @@ for(const [org,site,category,severity,note] of [
     body:JSON.stringify({shiftId,org,site,commandId,op:'report',id:'',version:0,category,severity,note})});
   if(!result.ok) { server.close(); throw new Error('Unable to prepare the site incident demo'); }
 }
-console.log('Site incidents at http://127.0.0.1:'+server.address().port+'/#incidents');
+if(custody) {
+  for(const sample of ['quarantine','gate']) {
+    const commandId=randomUUID();
+    const result=await fetch(api+'/site-incidents/INC-1001/evidence',{method:'POST',
+      headers:{origin,'Content-Type':'application/json','X-Demo-Actor':'supervisor-A','Idempotency-Key':commandId},
+      body:JSON.stringify({shiftId,org:'A',site:1,commandId,op:'attach',version:1,file:'',fileVersion:0,sample})});
+    if(!result.ok) { server.close();throw new Error('Unable to prepare demo evidence'); }
+  }
+}
+console.log('Site incidents at '+origin+'/#incidents'+(custody?'/INC-1001/evidence':''));

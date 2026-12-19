@@ -100,7 +100,7 @@ export function mountDesk(root,tools) {
     const name=label(row.assignee),next=row.state==='Resolved'?'supervisor-'+row.org:row.assignee;
     const actionHelp=row.state==='Closed'?'Closed · The case history is retained.':
       row.state==='Resolved'?'A supervisor must review the evidence and witness closure.':
-      row.state==='Investigating'?name+(row.evidence?' can now record the resolution.':' must attach demo evidence before resolution.'):
+      row.state==='Investigating'?name+(row.evidence?' can now record the resolution.':' must attach the investigation timeline before resolution.'):
       row.state==='Assigned'?name+' must start the investigation.':'An operator or supervisor must '+(row.state==='New'?'triage':'assign')+' this incident.';
     return `<article class="panel ic-card" tabindex="-1">
       <div class="ic-line"><span class="ic-id">${row.id} · v${row.version}</span>${severity(row.severity)}</div>
@@ -109,7 +109,9 @@ export function mountDesk(root,tools) {
       <ol class="ic-progress" aria-label="Case progress">${steps.map((s,i)=>`<li class="${i<=steps.indexOf(row.state)?'done':''}" ${s===row.state?'aria-current="step"':''}>${s}</li>`).join('')}</ol>
       ${row.alert?`<p class="ic-risk">Emergency · ${row.alert} issued. <a href="#alerts">View alert queue →</a></p>`:''}
       <div class="ic-line"><span>Assignee · <strong>${name}</strong></span>${badge(row.state)}</div>
-      ${row.evidence?`<details><summary>${row.evidence.id} · Demo timeline</summary><pre>${esc(row.evidence.text)}</pre><small>SHA-256 · ${row.evidence.sha256}</small></details>`:''}
+      ${row.fileCount!==undefined?`<div class="ic-line ev-link"><span>Evidence · ${row.fileCount}${row.evidence?' · Timeline '+row.evidence.id:''}</span>
+        <a data-custody class="case-link" href="#incidents/${row.id}/evidence">View evidence${actor.role==='operator'?' as Supervisor · '+actor.org:''} →</a></div>`:
+        row.evidence?`<details><summary>${row.evidence.id} · Demo timeline</summary><pre>${esc(row.evidence.text)}</pre><small>SHA-256 · ${row.evidence.sha256}</small></details>`:''}
       ${row.state==='Resolved'?`<p class="ic-report">${esc(row.history.at(-1).note)}</p>`:''}
       <p class="ic-help">${actionHelp}</p>
       <div class="ic-buttons" data-actions>
@@ -146,6 +148,10 @@ export function mountDesk(root,tools) {
     select.onchange=()=>{filter=select.value;choose(null);draw();view.querySelector('select').focus();};
     for(const button of view.querySelectorAll('[data-case]')) button.onclick=()=>{
       choose(button.dataset.case);draw();view.querySelector('article').focus();
+    };
+    const gallery=view.querySelector('[data-custody]');
+    if(gallery) gallery.onclick=()=>{
+      try { sessionStorage.setItem('custody-'+shiftId+row.id,actor.role==='operator'?'supervisor-'+actor.org:actor.id); } catch {}
     };
     const toggle=view.querySelector('[data-switch]');
     if(toggle) toggle.onclick=()=>{choose(row.id);profile.value=toggle.dataset.switch;profile.onchange();};

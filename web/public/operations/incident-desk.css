@@ -57,12 +57,28 @@
 .ic-history li::before {content:"";position:absolute;top:5px;left:-6px;width:10px;height:10px;border-radius:50%;background:#89ab94}
 .ic-history li:first-child::before {background:var(--green)}
 .ic-delta {font-size:13px;color:var(--green);margin:4px 0}
+.ev-link,.ev-retention {border-top:1px solid var(--line);margin-top:16px;padding-top:16px;font-size:14px}
+.ev-desk [data-site] {display:block;margin-top:4px}
+.ev-desk form {display:grid;gap:12px;padding:16px 0 0}
+.ev-desk [data-add] {padding:0 16px 16px}
+.ev-desk button {font-size:14px}
+.ev-desk .filter {padding:8px 12px;background:white;border:1px solid #c4d1c8;color:var(--green);border-radius:6px}
+.ev-desk .filter:hover {background:#eff6ef}
+.ev-digest,.ev-preview {background:#f3f7f3;border-radius:8px;padding:12px 14px;margin:16px 0;font-size:13px}
+.ev-digest code {display:block;font-size:12px;margin-top:4px;color:#345449;word-break:break-all}
+.ev-preview canvas {display:block;width:100%;border-radius:6px;margin-top:10px}
+.ev-preview pre {max-height:320px;overflow:auto}
+.ev-desk .ic-history details {font-size:12px;color:var(--green);margin-top:5px}
+.ev-desk .ic-history summary {cursor:pointer}
+.ev-desk .ic-history details small {margin-top:6px}
+.ev-desk .ic-cases {max-height:46vh}
 @media(max-width:1120px) {
   .ic-progress {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px}
 }
 @media(max-width:940px) {
   .ic-grid {grid-template-columns:minmax(0,1fr);gap:4px}
   .ic-cases {max-height:190px}
+  .ev-desk .ic-cases {max-height:162px}
   .ic-cases button {padding:10px 16px}
   .ic-bar {gap:12px}
   .ic-bar>label {width:100%}

@@ -1,5 +1,37 @@
 # SEC-027 media and evidence custody preview
 
+## Site incident gallery on DELL, 19 December 2026
+
+Run `node backend/scripts/incident-desk-demo.mjs --custody` and open [the evidence gallery for INC-1001](http://127.0.0.1:53372/#incidents/INC-1001/evidence). This launches a separate synthetic session with the SEC-026 site register. Earlier preview sessions keep their own records.
+
+### Test the checkpoint
+
+1. As **Supervisor · A**, select **Gate camera sample** and **Preview file**. Inspect the file checksum, then expand two consecutive events in **Chain of custody**. The newer event's previous hash should match the older event's hash.
+2. Choose **Prepare download**. Revoke it or use **Download file** within 60 seconds. Reloading the page or switching users discards the browser ticket. A supervisor can revoke an outstanding ticket and prepare another.
+3. Place a hold with a fictional reason. Refresh and release it with a second reason. Both records remain. The harmless **Quarantine test** has no preview or download controls, even when held.
+4. Attach an incident summary or case timeline. Switch to **Auditor · A** for read-only review. **Auditor · B** cannot access Northbank. Guards require a clocked-in shift and their assigned demo device.
+5. Follow the incident reference back to the desk. Operators have an explicit link to open the gallery as the site supervisor in this demo. The investigation still requires its own timeline before resolution. That action now deposits a separate snapshot in custody. Resolution and closure verify its bytes. Other samples cannot substitute for it.
+
+### Implementation and limits
+
+The [SEC-027 brief](../IEOSUIA_Security_Developer_Handover/IEOSUIA_SECURITY_MASTER_DEVELOPER_BRIEF.md#sec-027--media-and-evidence-custody) identifies SEC-026 and SEC-004 as predecessors. This checkpoint exercises the web and API paths at `/api/preview/operations/site-incidents/{id}/evidence`. The server generates a gate illustration or a text sample. It uses a simulated scan outcome, AES-256-GCM encryption in memory and per-session keys. There is no camera capture, untrusted upload, real malware detection or external object store.
+
+The server appends frozen events with SHA-256 links. The browser checks their sequence and hashes on each successful read, and verifies issued bytes before displaying or downloading them. This checks internal consistency within a response. Independent durable anchoring and protection against wholesale history replacement remain open. There is no permanent storage or authenticated identity. All demo records and keys disappear on restart.
+
+The 60-second signed single-use download ticket and 30-day window after closure are preview choices. Tickets are scoped to identity, site, incident and file. Revocation and hold changes cancel pending access before issue. A grant never appears in a URL. A successful issuance event cannot prove a save to disk or recall bytes already released. Expiry blocks content access while preserving metadata and history. A hold extends access through expiry until release. No scheduled deletion, production retention policy or mid-stream cancellation is implemented.
+
+### Verification
+
+Codex implemented and tested this checkpoint locally. Five SEC-027 test groups passed, covering file and event hashes, simulated quarantine, isolation, duty, forgery rejection, signed ticket expiry and revocation, replay, conflicting holds, incident closure and retention expiry. All 411 tests passed with `node --test backend/scripts/*.test.mjs`.
+
+The in-app browser showed the generated image on desktop and at 375 pixels wide. A supervisor revoked a prepared download, placed and released a hold with separate reasons across reload, attached a summary and triggered a browser download event. The auditor previewed that summary without write or download actions. The other site was denied, the quarantined sample stayed blocked and the case showed three attachments. The browser verified the custody event hashes after reload.
+
+The browser also removed the download and revoke buttons after 60 seconds without a reload and offered a fresh preparation. The gate image checksum and event hash checks both passed on the final preview.
+
+The configured scoped PM helper was missing on DELL. The 11 December snapshot lists SEC-027 and its nine tasks as proposed. Current PM status could not be confirmed. No PM records were changed. Independent review and original runtime acceptance remain open.
+
+## Earlier control room preview
+
 DELL, 14 December 2026. Codex implemented and tested this checkpoint in the DELL Security interface chat. The configured scoped Project Manager helper was unavailable. No live workflow status, dispatch, PM change or independent review is recorded here.
 
 ## Requirements and boundaries
