@@ -489,7 +489,7 @@ function sitePage(i) {
     '<section class="panel below">' + head('Site patrols', 'report/' + (i + 1), 'View shift report') + patrolTable(row => row.site === i) + '</section>' +
     (postActors ? '<section class="panel below">' + head('Buildings &amp; guard posts','posts/' + (i + 1),'View posts') + '</section>' : '') +
     (mapActors ? '<section class="panel below">' + head('Site map','maps/' + (i + 1),'View map') + '</section>' : '') +
-    (communicationActors ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
+    (communicationActors?.some(a=>a.sites.includes(i)) ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
     (inspectionActors ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
     (visitorActors ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '') +
     (equipmentActors ? '<section class="panel below">' + head('Equipment custody','equipment/' + (i + 1),'View equipment') + '</section>' : '');
@@ -2188,7 +2188,7 @@ async function renderAlerts() {
     if (!alertsEnabled) throw new Error();
     const {mountAlerts} = await import('./alerts.js');
     if (root.isConnected) unmountAlerts = mountAlerts(root,{api,shiftId,sites,escapeText,badge,snapshotDate,icon,
-      profiles:alertProfiles,responsesEnabled,updateBriefing:rows => { handover.alerts = rows; },
+      profiles:alertProfiles,responsesEnabled,siteComms:!!communicationActors?.[0]?.org,updateBriefing:rows => { handover.alerts = rows; },
       selectHandover:actor=>{
         bookActorId='supervisor-'+actor.org;
         briefingScope=bookSite=actor.site-1;

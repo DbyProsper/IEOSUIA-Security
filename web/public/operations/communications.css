@@ -4,6 +4,19 @@
 .comms :disabled {opacity:.6;cursor:default}
 .cm-tools,.cm-tools label,.cm-tabs,.cm-head,.cm-head label,.cm-line,.cm-receipt,.cm-sim,.cm-write .cm-lost {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cm-tools {gap:18px}
+.cm-tools [hidden] {display:none}
+#cm-scope {font-size:13px;color:var(--rail)}
+#cm-filters:not(:empty) {display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.comms #cm-filters button {font-size:12px;padding:7px 10px;border-radius:20px}
+.comms #cm-filters [aria-pressed=true] {color:white;background:var(--green);border-color:var(--green)}
+#cm-filters b {margin-left:4px;font-variant-numeric:tabular-nums}
+#cm-access details {margin-bottom:14px;background:#eef4ec;border-radius:8px;padding:13px 16px;color:var(--rail);font-size:13px}
+#cm-access summary {cursor:pointer;font-weight:600}
+#cm-access p {margin:10px 0}
+#cm-access button {font-size:13px}
+.cm-write,.cm-feed {min-width:0}
+.cm-head select {max-width:100%}
+.cm-feed small {overflow-wrap:anywhere}
 .comms label {font-size:13px;font-weight:600}
 .cm-update {display:flex;align-items:center;gap:12px;margin-left:auto}
 #cm-sync {color:var(--green);font-weight:600}
@@ -57,6 +70,9 @@
   .cm-head {min-height:55px}
 }
 @media(max-width:580px){
+  .comms #cm-filters button {font-size:11px;padding:6px 8px}
+  #cm-filters:not(:empty) {padding:10px;gap:4px}
+  .cm-write textarea {font-size:16px}
   .cm-tools label {width:100%}
   .cm-tools select {flex:1}
   .cm-update {width:100%;justify-content:space-between}

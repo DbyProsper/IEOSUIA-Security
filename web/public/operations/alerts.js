@@ -1,7 +1,7 @@
 // SEC-030 local control room. Poll complete snapshots and never silently resubmit a stale edit.
 const verbs = {new:'Received',claim:'Claimed',acknowledge:'Acknowledged',note:'Note added',
   escalate:'Escalated',reassign:'Reassigned',resolve:'Resolved',reopen:'Reopened'};
-export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapshotDate,icon,updateBriefing,responsesEnabled,profiles,selectHandover}) {
+export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapshotDate,icon,updateBriefing,responsesEnabled,profiles,selectHandover,siteComms}) {
   let data, actor = profiles?.[0].id ?? 'operator-01', filter = 'Open', selected, disposed = false;
   const storage = 'alerts-'+shiftId;
   if (profiles) {
@@ -62,6 +62,7 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
       <a class="case-link" href="#incidents/new">Log incident →</a>
       <a class="case-link" href="#escalations/${data.org}">Patrol escalations →</a>
       <a class="case-link" href="#sos/supervisor-${data.org}">SOS review →</a>
+      ${siteComms?`<a class="case-link" href="#communications/${data.site}/${esc(actor)}">Messages &amp; radio →</a>`:''}
       <a class="case-link" href="#handover">Shift handover →</a>`;
     site.querySelector('[href="#handover"]').onclick=()=>selectHandover(data);
   }

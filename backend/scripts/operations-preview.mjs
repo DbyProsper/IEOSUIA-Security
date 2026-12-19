@@ -12,7 +12,7 @@ import { sosPreview } from './sos-preview.mjs';
 import {siteSos} from './site-sos-preview.mjs';
 import { alertsPreview,siteAlerts } from './alerts-preview.mjs';
 import { responsePreview,siteResponses } from './response-preview.mjs';
-import { communicationsPreview } from './communications-preview.mjs';
+import { communicationsPreview,siteCommunications } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
 import { outboxPreview } from './outbox-preview.mjs';
 import { qrExample,qrPreview } from './qr-preview.mjs';
@@ -418,7 +418,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const alerts = shift.siteAlertDemo?siteAlerts(shift,readForm,drillClock):alertsPreview(shift,readForm,stream.announce);
   const responses = shift.siteResponseDemo ? siteResponses(shift,readForm,alerts,drillClock,sosJournal)
     : !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
-  const communications = communicationsPreview(shift,readForm);
+  const legacyCommunications = !shift.siteCommunicationDemo && communicationsPreview(shift,readForm);
   const messaging = notificationExample(shift);
   const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
   const outbox = outboxPreview(shift,readForm,drillClock,messaging);
@@ -491,6 +491,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
     sosPreview(shift,readForm,drillClock,alerts.escalated);
   const handleBook=occurrenceBook(shift,drillClock,access);
+  const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
