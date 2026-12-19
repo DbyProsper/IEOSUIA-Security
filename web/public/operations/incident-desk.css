@@ -72,6 +72,22 @@
 .ev-desk .ic-history summary {cursor:pointer}
 .ev-desk .ic-history details small {margin-top:6px}
 .ev-desk .ic-cases {max-height:46vh}
+.iv-desk .filter {padding:8px 12px;background:white;border:1px solid #c4d1c8;color:var(--green);border-radius:6px}
+.iv-desk .filter:hover {background:#eff6ef}
+.iv-desk .ic-line .case-link,.iv-desk .iv-task .case-link {font-size:14px}
+.iv-desk input[type=date] {min-width:0;padding:10px;border:1px solid #b9c9bf;border-radius:6px;font:inherit;color:inherit;background:white}
+.iv-desk .ic-card h3 {font-size:16px;margin:5px 0}
+.iv-desk .ic-history summary {cursor:pointer;color:var(--green);font-size:13px}
+.iv-desk .ic-history details {margin-top:8px}
+.iv-task {background:#f6f9f6;border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0;break-inside:avoid}
+.iv-desk [data-controls][hidden],.iv-desk .ic-confirm[hidden] {display:none}
+.iv-task .ic-buttons:not(:empty),.iv-task .case-link {margin-top:12px}
+.iv-task p {margin:8px 0;white-space:pre-wrap}
+.iv-filters {margin:16px 0}
+.iv-filters label {flex:1 1 200px;min-width:0}
+@media print {
+  .iv-desk :is(.ic-bar,.iv-task details,.iv-task .case-link) {display:none}
+}
 @media(max-width:1120px) {
   .ic-progress {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px}
 }

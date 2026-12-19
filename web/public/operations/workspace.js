@@ -2,7 +2,7 @@ const api = document.querySelector('meta[name=operations-api]')?.content;
 let { sites, incidents, patrols } = api ? { sites: [], incidents: [], patrols: [] } : createOperationsExample();
 let loadState = api ? 'loading' : 'ready';
 let incidentTypes = [];
-let deskProfiles,custodyProfiles;
+let deskProfiles,custodyProfiles,investigationProfiles;
 let shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff;
 let evidenceActors, investigationActors, hasInvestigationReport;
 let sosEnabled,unmountDrill;
@@ -230,6 +230,17 @@ function renderPatrolRegister() {
   updateResults();
 }
 const logFilters = { query: '', status: '', priority: '', assignee: '' };
+async function renderSiteInvestigations(requested) {
+  const root=document.createElement('div');
+  content.replaceChildren(root);
+  try {
+    const {mountSiteInvestigations}=await import('./site-investigations.js');
+    if(root.isConnected) mountSiteInvestigations(root,{api,shiftId,requested,profiles:investigationProfiles,
+      escapeText,badge,snapshotDate,formatDue});
+  } catch {
+    root.innerHTML='<p role="alert">Investigations unavailable. Refresh the page to try again.</p>';
+  }
+}
 async function renderSiteCustody(id) {
   const root=document.createElement('div');
   content.replaceChildren(root);
@@ -237,7 +248,7 @@ async function renderSiteCustody(id) {
   document.title=id+' · Evidence & custody · IEOSUIA Security';
   try {
     const {mountCustody}=await import('./site-evidence.js');
-    if(root.isConnected) mountCustody(root,{api,shiftId,id,profiles:custodyProfiles,escapeText,badge,
+    if(root.isConnected) mountCustody(root,{api,shiftId,id,profiles:custodyProfiles,investigationProfiles,escapeText,badge,
       bookProof,showBookDenial,snapshotDate});
   } catch {
     root.innerHTML='<p role="alert">Evidence unavailable. Refresh the page to try again.</p>';
@@ -1487,8 +1498,9 @@ function render() {
   else if (view === 'incidents') renderIncidentLog();
   if (view === 'board') renderIncidentBoard();
   if (view === 'activity') renderIncidentActivity();
-  if (view === 'follow-ups') renderFollowUps();
-  if (view === 'investigations') renderInvestigations(requested.slice('investigations/'.length));
+  if(investigationProfiles && /^(follow-ups|investigations(\/(report|INC-\d{4,}))?)$/.test(requested)) renderSiteInvestigations(requested);
+  else if (view === 'follow-ups') renderFollowUps();
+  else if (view === 'investigations') renderInvestigations(requested.slice('investigations/'.length));
   if (view === 'occurrence-book') renderOccurrenceBook();
   if (view === 'report') renderShiftReport(requested);
   if (view === 'patrols') renderPatrolRegister();
@@ -2676,6 +2688,7 @@ function applyShift(shift) {
   document.querySelector('a[data-view="occurrence-book"]').hidden = !bookActors;
   deskProfiles=shift.deskProfiles;
   custodyProfiles=shift.custodyProfiles;
+  investigationProfiles=shift.investigationProfiles;
   if(deskProfiles && !document.querySelector('#desk-styles')) {
     const link=document.createElement('link');
     link.id='desk-styles';

@@ -99,6 +99,7 @@ export function mountDesk(root,tools) {
     if(!row) return '<div class="panel ic-blank">No matching incident. <a class="case-link" href="#incidents">Show site cases</a></div>';
     const name=label(row.assignee),next=row.state==='Resolved'?'supervisor-'+row.org:row.assignee;
     const actionHelp=row.state==='Closed'?'Closed · The case history is retained.':
+      row.state==='Resolved' && row.investigation?.blocked?'Finish the investigation and all mandatory actions before witnessing closure.':
       row.state==='Resolved'?'A supervisor must review the evidence and witness closure.':
       row.state==='Investigating'?name+(row.evidence?' can now record the resolution.':' must attach the investigation timeline before resolution.'):
       row.state==='Assigned'?name+' must start the investigation.':'An operator or supervisor must '+(row.state==='New'?'triage':'assign')+' this incident.';
@@ -112,6 +113,8 @@ export function mountDesk(root,tools) {
       ${row.fileCount!==undefined?`<div class="ic-line ev-link"><span>Evidence · ${row.fileCount}${row.evidence?' · Timeline '+row.evidence.id:''}</span>
         <a data-custody class="case-link" href="#incidents/${row.id}/evidence">View evidence${actor.role==='operator'?' as Supervisor · '+actor.org:''} →</a></div>`:
         row.evidence?`<details><summary>${row.evidence.id} · Demo timeline</summary><pre>${esc(row.evidence.text)}</pre><small>SHA-256 · ${row.evidence.sha256}</small></details>`:''}
+      ${row.investigation?`<div class="ic-line ev-link"><span>Investigation · ${row.investigation.state} · ${row.investigation.remaining} open action${row.investigation.remaining===1?'':'s'}</span>
+        <a data-investigation class="case-link" href="#investigations/${row.id}">View as ${actor.role==='supervisor' && row.investigation.version?'supervisor':'operations manager'} →</a></div>`:''}
       ${row.state==='Resolved'?`<p class="ic-report">${esc(row.history.at(-1).note)}</p>`:''}
       <p class="ic-help">${actionHelp}</p>
       <div class="ic-buttons" data-actions>
@@ -150,6 +153,11 @@ export function mountDesk(root,tools) {
       choose(button.dataset.case);draw();view.querySelector('article').focus();
     };
     const gallery=view.querySelector('[data-custody]');
+    const inquiry=view.querySelector('[data-investigation]');
+    if(inquiry) inquiry.onclick=()=>{
+      const role=actor.role==='supervisor' && row.investigation.version?'supervisor':'manager';
+      try {sessionStorage.setItem('investigation-'+shiftId,role+'-'+actor.org);} catch {}
+    };
     if(gallery) gallery.onclick=()=>{
       try { sessionStorage.setItem('custody-'+shiftId+row.id,actor.role==='operator'?'supervisor-'+actor.org:actor.id); } catch {}
     };
@@ -179,6 +187,7 @@ export function mountDesk(root,tools) {
       const body={shiftId,org:model.org,site:model.site,id:row?.id??'',version:row?.version??0,
         op,...Object.fromEntries(new FormData(form))};
       if(op==='close') body.witnessed=form.elements.witnessed.checked;
+      if(op==='close' && row.investigation) body.investigationVersion=row.investigation.version;
       const signature=JSON.stringify([actor.id,body]);
       if(prior?.signature!==signature) prior={signature,key:crypto.randomUUID()};
       body.commandId=prior.key;

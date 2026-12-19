@@ -153,5 +153,14 @@ export function siteEvidence(shift,readForm,clock,access,rows,staff) {
     receipts.set(commandId,{signature,receipt});
     return json(200,{...listing(),receipt,content,ticket});
   }
-  return {handle,capture,verify,count:row=>scoped(row).length};
+  function options(row) {
+    return scoped(row).filter(f=>f.state==='Accepted').map(({id,title,sha256})=>({id,title,sha256}));
+  }
+  function cite(row,id,actor,now,requestId,task) {
+    const f=files.get(id);
+    if(row.state==='Closed' || f?.incident!==row.id || f.state!=='Accepted' || !open(f)) return null;
+    record(f,'Linked to '+task,actor.label,now,requestId);
+    return {id,title:f.title,sha256:f.sha256};
+  }
+  return {handle,capture,verify,options,cite,count:row=>scoped(row).length};
 }

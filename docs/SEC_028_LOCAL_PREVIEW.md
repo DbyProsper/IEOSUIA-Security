@@ -1,5 +1,26 @@
 # SEC-028 incident investigations and action tracking
 
+## Site incident checkpoint on DELL, 19 December 2026
+
+Run `node backend/scripts/incident-desk-demo.mjs --investigations` from the repository root. Open [INC-1001](http://127.0.0.1:53373/#investigations/INC-1001). This local process starts its own fictional SEC-026 incidents, SEC-027 evidence and SEC-028 investigations. Previous preview processes keep their own data. Restarting clears this session.
+
+1. Select **Supervisor · A** in **Demo user**. Open the door alarm and choose **Complete action**. Select **EV-1002 · Gate camera sample**, add a fictional closure note and save. The quarantined sample is excluded. Check **Evidence & custody** for the action link and matching event history.
+2. Choose **Submit for review**. Enter a conclusion and declare whether a witness statement was included. In the demo, including one requires an explicit consent confirmation. Never enter actual witness information.
+3. Switch to **Operations manager · A**. Review the findings and evidence, then **Verify and close** or **Return for changes**. A change to the incident since submission requires a return and resubmission.
+4. Before the incident itself closes, reopen the investigation with a reason. Switch to the assigned supervisor and reopen an action with a reason. Inspect **Investigation history** and **Submitted evidence**. In the [follow-up report](http://127.0.0.1:53373/#investigations/report), filter by owner and **Reopened**.
+
+The existing preview convention makes every action mandatory and requires at least one action for an assigned investigation. The supervisor creates actions for either site role. Only the selected owner can complete one. The server checks the evidence against the same incident, verifies its bytes and links the closure to the custody record. SAST service dates determine deadlines. An incident may be resolved during follow-up. Witnessed incident closure requires any assigned investigation to be verified and closed. Closed incidents lock further investigation changes.
+
+Codex implemented and tested this local preview on DELL. The five focused tests cover site and role scope, multiple owners, unrelated and quarantined evidence, conflicting changes, replay, consent, stale review, incident closure and retained history. The first cross-incident test used the first case's gallery for both attachments and failed. Its corrected fixture checks the second incident ID in the custody event before testing rejection.
+
+In-app browser checks on INC-1002 covered assignment, action creation, attachment, completion, missing consent, submission, verification, both reopening reasons, reload, the custody link and filtered report. An initial browser attachment timed out. A fresh in-app tab worked. Duplicate controls and the conditional consent display were corrected and rechecked. Desktop and 375-pixel layouts were checked. The mobile check covers responsive web only.
+
+The demo uses selectable identities and in-memory history. The consent declaration simulates an attestation. Durable storage, authenticated separation of duties, actual witness consent handling, mobile client acceptance and original runtime acceptance remain open. The configured local PM helper was unavailable. Live PM state and independent review remain unverified. No PM records were changed.
+
+Final verification on DELL passed all 416 tests with `node --test backend/scripts/*.test.mjs`. All changed JavaScript modules passed syntax checks.
+
+## Earlier control room examples
+
 DELL, 14 December 2026. Codex implemented and tested this checkpoint in the DELL Security interface chat. The configured scoped Project Manager helper was unavailable. No PM update, dispatch or independent review took place.
 
 ## Requirements and scope

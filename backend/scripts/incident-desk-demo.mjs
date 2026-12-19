@@ -1,8 +1,11 @@
 import {startAttendanceDemo} from './attendance-demo.mjs';
 import {randomUUID} from 'node:crypto';
 
-const custody=process.argv.includes('--custody');
-const server=await startAttendanceDemo(custody?53372:53371,Date.now,custody?'custody':'incidents');
+import {serviceDate} from './contract-terms.mjs';
+const investigations=process.argv.includes('--investigations');
+const custody=investigations || process.argv.includes('--custody');
+const server=await startAttendanceDemo(investigations?53373:custody?53372:53371,Date.now,
+  investigations?'investigations':custody?'custody':'incidents');
 const origin='http://127.0.0.1:'+server.address().port;
 const api=origin+'/api/preview/operations';
 const {shiftId}=await (await fetch(api)).json();
@@ -26,4 +29,16 @@ if(custody) {
     if(!result.ok) { server.close();throw new Error('Unable to prepare demo evidence'); }
   }
 }
-console.log('Site incidents at '+origin+'/#incidents'+(custody?'/INC-1001/evidence':''));
+if(investigations) {
+  for(const [actor,version,fields] of [
+    ['manager-A',0,{op:'assign',target:'supervisor-A'}],
+    ['supervisor-A',1,{op:'add',owner:'supervisor-A',due:serviceDate(Date.now()),note:'Check the north entrance latch and confirm the door closes securely.'}]
+  ]) {
+    const commandId=randomUUID();
+    const result=await fetch(api+'/site-investigations',{method:'POST',
+      headers:{origin,'Content-Type':'application/json','X-Demo-Actor':actor,'Idempotency-Key':commandId},
+      body:JSON.stringify({shiftId,org:'A',site:1,commandId,id:'INC-1001',version,caseVersion:1,...fields})});
+    if(!result.ok) {server.close();throw new Error('Unable to prepare investigation '+result.status);}
+  }
+  console.log('Investigations at '+origin+'/#investigations/INC-1001');
+} else console.log('Site incidents at '+origin+'/#incidents'+(custody?'/INC-1001/evidence':''));

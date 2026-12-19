@@ -172,6 +172,7 @@ const assets = new Map([
   ['incident-desk.js','text/javascript'],
   ['incident-desk.css','text/css'],
   ['site-evidence.js','text/javascript'],
+  ['site-investigations.js','text/javascript'],
   ['workspace.js', 'text/javascript'],
   ['evidence.js', 'text/javascript'],
   ['investigations.js', 'text/javascript'],
@@ -534,6 +535,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if (access.desk && request.url === api+'/site-incidents') return access.desk.handle(request,json);
+    if(access.desk?.investigations && request.url===api+'/site-investigations') return access.desk.investigations.handle(request,json);
     const custodyRoute=/^\/api\/preview\/operations\/site-incidents\/(INC-\d{4,})\/evidence$/.exec(request.url);
     if(access.desk?.custody && custodyRoute) return access.desk.custody.handle(request,json,custodyRoute[1]);
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);

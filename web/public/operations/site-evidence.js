@@ -20,7 +20,7 @@ async function checkHistory(file,incident) {
   return checks.every(Boolean);
 }
 
-export function mountCustody(root,{api,shiftId,id,profiles,escapeText:esc,badge,bookProof,showBookDenial,snapshotDate}) {
+export function mountCustody(root,{api,shiftId,id,profiles,investigationProfiles,escapeText:esc,badge,bookProof,showBookDenial,snapshotDate}) {
   const storage='custody-'+shiftId+id;
   const stamp=at=>snapshotDate.format(new Date(at))+' SAST';
   let actor=profiles.find(a=>a.role==='supervisor'),selected,model,pending,prior,busy=false,expiryTimer;
@@ -29,9 +29,23 @@ export function mountCustody(root,{api,shiftId,id,profiles,escapeText:esc,badge,
   root.innerHTML=`<div class="panel ic-bar">
     <label>Demo user<select>${profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}</select></label>
     <div><a class="case-link" href="#incidents/${id}">← ${id}</a><strong data-site></strong></div>
+    ${investigationProfiles?`<a class="case-link" data-investigation hidden href="#investigations/${id}">Investigation →</a>`:''}
     <button class="filter" data-refresh>Refresh evidence</button></div>
     <div data-view></div>`;
   const profile=root.querySelector('select'),view=root.querySelector('[data-view]'),site=root.querySelector('[data-site]');
+  const investigation=root.querySelector('[data-investigation]');
+  if(investigation) {
+    root.querySelector('a').onclick=()=>{
+      try {sessionStorage.setItem('desk-'+shiftId,actor.role==='auditor'?'supervisor-'+actor.org:actor.id);} catch {}
+    };
+    investigation.onclick=()=>{
+      try {
+        const key='investigation-'+shiftId;
+        if(!investigationProfiles.some(p=>p.id===sessionStorage.getItem(key) && p.org===actor.org && p.site===actor.site))
+          sessionStorage.setItem(key,'manager-'+actor.org);
+      } catch {}
+    };
+  }
   profile.value=actor.id;
   profile.onchange=()=>{
     actor=profiles.find(a=>a.id===profile.value);
@@ -82,6 +96,7 @@ export function mountCustody(root,{api,shiftId,id,profiles,escapeText:esc,badge,
     const file=model.files.find(f=>f.id===selected)??model.files[0];
     selected=file?.id;
     site.textContent=model.category+' · '+model.siteName;
+    if(investigation) investigation.hidden=actor.role!=='supervisor';
     view.innerHTML=`<p role="status" tabindex="-1" class="ic-saved">${esc(message)}</p>
       <div class="ic-grid">${gallery()}<div>${detail(file)}</div></div>`;
     for(const el of view.querySelectorAll('[data-file]')) el.onclick=()=>{
@@ -145,6 +160,7 @@ export function mountCustody(root,{api,shiftId,id,profiles,escapeText:esc,badge,
     slot.scrollIntoView({block:'nearest'});
   }
   async function load(op,file,extra={}) {
+    if(investigation && !op) investigation.hidden=true;
     if(busy || !root.isConnected) return;
     busy=true;
     const fields=op?{shiftId,op,org:actor.org,site:actor.site,version:model.version,
