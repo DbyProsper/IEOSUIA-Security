@@ -1,5 +1,26 @@
 # SEC-025 shift handover preview
 
+## DELL checkpoint · 19 December 2026
+
+Run `node backend/scripts/shift-handovers-demo.mjs` from the repository root and open [Shift handover](http://127.0.0.1:53370/#handover). This preview uses the published SEC-015 roster and the SEC-024 site journal. It replaces the all-sites snapshot on this page with a site-specific checklist. Earlier previews keep their existing screens.
+
+1. Choose **Supervisor · A** at Northbank Exchange. Review each open item, choose **Relief supervisor · A**, add an optional note and confirm the review. Select **Acknowledge outgoing**.
+2. Use **Switch to Relief supervisor · A**. Read the note, check each item independently, confirm the review and select **Acknowledge incoming**.
+3. Expand **Handover history**. Check both names and times, the note and the saved checklist. The handover closes and the items stay open.
+4. To test a replacement, start another handover as the supervisor, nominate the guard, acknowledge outgoing and expand **Replace incoming reviewer**. Provide a reason and switch to the replacement. Guards need a current clock-in and assigned demo handset to access site records.
+
+### Behavior and checks
+
+The server checks the site, assignment, checklist, version, named recipient and command ID. A guard or supervisor signs in their own name. The relief supervisor is a demo profile for incoming review only. A supervisor may record an unavailable guard without signing for them. A change to the open work or assignment requires a fresh review and keeps earlier receipts visible. A pending handover can have only one current recipient. Each reviewer must explicitly confirm active SOS items.
+
+Codex implemented and tested this local preview on DELL. `node --test backend/scripts/*.test.mjs` passed 401 of 401 tests with zero skips, including eight new SEC-025 tests. Both modified browser modules passed `node --check`. The API checks included same-person refusal, replacement, unavailable guard, changed or concurrent submissions, retries, site isolation, clock-out, assignment expiry, corrected journal entries and active SOS and patrol escalations.
+
+In the in-app browser at Westgate, a delay left both signatures pending. The outgoing note survived refresh. Replacing Guard 31 with the relief supervisor preserved the reason and original nomination in the closed four-item receipt. A later simulated SOS required a separate confirmation. Escalation superseded the pending five-item receipt. After both profiles reviewed the six-item list, all six items remained open, including SOS-001 and ALT-003. The client and off-duty guard could not read the briefing. Checked desktop and 375 px and 360 px mobile layouts, including the missing-reviewer hint.
+
+This is an in-memory demonstration with one published assignment per demo site. Restarting clears the session and seeds the current shift. Real authentication, durable database and audit storage, native mobile acceptance and independent review remain pending. The scoped Project Manager helper was absent on DELL, so live workflow status remains unverified. No PM records changed.
+
+## Earlier checkpoint · 14 December 2026
+
 DELL, 14 December 2026. Implemented and checked by Codex in the local Security interface chat. Independent reviewer unassigned. Live Project Manager state could not be read because the configured scoped helper was absent. No project status was changed.
 
 ## Requirement and evidence

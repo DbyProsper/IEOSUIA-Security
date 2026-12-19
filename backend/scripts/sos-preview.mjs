@@ -98,5 +98,12 @@ export function sosPreview(shift,readForm,clock = Date.now,onEscalated = () => {
     advance(now);
     return result(row.id);
   }
-  return {handle,dispose:() => clearTimeout(timer)};
+  function openAt(site) {
+    if(site!==3) return [];
+    advance(clock());
+    const row=current();
+    if(!row || row.outcome) return [];
+    return [{id:row.id,name:'Open SOS drill',priority:'Critical',state:row.state,version:row.version,sos:true}];
+  }
+  return {handle,openAt,dispose:() => clearTimeout(timer)};
 }

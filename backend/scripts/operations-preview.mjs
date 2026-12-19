@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import {bookAccessError,bookNumber,prepareSiteBooks,redactedBook} from './occurrence-book-preview.mjs';
+import {siteHandovers} from './shift-handovers-preview.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -165,6 +166,8 @@ const shiftTime = new Intl.DateTimeFormat('en-GB', {
 const assets = new Map([
   ['index.html', 'text/html'],
   ['workspace.css', 'text/css'],
+  ['shift-handovers.js','text/javascript'],
+  ['shift-handovers.css','text/css'],
   ['workspace.js', 'text/javascript'],
   ['evidence.js', 'text/javascript'],
   ['investigations.js', 'text/javascript'],
@@ -295,11 +298,14 @@ function legacyBookActors(shift) {
 function occurrenceBook(shift,clock,access) {
   const books = shift.sites.map(() => []);
   if(shift.bookDemo) prepareSiteBooks(shift,books,clock());
+  const packages=shift.handoverDemo && siteHandovers(shift,access);
   const siteRecords = shift.sites.map(() => []);
   const receipts = new Map();
   return async function handleBook(request, site, json, suffix) {
     const briefing=suffix==='/briefing';
-    const actor = shift.bookActors.find(row => row.id === request.headers['x-demo-actor']);
+    const idHeader=request.headers['x-demo-actor'];
+    const relief=briefing && shift.handover.relief?.find(row=>row.id===idHeader);
+    const actor = relief || shift.bookActors.find(row => row.id === idHeader);
     if (!actor?.sites.includes(site) || !books[site]) return json(403, {error:'Site unavailable'});
     const entries = books[site];
     if (suffix && !briefing && (!shift.bookDemo || actor.role!=='supervisor')) return json(403,{error:'Export unavailable'});
@@ -307,11 +313,11 @@ function occurrenceBook(shift,clock,access) {
     if (request.method!=='GET' && (request.method!=='POST' || (suffix && !briefing)))
       return json(405, {error:'Method unavailable'});
     if (request.method==='POST' && !actor.canWrite) return json(403, {error:'Read only'});
-    const command=request.method==='POST' ? await readForm(request,briefing?4096:8192) : null;
+    const command=request.method==='POST' ? await readForm(request,briefing?(packages?32768:4096):8192) : null;
     if (command?.error) return json(command.status, {error:command.error});
     const now=clock();
     if(shift.bookDemo) {
-      const code=bookAccessError(access,actor,request,shift.shiftId,command?.input??null,now);
+      const code=!relief && bookAccessError(access,actor,request,shift.shiftId,command?.input??null,now);
       if(code) return json(403,{code});
       if(suffix && !briefing) {
         const period=suffix.split('/').at(-1);
@@ -320,6 +326,7 @@ function occurrenceBook(shift,clock,access) {
     }
     if (briefing) {
       const current = shiftBriefing(shift, site, entries, siteRecords[site]);
+      if(packages) return packages(request,json,actor,current,command,now);
       if (command) {
         const input = command.input;
         if (input?.actor !== actor.label || input.site !== site) return json(403, {error:'Invalid staff or site'});
@@ -472,7 +479,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   }
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
     active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,evaluate:sla.evaluate});
-  const handleBook=occurrenceBook(shift,drillClock,{handsets,active:staff.handsetActive,duty:attendance.patrolDuty});
+  const handleBook=occurrenceBook(shift,drillClock,{handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
+    sos,alerts,sla,roster:schedule.timesheetRoster});
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -544,6 +552,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (bookRoute) return handleBook(request, Number(bookRoute[1]) - 1, json, bookRoute[2]);
     if (request.method === 'POST') {
       if (request.url === api + '/handovers/acknowledge') {
+        if(shift.handoverDemo) return json(403,{error:'Use the site briefing'});
         const {input, status, error} = await readForm(request, 4096);
         if (error) return json(status, {error});
         if (input?.site !== undefined) return json(400, {error:'Use the site briefing'});

@@ -243,5 +243,15 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     tick(g,now);
     return result(receipt);
   }
-  return {handle,intake,evaluate,dispose:()=>timers.forEach(timer=>clearTimeout(timer))};
+  function openAt(org,site) {
+    const g=groups.find(group=>group.org===org && group.site===site);
+    if(!g) return [];
+    evaluate(site);
+    return g.cases.filter(c=>c.state==='escalated' || (c.attempts && c.state==='acknowledged')).map(c=>({
+      id:'SLA-'+c.source,name:(c.kind??'Incident escalation')+' · '+c.name,priority:'High',
+      state:c.state+(c.offer?' · transfer pending':''),assignee:owner(g,c.owner)?.label,
+      version:g.audit.findLast(event=>event.target===c.source)?.version
+    }));
+  }
+  return {handle,intake,evaluate,openAt,dispose:()=>timers.forEach(timer=>clearTimeout(timer))};
 }

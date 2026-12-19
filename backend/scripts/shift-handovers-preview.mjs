@@ -1,0 +1,101 @@
+import {createHash,randomUUID} from 'node:crypto';
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const fields={
+  outgoing:['target','note','checked','sos','reviewed'],
+  incoming:['checked','sos','reviewed'],
+  replace:['target','reason'],
+  unavailable:['target','reason']
+};
+
+// SEC-025. Keep packages and staff notes out of the general demo shift and browser snapshots.
+export function siteHandovers(shift,{sos,alerts,sla,roster}) {
+  const receipts=new Map(),sites=new Map();
+  const staff=shift.bookActors.filter(a=>a.canWrite);
+  // A site-only reviewer can cover an incoming handover, without a handset or book permissions.
+  shift.handover.relief=staff.filter(a=>a.role==='supervisor').map(({site,org,sites})=>({
+    site,org,sites,id:'relief-'+org,label:'Relief supervisor · '+org,role:'relief',canWrite:true
+  }));
+  const profiles=[...staff,...shift.handover.relief];
+  const {shiftId}=shift;
+
+  return function handle(req,json,actor,current,command,now) {
+    const {site,records}=current,{org}=actor;
+    const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
+    const deny=()=>fail(403,'UNAVAILABLE'),bad=()=>fail(400,'INVALID_COMMAND');
+    const conflict=()=>fail(409,'REVIEW_AGAIN');
+    const people=profiles.filter(p=>p.org===org && p.site===site+1 && p.sites.includes(site));
+    if(!people.includes(actor)) return deny();
+    const guard=people.find(p=>p.role==='guard');
+    const duty=roster(org).find(a=>a.site===site+1 && a.member===guard.member && a.start<=now && now<a.end);
+    const assignment=duty?{id:duty.assignment,number:duty.number,start:duty.start,end:duty.end,post:duty.post,guard:guard.label}:null;
+    const location=shift.sites[site].name;
+    // Read the drill first so an elapsed escalation deadline is reflected in the same queue snapshot.
+    const drills=sos.openAt(site);
+    const queue=alerts.list().filter(r=>r.site===site && r.state!=='Resolved').map(r=>({
+      id:r.id,name:r.name,priority:r.priority,state:r.state,version:r.version,source:r.source,
+      assignee:alerts.people.find(p=>p.id===r.owner)?.label,sos:r.source.startsWith('SOS-')
+    }));
+    const items=[
+      ...[...drills,...queue,...sla.openAt(org,site)].map(row=>({...row,site:location})),
+      ...current.items.filter(i=>!i.id.startsWith('ALT-'))
+    ];
+    const digest=createHash('sha256').update(JSON.stringify({shiftId,org,site,assignment,items})).digest('hex');
+    if(!sites.has(site)) sites.set(site,{version:0,delays:[]});
+    const state=sites.get(site),last=records.at(-1);
+    const pending=last && !last.incoming && last.outgoing.digest===digest;
+    const recipient=last?.changes.at(-1)?.target??last?.outgoing.target;
+    const result=(receipt=null,replay=false)=>json(200,{shiftId,org,site,actor:actor.id,requestId,receipt,replay,
+      staff:people.map(p=>p.label),people:people.map(({id,label,role})=>({id,label,role})),
+      version:state.version,delays:state.delays,assignment,items,digest,records});
+    if(!command) return result();
+    const b=command.input,key=req.headers['idempotency-key'];
+    if(!b || !Object.hasOwn(fields,b.step) || typeof b.step!=='string' || !uuid.test(key??'') ||
+      b.commandId!==key || !Number.isSafeInteger(b.version) || typeof b.digest!=='string') return bad();
+    const keys=['shiftId','site','actor','step','commandId','version','digest',...fields[b.step]];
+    if(!same(Object.keys(b).sort(),keys.sort())) return bad();
+    if(b.actor!==actor.id || b.site!==site) return deny();
+    if(b.shiftId!==shiftId) return conflict();
+    const signature=JSON.stringify([org,...keys.map(k=>b[k])]);
+    const saved=receipts.get(key);
+    if(saved) return saved.signature===signature?result(saved.entry,true):conflict();
+    if(b.version!==state.version || b.digest!==digest || state.version>=500) return conflict();
+
+    const target=people.find(p=>p.id===b.target);
+    const entry={step:b.step,actor:actor.id,at:new Date(now).toISOString(),requestId,commandId:key,
+      version:state.version+1,digest};
+    if(b.step==='replace' || b.step==='unavailable') {
+      if(actor.role!=='supervisor' || !target) return deny();
+      if(typeof b.reason!=='string' || !b.reason.trim() || b.reason.length>180 || /[\x00-\x1f\x7f]/.test(b.reason)) return bad();
+      Object.assign(entry,{reason:b.reason.trim(),target:target.id});
+      if(b.step==='replace') {
+        if(!pending || target.id===recipient || target.id===last.outgoing.actor) return conflict();
+        last.changes.push({...entry,previous:recipient});
+      } else {
+        if(pending || target.role!=='guard' || state.delays.at(-1)?.version===state.version) return conflict();
+        state.delays.push(entry);
+      }
+    } else {
+      if(b.reviewed!==true || !same(b.checked,items.map(i=>i.id)) ||
+         !same(b.sos,items.filter(i=>i.sos).map(i=>i.id))) return bad();
+      if(!assignment) return conflict();
+      entry.checked=b.checked;
+      entry.sos=b.sos;
+      if(b.step==='outgoing') {
+        if(actor.role==='relief' || !target || target.id===actor.id) return deny();
+        if(pending) return conflict();
+        if(typeof b.note!=='string' || b.note.length>500 || /[\x00-\x09\x0b-\x1f\x7f]/.test(b.note)) return bad();
+        entry.target=target.id;
+        records.push({number:records.length+1,items,assignment,note:b.note.trim(),outgoing:entry,changes:[]});
+      } else {
+        if(!pending) return conflict();
+        if(actor.id===last.outgoing.actor || actor.id!==recipient) return deny();
+        last.incoming=entry;
+      }
+    }
+    state.version++;
+    receipts.set(key,{entry,signature});
+    return result(entry);
+  };
+}

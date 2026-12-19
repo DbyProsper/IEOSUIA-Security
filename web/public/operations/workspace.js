@@ -628,12 +628,14 @@ function setupBriefings() {
   const profile = controls.querySelector('#briefing-profile');
   const locationField = controls.querySelector('#briefing-site');
   const panel = content.querySelector('#briefing-panel');
-  bookActors.forEach(row => profile.add(new Option(row.label,row.id)));
-  profile.value = (bookActors.find(row => row.id === bookActorId) || bookActors[0]).id;
+  const profiles=[...bookActors,...(handover.relief??[])];
+  profiles.forEach(row => profile.add(new Option(row.label,row.id)));
+  profile.value = (profiles.find(row => row.id === bookActorId) || profiles[0]).id;
   function selectProfile() {
     bookActorId = profile.value;
-    const actor = bookActors.find(row => row.id === bookActorId);
+    const actor = profiles.find(row => row.id === bookActorId);
     locationField.replaceChildren(...actor.sites.map(site => new Option(sites[site].name,site)));
+    locationField.disabled=Boolean(handover.relief);
     const allowAll=actor.canWrite && !actor.role;
     if (allowAll) locationField.add(new Option('All sites · incidents and alerts only','all'));
     if (!actor.sites.includes(briefingScope) && !(allowAll && briefingScope === 'all')) {
@@ -643,7 +645,7 @@ function setupBriefings() {
     load();
   }
   async function load() {
-    const actor = bookActors.find(row => row.id === profile.value);
+    const actor = profiles.find(row => row.id === profile.value);
     const site = locationField.value === 'all' ? 'all' : Number(locationField.value);
     briefingScope = site;
     saveBookPreference();
@@ -663,8 +665,6 @@ function setupBriefings() {
     try {
       const scope = await fetchBriefing(site, actor);
       if (!view.isConnected) return;
-      view.innerHTML = briefingPanel(scope);
-      view.querySelector('#review-briefing').onclick = () => reviewBriefing(scope);
       view.addEventListener('click', event => {
         const button = event.target.closest('[data-open-entry]');
         if (button) {
@@ -672,6 +672,18 @@ function setupBriefings() {
           location.hash = 'occurrence-book';
         }
       });
+      if(handover.relief) {
+        const {mountHandover}=await import('./shift-handovers.js');
+        if(view.isConnected) mountHandover(view,scope,actor,{
+          escapeText,briefingList,occurrenceItem,badge,snapshotDate,siteName:sites[site].name,
+          submit:command=>fetchBriefing(site,actor,command),
+          switchUser:id=>{profile.value=id;selectProfile();},
+          reload:load
+        });
+        return;
+      }
+      view.innerHTML = briefingPanel(scope);
+      view.querySelector('#review-briefing').onclick = () => reviewBriefing(scope);
       if (briefingNotice?.site === site && briefingNotice.actor === actor.id) {
         view.querySelector('#briefing-status').textContent = briefingNotice.message;
         view.querySelector('#review-briefing').focus();
@@ -778,7 +790,8 @@ function handoverPage() {
   const briefing = handover?.siteBriefings ? '<section class="panel log-filters" id="briefing-filters">' +
     '<label>Briefing scope<select id="briefing-site"></select></label>' +
     '<label>Demo user<select id="briefing-profile"></select></label><button id="refresh-shift">Refresh shift</button></section>' +
-    '<div id="briefing-panel"></div><h2 class="shift-wide">All sites · operations snapshot</h2>' : briefingPanel();
+    '<div id="briefing-panel"></div>' + (handover.relief?'':'<h2 class="shift-wide">All sites · operations snapshot</h2>') : briefingPanel();
+  if(handover?.relief) return briefing;
   return summary + briefing + (api ? '<div class="panel handover-editor"><label for="operator-note">Operator note <small>(optional · browser snapshot only)</small></label>' +
     '<textarea id="operator-note" rows="3" maxlength="' + handoverNoteLimit + '" aria-describedby="note-limit" placeholder="What should the next shift follow up on?"></textarea>' +
     '<div class="handover-tools"><small id="note-limit">' + (handover?.siteBriefings ? 'Excludes site briefings and book entries' :
@@ -1036,6 +1049,11 @@ function saveBookPreference() {
 function renderOccurrenceBook() {
   if (!bookActors) {
     content.innerHTML = '<p role="status">The occurrence book requires a newer local preview.</p>';
+    return;
+  }
+  if(handover?.relief?.some(row=>row.id===bookActorId)) {
+    content.innerHTML='<p class="panel empty-list" role="status">Relief supervisors can review the site briefing only. '+
+      '<a class="case-link" href="#handover">Change demo user in shift handover →</a></p>';
     return;
   }
   const periods=Boolean(bookActors[0].role);
@@ -2608,7 +2626,7 @@ function applyShift(shift) {
   if (shift.handover?.siteBriefings && shift.shiftId !== shiftId) {
     try {
       const saved = JSON.parse(sessionStorage.getItem('demo-book-scope'));
-      const actor = shift.bookActors.find(row => row.id === saved?.bookActorId);
+      const actor = [...shift.bookActors,...(shift.handover.relief??[])].find(row => row.id === saved?.bookActorId);
       if (actor && saved.shiftId === shift.shiftId) {
         bookActorId = actor.id;
         briefingScope = saved.briefingScope;
@@ -2619,6 +2637,13 @@ function applyShift(shift) {
   ({ sites, incidents, patrols, incidentTypes, shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff, evidenceActors } = shift);
   document.querySelector('a[data-view="occurrence-book"]').hidden = !bookActors;
   document.querySelector('a[data-view="occurrence-book"]').toggleAttribute('data-duty',Boolean(shift.bookDemo));
+  if(shift.handover?.relief && !document.querySelector('#handover-styles')) {
+    const link=document.createElement('link');
+    link.id='handover-styles';
+    link.rel='stylesheet';
+    link.href='./shift-handovers.css';
+    document.head.append(link);
+  }
   document.querySelector('a[data-view="follow-ups"]').hidden = !followUpOwners;
   investigationActors = shift.investigationActors;
   hasInvestigationReport = shift.hasInvestigationReport === true;
