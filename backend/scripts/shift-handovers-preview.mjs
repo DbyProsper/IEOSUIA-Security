@@ -33,7 +33,7 @@ export function siteHandovers(shift,access) {
     const assignment=duty?{id:duty.assignment,number:duty.number,start:duty.start,end:duty.end,post:duty.post,guard:guard.label}:null;
     const location=shift.sites[site].name;
     // Read the drill first so an elapsed escalation deadline is reflected in the same queue snapshot.
-    const drills=sos.openAt(site);
+    const drills=sos.openAt(site,org);
     const queue=alerts.list().filter(r=>r.site===site && r.state!=='Resolved').map(r=>({
       id:r.id,name:r.name,priority:r.priority,state:r.state,version:r.version,source:r.source,
       assignee:alerts.people.find(p=>p.id===r.owner)?.label,sos:r.source.startsWith('SOS-')

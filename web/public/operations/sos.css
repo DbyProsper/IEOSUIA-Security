@@ -27,6 +27,11 @@
 .drill-raise:hover {background:#902e23}
 .drill-raise svg {width:26px;height:26px}
 .drill-raise+p {margin-top:9px;text-align:center;font-size:13px}
+.drill-launch {min-height:70px}
+.drill-launch+p {margin-top:9px;text-align:center;font-size:13px}
+.drill-pinned .drill-raise {position:fixed;bottom:16px;right:22px;width:min(290px,calc(100% - 44px));z-index:4;box-shadow:0 4px 18px #42231b33}
+.body:has(.drill-launch) {padding-bottom:100px}
+@media print {.drill-launch {display:none}}
 .drill-card .primary-action {width:100%;padding:14px;font-size:16px}
 .drill-card form {display:grid;gap:14px}
 .drill-card label {display:grid;gap:5px}
@@ -40,6 +45,33 @@
 .drill-events li::before {content:"";position:absolute;left:-6px;top:5px;width:10px;height:10px;background:var(--green);border-radius:50%}
 .drill-events p {margin-top:3px;font-size:13px}
 .drill-past .drill-events {margin:15px 6px}
+.sos-shortcut {background:#a4372b;color:white;font-weight:700;padding:9px 16px;border-radius:7px;text-decoration:none;white-space:nowrap}
+.sos-shortcut:hover {background:#85291f}
+body[data-view="sos"] .sos-shortcut {display:none}
+.top:has(.sos-shortcut) {position:sticky;top:0;z-index:3;gap:12px;min-height:52px}
+.top:has(.sos-shortcut) .preview {margin-left:auto}
+.sos .drill-facts {display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin-top:14px;font-size:13px}
+.drill-facts dt {color:#53665b}
+.drill-facts dd {margin:0;font-weight:600}
+.sos .drill-card .drill-confirm {display:flex;align-items:flex-start;gap:10px}
+.drill-confirm input {width:18px;height:18px;flex:none}
+.sos .drill-jump {display:inline-block;margin-top:12px}
+.sos .drill-alert {overflow-wrap:anywhere}
+.sos .drill-switch[hidden],.drill-menu {display:none}
+@media(max-width:780px) {
+  .rail:has(.drill-menu) {display:grid;grid-template-columns:1fr auto;align-items:center}
+  .drill-menu {display:block;padding:9px 15px;background:#244237;color:#fff;border:1px solid #597367;border-radius:6px;font-weight:600}
+  .drill-menu + .rail-group {grid-column:1/-1;max-height:50vh;overflow:auto}
+  .drill-menu[aria-expanded="false"] + .rail-group {display:none}
+  body[data-view="sos"] .top:has(.sos-shortcut) {display:none}
+  body:has(.drill-menu)[data-view="sos"] .intro {flex-direction:row;align-items:center;margin-bottom:14px}
+  body:has(.drill-menu)[data-view="sos"] .intro .date {display:none}
+  .sos .drill-facts {margin-top:10px}
+}
+.drill-stage strong {display:block}
+.drill-card h3 {line-height:1.2}
+@media(max-width:650px){.top:has(.sos-shortcut) .preview {display:none}}
+@media print {.sos-shortcut {display:none}}
 @media(max-width:890px) {
   .drill-grid {grid-template-columns:minmax(0,1fr)}
   .drill-grid>div:first-child {display:contents}

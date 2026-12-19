@@ -3,9 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {startAttendanceDemo} from './attendance-demo.mjs';
 import {createAppKey,appProof} from '../../web/public/operations/device-proof.js';
 
-export async function fixture(t,org='A',mode=true) {
-  let now=Date.UTC(2026,11,19,10);
-  const server=await startAttendanceDemo(0,()=>now,mode);
+export async function fixture(t,org='A',mode=true,sosJournal,now=Date.UTC(2026,11,19,10)) {
+  const server=await startAttendanceDemo(0,()=>now,mode,sosJournal);
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const origin='http://127.0.0.1:'+server.address().port,api=origin+'/api/preview/operations';
   const {shiftId,scanActors}=await (await fetch(api)).json();
@@ -31,5 +30,5 @@ export async function fixture(t,org='A',mode=true) {
   const start=await call();
   if(mode===true) assert.ok(start.capture,start.code);
   const scan=(s=start,sample='current',method='QR')=>({...s.capture,at:now,method,sample});
-  return {api,base,call,supervisor,guard,clock,scan,start,advance:ms=>{now+=ms;}};
+  return {api,base,call,supervisor,guard,clock,scan,start,server,advance:ms=>{now+=ms;}};
 }

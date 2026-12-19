@@ -5,7 +5,7 @@ import {startOperationsPreview} from './operations-preview.mjs';
 import {serviceDate} from './contract-terms.mjs';
 import createOperationsExample from '../../web/public/operations/example.cjs';
 
-export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=false) {
+export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=false,sosJournal) {
   const start=clock(),hour=new Date(start+7200000).getUTCHours();
   const midnight=Date.parse(serviceDate(start)+'T00:00:00+02:00');
   const slot=hour<6 || hour>=18?'night':hour>=16?'evening':'day';
@@ -13,7 +13,8 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
   const date=serviceDate(planning);
   const shift=createOperationsExample();
   if(scanDemo) shift.scanDemo=true;
-  if(scanDemo==='investigations') shift.investigationDemo=true;
+  if(scanDemo==='site-sos') shift.siteSosDemo=true;
+  if(scanDemo==='investigations' || shift.siteSosDemo) shift.investigationDemo=true;
   if(scanDemo==='custody' || shift.investigationDemo) shift.custodyDemo=true;
   if(scanDemo==='incidents' || shift.custodyDemo) shift.incidentDemo=true;
   if(scanDemo==='handovers' || shift.incidentDemo) shift.handoverDemo=true;
@@ -31,7 +32,7 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
       }
     }
   }
-  const server=await startOperationsPreview(port,shift,()=>planning??clock());
+  const server=await startOperationsPreview(port,shift,()=>planning??clock(),undefined,undefined,sosJournal);
   const origin='http://127.0.0.1:'+server.address().port;
   planning=Date.parse(date+'T05:00:00+02:00');
   try {

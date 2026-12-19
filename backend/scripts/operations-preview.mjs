@@ -9,6 +9,7 @@ import createOperationsExample from '../../web/public/operations/example.cjs';
 import { evidencePreview } from './evidence-preview.mjs';
 import { investigationPreview } from './investigation-preview.mjs';
 import { sosPreview } from './sos-preview.mjs';
+import {siteSos} from './site-sos-preview.mjs';
 import { alertsPreview } from './alerts-preview.mjs';
 import { responsePreview } from './response-preview.mjs';
 import { communicationsPreview } from './communications-preview.mjs';
@@ -178,6 +179,7 @@ const assets = new Map([
   ['investigations.js', 'text/javascript'],
   ['follow-up-report.js', 'text/javascript'],
   ['sos.js', 'text/javascript'],
+  ['site-sos.js','text/javascript'],
   ['sos.css', 'text/css'],
   ['alerts.js', 'text/javascript'],
   ['alerts.css', 'text/css'],
@@ -384,7 +386,7 @@ function occurrenceBook(shift,clock,access) {
 }
 
 /** One local synthetic shift per server. No database, external services or credentials. */
-export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions) {
+export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions, sosJournal) {
   const creations = new Map();
   shift.shiftId = randomUUID();
   shift.bookActors=legacyBookActors(shift);
@@ -459,7 +461,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const archive = operationsArchive(portal);
   shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
   const analytics = analyticsPreview(actor=>settings.reportScope(operationsScope(archive,actor)));
-  const sos = sosPreview(shift,readForm,drillClock,alerts.escalated);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
     const counts = /^(\d+) of (\d+)$/.exec(patrol.progress);
@@ -485,7 +486,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
     active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,evaluate:sla.evaluate});
   const access={handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
-    sos,alerts,sla,roster:schedule.timesheetRoster};
+    alerts,sla,roster:schedule.timesheetRoster};
+  const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
+    sosPreview(shift,readForm,drillClock,alerts.escalated);
   const handleBook=occurrenceBook(shift,drillClock,access);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   const readiness = readinessPreview(shift,readForm);

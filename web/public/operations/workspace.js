@@ -5,7 +5,7 @@ let incidentTypes = [];
 let deskProfiles,custodyProfiles,investigationProfiles;
 let shiftId, priorityReasons, reviewOutcomes, followUpOwners, handover, bookActors, incidentStaff;
 let evidenceActors, investigationActors, hasInvestigationReport;
-let sosEnabled,unmountDrill;
+let sosEnabled,unmountDrill,sosProfiles;
 let alertsEnabled,unmountAlerts;
 let responsesEnabled,unmountResponses;
 let communicationActors,unmountCommunications;
@@ -720,6 +720,13 @@ function setupBriefings() {
           switchUser:id=>{profile.value=id;selectProfile();},
           reload:load
         });
+        if(sosProfiles) {
+          const link=view.querySelector('a[href="#sos"]');
+          if(link) link.onclick=()=>{
+            const target=sosProfiles.find(p=>p.site===site+1 && p.role==='supervisor');
+            if(target) link.href='#sos/'+target.id;
+          };
+        }
         return;
       }
       view.innerHTML = briefingPanel(scope);
@@ -1401,7 +1408,8 @@ function render() {
   unmountTrips = undefined;
   unmountAnalytics?.();
   unmountAnalytics = undefined;
-  const requested = /^#(analytics|subscriptions|escalations)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
+  const requested = sosProfiles && /^#sos\/supervisor-[AB]$/.test(location.hash) ? 'sos' :
+    /^#(analytics|subscriptions|escalations)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
     /^#contracts\/SVC-\d+$/.test(location.hash) ? 'contracts' :
     /^#posts\/\d+$/.test(location.hash) ? 'posts' :
     /^#staffing\/\d+$/.test(location.hash) ? 'staffing' :
@@ -1418,6 +1426,7 @@ function render() {
   const casePage = requested.startsWith('incidents/');
   const view = requested.startsWith('investigations/') ? 'investigations' : casePage ? 'incidents' : savedReport ? 'handover' : requested === 'board/following' ? 'board' : requested.startsWith('report/') ? 'report' : requested.startsWith('sites/') ? 'sites' : Object.hasOwn(labels, requested) ? requested : 'overview';
   document.body.dataset.view = view;
+  document.querySelector('.drill-menu')?.setAttribute('aria-expanded','false');
   document.body.classList.toggle('printing-handover', Boolean(savedReport));
   document.body.classList.toggle('printing-actions', requested === 'investigations/report');
   document.querySelector('#new-incident').hidden = !(api && loadState === 'ready' && !casePage && (['overview','incidents','board'].includes(view) || siteIndex !== null));
@@ -2188,6 +2197,17 @@ async function renderDrill() {
   const root = content.firstElementChild;
   try {
     if (!sosEnabled) throw new Error();
+    if(sosProfiles) {
+      const {mountSiteSos}=await import('./site-sos.js');
+      if(root.isConnected) unmountDrill=mountSiteSos(root,{api,shiftId,profiles:sosProfiles,
+        escapeText,badge,icon,bookProof,selectAttendance:id=>{attendanceProfile=id;},
+        selectHandover:actor=>{
+          bookActorId='supervisor-'+actor.org;
+          briefingScope=bookSite=actor.site-1;
+          saveBookPreference();
+        }});
+      return;
+    }
     const {mountDrill} = await import('./sos.js');
     if (root.isConnected) unmountDrill = mountDrill(root,{api,shiftId,escapeText,badge,snapshotDate,icon});
   } catch {
@@ -2708,6 +2728,18 @@ function applyShift(shift) {
   investigationActors = shift.investigationActors;
   hasInvestigationReport = shift.hasInvestigationReport === true;
   sosEnabled = shift.sosDrill === true;
+  sosProfiles=shift.sosProfiles;
+  if(sosProfiles && !document.querySelector('.sos-shortcut')) {
+    document.querySelector('.top').insertAdjacentHTML('beforeend','<a class="sos-shortcut" href="#sos">SOS drill</a>');
+    const menu=document.createElement('button');
+    menu.className='drill-menu';
+    menu.textContent='Menu';
+    menu.setAttribute('aria-expanded','false');
+    menu.setAttribute('aria-controls','nav');
+    menu.onclick=()=>menu.setAttribute('aria-expanded',String(menu.getAttribute('aria-expanded')!=='true'));
+    document.querySelector('.rail-group').before(menu);
+    document.querySelector('#nav').addEventListener('click',()=>menu.setAttribute('aria-expanded','false'));
+  }
   alertsEnabled = shift.alertQueue === true;
   responsesEnabled = shift.responseDrill === true;
   communicationActors = shift.communicationActors;
