@@ -14,6 +14,7 @@ import { outboxPreview } from './outbox-preview.mjs';
 import { qrPreview } from './qr-preview.mjs';
 import { billingPreview,billingExample } from './billing-preview.mjs';
 import { timesheetsPreview } from './timesheets-preview.mjs';
+import { patrolRoutesPreview } from './patrol-routes-preview.mjs';
 import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from './subscriptions-preview.mjs';
 import { settingsPreview } from './settings-preview.mjs';
 import { customerExample,customersPreview } from './customers-preview.mjs';
@@ -217,6 +218,8 @@ const assets = new Map([
   ['corrections.css', 'text/css'],
   ['timesheets.js', 'text/javascript'],
   ['timesheets.css', 'text/css'],
+  ['patrol-routes.js', 'text/javascript'],
+  ['patrol-routes.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],
@@ -432,6 +435,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     patrol.completed = Number(counts[1]);
     patrol.total = Number(counts[2]);
   });
+  const routes = patrolRoutesPreview(shift,readForm,drillClock,register,postRows,managers);
   const qr = qrPreview(shift,readForm,drillClock);
   const sla = slaPreview(shift,readForm,drillClock);
   const readiness = readinessPreview(shift,readForm);
@@ -467,6 +471,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/customers') return customers(request,json);
     if (request.url === api+'/contracts') return contracts(request,json);
     if (request.url === api+'/posts') return posts(request,json);
+    if (request.url === api+'/patrol-routes') return routes.handle(request,json);
     if (request.url === api+'/staffing') return staffing.handle(request,json);
     if (request.url === api+'/schedule') return schedule.handle(request,json);
     if (request.url === api+'/shift-swaps') return schedule.swaps(request,json);
@@ -598,6 +603,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
         }
         if (checkpoint > patrol.completed) {
           sla.evaluate(patrol.site);
+          routes.record(patrol,checkpoint);
           patrol.completed = checkpoint;
           patrol.progress = checkpoint + ' of ' + patrol.total;
           if (checkpoint === patrol.total) patrol.state = 'Complete';

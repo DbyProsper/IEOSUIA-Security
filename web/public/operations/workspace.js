@@ -38,6 +38,7 @@ let scheduleActors,unmountSchedule,scheduleProfile;
 let attendanceActors,unmountAttendance,attendanceProfile,privacyProfile;
 let correctionActors,correctionProfile;
 let timesheetActors,timesheetProfile;
+let routeActors,routeSelection={};
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/>',
@@ -121,6 +122,7 @@ labels.swaps = 'Shift swaps';
 labels.attendance = 'Attendance';
 labels.corrections = 'Attendance corrections';
 labels.timesheets = 'Timesheets';
+labels.routes = 'Patrol routes';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -180,7 +182,7 @@ function incidentTable(matches, emptyMessage) {
 let patrolSite = '';
 let patrolStatus = '';
 function renderPatrolRegister() {
-  content.innerHTML = '<section class="panel">' + head('Shift patrol register') +
+  content.innerHTML = '<section class="panel">' + head('Shift patrol register',routeActors?'routes':'','Manage patrol routes') +
     '<div class="log-filters"><label>Patrol site<select id="patrol-site"></select></label>' +
     '<label>Patrol status<select id="patrol-status"></select></label>' +
     '<button type="button" id="clear-patrol-filters">Clear filters</button>' +
@@ -1313,6 +1315,7 @@ function render() {
   if (view === 'attendance') renderAttendance();
   if (view === 'corrections') renderCorrections();
   if (view === 'timesheets') renderTimesheets();
+  if (view === 'routes') renderPatrolRoutes();
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1552,6 +1555,17 @@ async function renderZones() {
       },Number(location.hash.split('/')[1]));
   } catch {
     root.innerHTML='<p role="alert">Geofences unavailable. Reload the preview.</p>';
+  }
+}
+
+async function renderPatrolRoutes() {
+  content.innerHTML='<section class="staffing patrol-routes"><p role="status">Loading patrol routes…</p></section>';
+  const root=content.firstElementChild;
+  try {
+    const {mountRoutes}=await import('./patrol-routes.js');
+    if(root.isConnected) unmountAttendance=mountRoutes(root,routeActors,shiftId,escapeText,routeSelection);
+  } catch {
+    root.innerHTML='<p role="alert">Patrol routes unavailable. Reload the local preview.</p>';
   }
 }
 
@@ -2333,7 +2347,8 @@ function showDetails(group, i) {
       '<p class="meta">Acknowledge this incident to assign it to site staff.</p>' : '') + incidentHistory(record) +
       (location.hash.startsWith('#incidents/') ? '' : incidentLink(record.id, 'Open incident case')) + evidenceLink(record) : record.total ?
       '<progress class="patrol-progress" aria-label="Completed checkpoints" value="' + Number(record.completed) +
-      '" max="' + Number(record.total) + '"></progress>' : '');
+      '" max="' + Number(record.total) + '"></progress>' +
+      (record.routeVersion?'<p class="meta">Patrol follows route v'+Number(record.routeVersion)+'</p>':'') : '');
   const next = detailAction(group, record);
   primaryButton.hidden = !next;
   if (next) primaryButton.textContent = next.label;
@@ -2504,6 +2519,8 @@ function applyShift(shift) {
   attendanceActors = shift.attendanceActors;
   correctionActors = shift.correctionActors;
   timesheetActors = shift.timesheetActors;
+  routeActors = shift.routeActors;
+  document.querySelector('a[data-view="routes"]').hidden=!routeActors;
   document.querySelector('a[data-view="timesheets"]').hidden=!timesheetActors;
   document.querySelector('a[data-view="corrections"]').hidden=!correctionActors;
   document.querySelector('a[data-view="attendance"]').hidden=!attendanceActors;
