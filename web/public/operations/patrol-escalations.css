@@ -1,0 +1,38 @@
+.pe-hero,.pe-rule{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pe-hero{background:#103d31;color:#fff;margin-top:18px;padding:24px;border-radius:16px 16px 0 0}
+.pe-hero h2{font-size:26px;margin:6px 0;color:white;letter-spacing:-.7px}
+.pe-hero small{color:#c7e2d5;display:block}
+.pe-clock{text-align:right}
+.pe-clock strong{display:block;font-size:24px;color:#ccfa8c;line-height:1.2}
+.pe-clock .pe-timer{font-size:36px;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.pe-rule{background:white;padding:16px 24px;border:1px solid var(--line);border-radius:0 0 16px 16px;margin-bottom:18px}
+.pe-rule b{display:block;margin-top:4px;font-variant-numeric:tabular-nums}
+.patrol-sla .sf-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.patrol-sla .panel+.panel{margin-top:16px}
+.pe-duty{margin-top:12px}
+.patrol-sla .pe-duty button{font-size:13px}
+.patrol-sla form{display:grid;gap:10px;margin-top:12px}
+.patrol-sla form button{justify-self:start}
+.pe-warning,.pe-offer{padding:12px;border-radius:8px;line-height:1.5;margin:12px 0}
+.pe-warning{background:#fff0de;color:#833e08}
+.pe-offer{background:#edf6ed}
+.pe-chain ol{list-style:none;padding:0;margin:18px 0 0}
+.pe-chain li{display:grid;grid-template-columns:65px 1fr;gap:12px}
+.pe-chain time{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.pe-chain li>div{position:relative;padding:0 0 20px 18px;border-left:2px solid #dce9df}
+.pe-chain li:last-child>div{border-color:transparent;padding-bottom:0}
+.pe-chain li>div:before{content:'';position:absolute;left:-6px;top:3px;border-radius:50%;background:#9db7ac;width:10px;height:10px}
+.pe-chain li:first-child>div:before{background:var(--green);box-shadow:0 0 0 4px #e4f3e9}
+.pe-chain small{display:block;margin-top:4px}
+.pe-chain li details{border:none;padding:0;margin:6px 0 0;font-size:12px;color:var(--green)}
+@container (max-width:740px){
+  .patrol-sla .sf-grid{grid-template-columns:minmax(0,1fr)}
+  .pe-rule{display:grid;grid-template-columns:1fr 1fr;padding:14px}
+  .pe-hero{padding:16px}
+}
+@container (max-width:480px){
+  .pe-clock{text-align:left}
+  .pe-hero h2{font-size:22px}
+  .pe-clock .pe-timer{font-size:29px}
+  .pe-chain li{grid-template-columns:60px 1fr;gap:8px}
+}

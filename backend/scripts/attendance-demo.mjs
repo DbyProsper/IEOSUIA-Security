@@ -13,12 +13,17 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
   const date=serviceDate(planning);
   const shift=createOperationsExample();
   if(scanDemo) shift.scanDemo=true;
-  if(scanDemo==='runs') {
+  shift.escalationDemo=scanDemo==='escalations';
+  if(scanDemo==='runs' || shift.escalationDemo) {
     shift.runDemo=true;
     for(const patrol of shift.patrols.filter(p=>p.state==='In progress')) {
       patrol.progress=patrol.progress.replace(/^\d+/, '0');
       patrol.state='Scheduled';
       patrol.scanRequired=true;
+      if(shift.escalationDemo) {
+        patrol.dueAt=(Math.ceil(start/60000)+15)*60000;
+        patrol.time=new Date(patrol.dueAt+7200000).toISOString().slice(11,16);
+      }
     }
   }
   const server=await startOperationsPreview(port,shift,()=>planning??clock());

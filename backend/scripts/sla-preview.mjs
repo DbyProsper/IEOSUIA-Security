@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {patrolEscalations,patrolFields,patrolDeadline} from './patrol-escalations-preview.mjs';
 
 // SEC-049. One site per synthetic company. All deliveries stay in this in-memory inbox.
 const minute=60000;
@@ -10,10 +11,10 @@ const fields={
   duty:['owner','enabled'],advance:[],replay:['source'],ack:['source'],
   reroute:['source','owner','reason']
 };
-export function slaExample() {
+export function slaExample(escalations=false) {
   return ['A','B'].map((org,i)=>{
-    const site=i?0:3;
-    const actors=['Manager','Operator 1','Operator 2'].map((label,n)=>({
+    const site=escalations?(i?3:0):(i?0:3);
+    const actors=[escalations?'Supervisor':'Manager','Operator 1','Operator 2'].map((label,n)=>({
       id:'sla-'+org+'-'+n,role:n?'operator':'operations_manager',org,site,enabled:true,label:label+' · '+org
     }));
     return {org,site,actors,offset:0,version:1,rules:[],cases:[],audit:[],commands:new Map()};
@@ -24,12 +25,13 @@ function sourceRows(shift,g,trigger,date,created) {
   const rows=incident?shift.incidents:shift.patrols;
   return rows.filter(r=>r.site===g.site).map(r=>({
     id:r.id,name:r.name,state:r.state,revision:incident?r.history.length:r.completed,
-    sourceAt:incident?(created.get(r.id)??Date.parse(r.loggedAt)):Date.parse(date+'T'+r.time+':00+02:00'),
+    sourceAt:incident?(created.get(r.id)??Date.parse(r.loggedAt)):(r.dueAt??Date.parse(date+'T'+r.time+':00+02:00')),
     outstanding:incident?r.state==='Open':['Scheduled','In progress','Incomplete'].includes(r.state)
   }));
 }
 
-export function slaPreview(shift,readForm,clock,groups=slaExample()) {
+export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo)) {
+  const commands=shift.escalationDemo?{...fields,...patrolFields}:fields;
   const date=new Date(clock()+120*minute).toISOString().slice(0,10);
   const timers=new Map(),created=new Map();
   shift.slaActors=groups.flatMap(g=>g.actors.map(({id,role,site,label})=>({id,role,site,label})));
@@ -52,6 +54,15 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
     });
   }
 
+  const patrol=patrolEscalations(shift,owner,record);
+  if(shift.escalationDemo) for(const g of groups) {
+    const now=clock();
+    const rule={trigger:'patrol',revision:1,id:'patrol v1',state:'active',minutes:5,ackMinutes:5,
+      cooldown:5,override:'manager',owner:g.actors[1].id,dedupe:'shift/site/source',replaces:null};
+    rule.dryRun={requestId:randomUUID(),by:'Demo fixture',at:now,available:true,rows:forecast(g,rule,now)};
+    g.rules.push(rule);
+    tick(g,now);
+  }
   function tick(g,now) {
     clearTimeout(timers.get(g));
     let next=Infinity;
@@ -66,7 +77,14 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
             due:row.sourceAt+rule.minutes*minute,owner:rule.owner,override:rule.override,
             cooldown:rule.cooldown,state:'watching',lastNotice:null,reminders:0};
           g.cases.push(item);
+          if(shift.escalationDemo && trigger==='patrol') {
+            Object.assign(item,{attempts:[],ackMinutes:rule.ackMinutes??5});
+          }
           record(g,now,'trigger',row.id,null,'watching','SLA clock',randomUUID(),rule.id);
+        }
+        if(item?.attempts) {
+          next=Math.min(next,patrol.tick(g,item,now));
+          continue;
         }
         if (!item || item.state!=='watching') continue;
         if (!row.outstanding) {
@@ -114,17 +132,19 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
     tick(g,now);
     const result=(receipt=null,replay=false)=>json(200,{actor:id,site:g.site,shiftId:shift.shiftId,
       requestId,now,version:g.version,receipt,replay,owners:g.actors.filter(a=>owner(g,a.id)),
-      rules:g.rules,cases:g.cases,audit:g.audit.slice(-40).reverse()});
+      rules:g.rules,cases:g.cases,audit:g.audit.slice(-40).reverse(),
+      patrolHistory:shift.escalationDemo?g.audit.filter(a=>getCase(g,a.target)?.attempts):undefined});
     if (!form) return result();
     const b=form.input,key=req.headers['idempotency-key'];
-    if (typeof b?.op!=='string'||!Object.hasOwn(fields,b.op)||typeof key!=='string'||!uuid.test(key)) return invalid();
+    if (typeof b?.op!=='string'||!Object.hasOwn(commands,b.op)||typeof key!=='string'||!uuid.test(key)) return invalid();
     const {op,trigger}=b;
-    const keys=['op','version','site','shiftId',...fields[op]];
+    const keys=['op','version','site','shiftId',...commands[op]];
     if (Object.keys(b).length!==keys.length || !keys.every(k=>Object.hasOwn(b,k)) ||
         !Number.isSafeInteger(b.version) || (keys.includes('trigger')&&!triggers.includes(trigger))) return invalid();
-    if (b.site!==g.site || (op==='ack'?actor.role!=='operator':actor.role!=='operations_manager')) return deny();
+    const operator=['ack','accept','resolve'].includes(op);
+    if(b.site!==g.site || (op!=='offer' && actor.role!==(operator?'operator':'operations_manager'))) return deny();
     if (b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
-    const cmd=[g.org,id,op,key].join('/'),payload=JSON.stringify(keys.map(k=>b[k]));
+    const cmd=[g.org,id,shift.escalationDemo?'':op,key].join('/'),payload=JSON.stringify(keys.map(k=>b[k]));
     const prior=g.commands.get(cmd);
     if (prior) return prior.payload===payload?result(prior.receipt,true):conflict('KEY_CONFLICT');
     if (b.version!==g.version) return conflict('REFRESH');
@@ -135,7 +155,14 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
     if (keys.includes('owner') && !target) return deny();
     const log=(subject,before,after,reason)=>record(g,now,op,subject,before,after,actor.label,requestId,reason);
     let receipt;
-    switch(op) {
+    if(Object.hasOwn(patrolFields,op)) {
+      if(!item?.attempts) return deny();
+      const change=patrol.change({g,item,b,actor,target,now,log,deny:()=>({error:403,code:'UNAVAILABLE'}),
+        invalid:()=>({error:400,code:'INVALID_COMMAND'}),conflict:code=>({error:409,code})});
+      if(change.error) return fail(change.error,change.code);
+      receipt=change;
+      if(op==='jump') now=receipt.after;
+    } else switch(op) {
       case 'simulate': {
         if (![5,10,15,30].includes(b.minutes) || ![5,15,30].includes(b.cooldown) ||
             !['manager','unavailable'].includes(b.override)) return invalid();
@@ -172,9 +199,11 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
         if (typeof b.enabled!=='boolean'||target.enabled===b.enabled) return invalid();
         receipt=log(target.label,target.enabled?'on call':'off call',b.enabled?'on call':'off call');
         target.enabled=b.enabled;
+        if(!b.enabled && shift.escalationDemo) patrol.offCall(g,target,now);
         break;
       case 'advance': {
-        const deadlines=g.cases.filter(c=>c.state==='watching').map(c=>c.due);
+        const deadlines=g.cases.map(c=>c.attempts?patrolDeadline(c):c.state==='watching'?c.due:Infinity)
+          .filter(Number.isFinite);
         const delta=deadlines.length?Math.min(...deadlines)-now:5*minute;
         g.offset+=delta;
         now+=delta;
@@ -182,6 +211,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
         break;
       }
       case 'reroute':
+        if(item.attempts) return deny();
         if (!['watching','escalated'].includes(item.state) || item.owner===target.id ||
             (item.override==='unavailable' && owner(g,item.owner)?.enabled)) return deny();
         if (!target.enabled) return conflict('OWNER_DISABLED');
@@ -190,6 +220,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
         item.owner=target.id;
         break;
       case 'replay': {
+        if(item.attempts) return deny();
         if (item.state!=='escalated') return conflict('CASE_STATE');
         if (!owner(g,item.owner)?.enabled) return conflict('OWNER_DISABLED');
         const suppressed=now<item.lastNotice+item.cooldown*minute;
@@ -201,7 +232,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample()) {
         break;
       }
       case 'ack':
-        if (item.owner!==id) return deny();
+        if (item.owner!==id || item.offer) return deny();
         if (item.state!=='escalated') return conflict('CASE_STATE');
         receipt=log(item.source,item.state,'acknowledged');
         item.state='acknowledged';

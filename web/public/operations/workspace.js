@@ -39,7 +39,8 @@ let attendanceActors,unmountAttendance,attendanceProfile,privacyProfile;
 let correctionActors,correctionProfile;
 let timesheetActors,timesheetProfile;
 let routeActors,routeSelection={};
-let scanActors,runDemo;
+let scanActors,runDemo,escalationDemo;
+const outstandingPatrol=p=>!['Complete','Cancelled'].includes(p.state);
 let zoneActors,unmountZones,zoneProfile;
 const paths = {
   scans:'<path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M3 12h18M8 7v2m4-2v2m4-2v2M8 15v2m4-2v2m4-2v2"/>',
@@ -127,6 +128,7 @@ labels.timesheets = 'Timesheets';
 labels.routes = 'Patrol routes';
 labels.scans = 'Checkpoint scanner';
 labels.runs = 'Patrol execution';
+labels.escalations = 'Patrol escalations';
 labels.zones = 'Geofences & location zones';
 labels.stream = 'Live activity feed';
 labels.inspections = 'Site inspections';
@@ -398,7 +400,7 @@ function renderSiteDirectory() {
     if (incident.priority === 'High') workload[incident.site].high++;
   }
   for (const patrol of patrols) {
-    if (patrol.state !== 'Complete') workload[patrol.site].unfinished++;
+    if (outstandingPatrol(patrol)) workload[patrol.site].unfinished++;
   }
   function update() {
     Object.assign(siteFilters, {status: status.value, work: work.value});
@@ -490,7 +492,7 @@ function renderShiftReport(route) {
   const selectedIncidents = incidents.filter(inScope);
   const actions = followUpOwners && openFollowUps(shiftFollowUps(selectedIncidents));
   const active = selectedIncidents.filter(isActive);
-  const selectedPatrols = patrols.filter(inScope);
+  const selectedPatrols = patrols.filter(p=>inScope(p) && p.state!=='Cancelled');
   const completed = selectedPatrols.filter(row => row.state === 'Complete').length;
   const scope = allSites ? 'All sites' : sites[siteIndex].name;
   content.innerHTML = '<div class="report-tools log-filters"><label>Report site<select id="report-site"></select></label>' +
@@ -746,7 +748,7 @@ let handoverSearch = '';
 const handoverNoteLimit = 1000;
 function handoverPage() {
   const active = incidents.filter(isActive);
-  const unfinished = patrols.filter(row => row.state !== 'Complete');
+  const unfinished = patrols.filter(outstandingPatrol);
   const actions = followUpOwners && openFollowUps(shiftFollowUps(incidents));
   const withActions = new Set((actions || []).map(row => row.incident));
   const outstanding = incidents.filter(row => isActive(row) || withActions.has(row.id));
@@ -770,7 +772,7 @@ function handoverPage() {
     '<section class="panel below">' + head('Unresolved incidents', 'incidents', 'Full incident log') +
     incidentTable(isActive, 'All incidents have been resolved.') + '</section>' +
     '<section class="panel below">' + head('Unfinished patrols', 'patrols', 'All patrols') +
-    patrolTable(row => row.state !== 'Complete', 'All patrols are complete.') + '</section>' +
+    patrolTable(outstandingPatrol, 'No outstanding patrols.') + '</section>' +
     (api ? '<section class="panel below">' + head('Saved handovers') +
       '<p class="handover-note">Snapshots of the displayed shift are saved in this browser.</p>' +
       '<div class="log-filters" role="search" aria-label="Saved handovers"><label>Search saved handovers' +
@@ -812,7 +814,7 @@ function handoverChanges(item, current, comparingSnapshots = false) {
       row => row[4] + ' · ' + row[3], row => ['Resolved','Closed'].includes(row[4]));
   }
   compare(item.patrols, current.patrols, row => JSON.stringify([row[0], row[1]]),
-    row => row[0], row => row[1], row => row[3] + ' · ' + row[2], row => row[3] === 'Complete');
+    row => row[0], row => row[1], row => row[3] + ' · ' + row[2], row => !outstandingPatrol({state:row[3]}));
   const tasks = compareFollowUps(item.followUps, current.followUps);
   const describe = task => !task ? '—' : task.operation === 'close' ? 'Closed' :
     'Open · ' + task.owner + ' · Due ' + formatDue(task.due);
@@ -834,7 +836,7 @@ function saveHandover() {
     followUps: shiftFollowUps(incidents),
     alerts: handover?.alerts.filter(row => !['Resolved','Closed'].includes(row.state)).map(alertSnapshotRow),
     incidents: incidents.filter(isActive).map(incidentSnapshotRow),
-    patrols: patrols.filter(row => row.state !== 'Complete').map(patrolSnapshotRow),
+    patrols: patrols.filter(outstandingPatrol).map(patrolSnapshotRow),
   };
   if (note) snapshot.note = note;
   try {
@@ -1253,7 +1255,7 @@ function render() {
   unmountTrips = undefined;
   unmountAnalytics?.();
   unmountAnalytics = undefined;
-  const requested = /^#(analytics|subscriptions)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
+  const requested = /^#(analytics|subscriptions|escalations)\/[AB]$/.test(location.hash) ? location.hash.slice(1,-2) :
     /^#contracts\/SVC-\d+$/.test(location.hash) ? 'contracts' :
     /^#posts\/\d+$/.test(location.hash) ? 'posts' :
     /^#staffing\/\d+$/.test(location.hash) ? 'staffing' :
@@ -1321,6 +1323,7 @@ function render() {
   if (view === 'timesheets') renderTimesheets();
   if (view === 'routes') renderPatrolRoutes();
   if (view === 'scans' || view === 'runs') renderCheckpointScans(view);
+  if (view === 'escalations') renderEscalations();
   if (view === 'zones') renderZones();
   if (view === 'stream') renderStream();
   if (view === 'inspections') renderInspections();
@@ -1563,6 +1566,23 @@ async function renderZones() {
   }
 }
 
+async function renderEscalations() {
+  content.innerHTML='<section class="staffing patrol-sla"><p role="status">Loading patrol inbox…</p></section>';
+  const root=content.firstElementChild;
+  if(!escalationDemo) {
+    root.textContent='Open the patrol escalation demo to view this inbox.';
+    return;
+  }
+  try {
+    const {mountEscalations}=await import('./patrol-escalations.js');
+    const org=location.hash.split('/')[1]??scanActors.find(a=>a.id===attendanceProfile)?.org??'A';
+    if(root.isConnected) unmountAttendance=mountEscalations(root,slaActors,shiftId,sites,escapeText,org,
+      company=>{attendanceProfile='supervisor-'+company;});
+  } catch {
+    root.innerHTML='<p role="alert">Patrol inbox unavailable. Reload the preview.</p>';
+  }
+}
+
 async function renderCheckpointScans(view) {
   content.innerHTML='<section class="staffing checkpoint-scans"><p role="status">Loading scanner…</p></section>';
   const root=content.firstElementChild;
@@ -1574,7 +1594,7 @@ async function renderCheckpointScans(view) {
     const {mountScans}=await import('./checkpoint-scans.js');
     const renderRun=runDemo?(await import('./patrol-runs.js')).renderRun:null;
     if(root.isConnected) unmountAttendance=mountScans(root,scanActors,shiftId,escapeText,attendanceProfile,
-      id=>{attendanceProfile=id;},renderRun);
+      id=>{attendanceProfile=id;},renderRun,escalationDemo);
   } catch {
     root.innerHTML='<p role="alert">Scanner unavailable. Reload the preview.</p>';
   }
@@ -2551,6 +2571,8 @@ function applyShift(shift) {
   routeActors = shift.routeActors;
   scanActors = shift.scanActors;
   runDemo=!!shift.runDemo;
+  escalationDemo=!!shift.escalationDemo;
+  document.querySelector('a[data-view="escalations"]').hidden=!escalationDemo;
   document.querySelector('a[data-view="runs"]').hidden=!runDemo;
   document.querySelector('a[data-view="scans"]').hidden=!scanActors || runDemo;
   document.querySelector('a[data-view="routes"]').hidden=!routeActors;
@@ -2777,7 +2799,7 @@ form.addEventListener('submit', async event => {
 });
 window.addEventListener('hashchange',event => {
   // The live queue can see an incident created after this tab loaded its shift.
-  if (api && ['#scans','#runs'].includes(new URL(event.oldURL).hash)) loadShift();
+  if (api && ['#scans','#runs','#escalations'].includes(new URL(event.oldURL).hash.split('/')[0])) loadShift();
   else if (api && alertsEnabled && new URL(event.oldURL).hash === '#alerts' &&
       location.hash.startsWith('#incidents/')) loadShift();
   else render();

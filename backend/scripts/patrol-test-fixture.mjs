@@ -29,7 +29,7 @@ export async function fixture(t,org='A',mode=true) {
     zoneVersion:m.samples[0].zoneVersion,assignment:m.assignment.id,number:m.assignment.number},guard,'attendance');
   assert.equal((await clock('in')).receipt.status,'Accepted');
   const start=await call();
-  if(mode!=='runs') assert.ok(start.capture,start.code);
+  if(mode===true) assert.ok(start.capture,start.code);
   const scan=(s=start,sample='current',method='QR')=>({...s.capture,at:now,method,sample});
   return {api,base,call,supervisor,guard,clock,scan,start,advance:ms=>{now+=ms;}};
 }

@@ -5,6 +5,7 @@ export function renderRun(m,actor,pending,{esc,stamp,action,controls,evidence}) 
   const supervisor=actor.role==='supervisor',missed=end?.missed.length??0;
   const next=points.find(p=>p.state==='Next');
   function guide() {
+    if(m.state==='Cancelled') return '<h2>Patrol cancelled</h2><p>The supervisor cancelled this scheduled patrol.</p>';
     if(!supervisor && pending) return controls();
     if(end) return `<h2>${missed?'Patrol incomplete':'Patrol complete'}</h2>
       <p>Finished at ${stamp(end.at)} SAST · ${esc(m.guard)}</p>

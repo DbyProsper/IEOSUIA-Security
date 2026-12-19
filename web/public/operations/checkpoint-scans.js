@@ -23,7 +23,7 @@ function reader(nfc) {
     </svg>`;
 }
 
-export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun) {
+export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,escalationDemo) {
   const runDemo=!!renderRun;
   const styles=[['sf-style','staffing'],['scan-style','checkpoint-scans']];
   if(runDemo) styles.push(['run-style','patrol-runs']);
@@ -83,6 +83,10 @@ export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun) {
   function draw() {
     if(m.execution) {
       work.innerHTML=renderRun(m,actor,pending,{esc,stamp,action,controls,evidence});
+      if(escalationDemo && actor.role==='supervisor') {
+        work.querySelector('.run-guide').insertAdjacentHTML('beforeend',
+          `<p><a href="#escalations/${esc(actor.org)}">Patrol escalations →</a></p>`);
+      }
       return;
     }
     work.innerHTML=`<section class="scan-banner"><div><small>${esc(m.siteName)} · ${esc(m.patrol)} · Route v${m.version}</small>

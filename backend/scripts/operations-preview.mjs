@@ -225,6 +225,8 @@ const assets = new Map([
   ['checkpoint-scans.css', 'text/css'],
   ['patrol-runs.js', 'text/javascript'],
   ['patrol-runs.css', 'text/css'],
+  ['patrol-escalations.js', 'text/javascript'],
+  ['patrol-escalations.css', 'text/css'],
   ['zones.js', 'text/javascript'],
   ['zones.css', 'text/css'],
   ['event-stream.js', 'text/javascript'],

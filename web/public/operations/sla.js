@@ -2,7 +2,8 @@ const endpoint='/api/preview/operations/automation-rules';
 const names={incident:'Incident acknowledgement',patrol:'Patrol completion'};
 const policies={manager:'Manager with reason',unavailable:'Only if owner unavailable'};
 const stages={draft:'Dry run',reviewed:'Reviewed',active:'Active',superseded:'Superseded',retired:'Retired',
-  watching:'Watching',escalated:'Escalated',acknowledged:'Acknowledged',satisfied:'Satisfied'};
+  watching:'Watching',overdue:'Overdue',escalated:'Escalated',acknowledged:'Acknowledged',satisfied:'Satisfied',
+  cancelled:'Cancelled',resolved:'Resolved'};
 const forecasts={covered:'Already tracked',satisfied:'Already met',watch:'Would watch',escalate:'Would escalate'};
 const errors={OWNER_DISABLED:'Owner unavailable. Select an on-call operator and run a new simulation.',
   UNAVAILABLE:'This profile or action is unavailable. Check who is on call.',
@@ -80,6 +81,9 @@ export function mountSla(root,actors,shiftId,sites,esc) {
   }
 
   function caseRow(c) {
+    if(c.attempts) return `<article><div class="sl-row"><a href="#escalations/${esc(state.owners[0].org)}">${esc(c.source)} · ${esc(c.name)} ↗</a>${tag(c.state)}</div>
+      <p>Patrol completion v${c.revision} · ${label(c.owner)} · Escalation threshold ${stamp(c.due)}</p>
+      <small>Open Patrol escalations for receipts and handover.</small></article>`;
     const assigned=owner(c.owner),pending=['watching','escalated'].includes(c.state);
     const alternate=state.owners.find(a=>a.enabled && a.id!==c.owner);
     const canRoute=manager() && pending && (c.override==='manager'||!assigned?.enabled);
@@ -104,7 +108,7 @@ export function mountSla(root,actors,shiftId,sites,esc) {
   function render() {
     const counts=key=>state.cases.filter(c=>c.state===key).length;
     const rules=state.rules.filter(r=>r.state==='active');
-    const order=['escalated','watching','acknowledged','satisfied'];
+    const order=['escalated','overdue','watching','acknowledged','satisfied','resolved','cancelled'];
     const rows=[...state.cases].sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||a.due-b.due);
     body.innerHTML=`<header class="sl-banner"><div><small>DEMO CLOCK · ${esc(sites[state.site].name)}</small>
       <h2>${stamp(state.now)}</h2><p>Time at last check</p>
