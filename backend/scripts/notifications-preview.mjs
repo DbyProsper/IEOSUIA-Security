@@ -22,7 +22,7 @@ export function notificationExample(shift) {
       {id:org+site+'-01',name:'Guard 01',site,sms:true,push:true,valid:true},
       {id:org+site+'-02',name:'Guard 02',site,sms:false,push:true,valid:true},
       {id:org+site+'-03',name:'Guard 03',site,sms:true,push:true,valid:false}
-    ].map(r=>({...r,siteName:shift.sites[site-1].name})));
+    ].map(r=>({...r,siteName:shift.sites[site-1].name,consentVersions:{sms:1,push:1},changes:[]})));
     companies.set(org,{templates,recipients,credit,quota:25,jobs:new Map(),audit:[],commands:new Map()});
   }
   return {actors,companies,contract:'mock-v1'};
@@ -36,10 +36,11 @@ function simulate(outcome) {
 }
 
 // Shared with SEC-006. Only the mock acceptance path consumes credit and quota.
-export function deliveryBlock(company,template,target,route) {
+export function deliveryBlock(company,template,target,route,consentVersion) {
   if(!template.approved) return 'TEMPLATE_PENDING';
   if(!target.valid) return 'INVALID_RECIPIENT';
   if(!target[route]) return 'NO_CONSENT';
+  if(consentVersion!==target.consentVersions[route]) return 'CONSENT_CHANGED';
   if(company.quota<1) return 'QUOTA_EXCEEDED';
   if(company.credit<rates[route]) return 'LOW_CREDIT';
 }
@@ -48,14 +49,14 @@ export function attemptNotification(company,template,target,route,evidence,outco
   const fee=rates[route];
   const base=previous??{
     id,version:0,attempts:0,recipient:target.id,name:target.name,site:target.site,siteName:target.siteName,channel:route,
-    templateId:template.id,templateVersion:template.version,title:template.name,
+    templateId:template.id,templateVersion:template.version,title:template.name,consentVersion:target.consentVersions[route],
     message:template.body.replace('{site}',target.siteName),fee,
     events:[{...evidence,state:'PREPARED'},{...evidence,state:'APPROVED',templateVersion:template.version}]
   };
   const response=simulate(outcome);
   const charged=response.state==='SENT'?fee:0;
   const attempt=base.attempts+1;
-  const event={...evidence,...response,attempt,charged,consent:true};
+  const event={...evidence,...response,attempt,charged,consent:true,consentVersion:base.consentVersion};
   const row={...base,...response,version:base.version+1,attempts:attempt,charged,events:[...base.events,event]};
   if(response.state==='SENT') {
     delete row.reason;
@@ -88,26 +89,41 @@ export function notificationsPreview(shift,readForm,clock,db=notificationExample
       recipients,templates,rates,credit:company.credit,quota:company.quota,maxAttempts,
       history:[...jobs.values()].filter(visible).reverse(),receipt,replay,requestId
     });
-    if(!form) return result();
+    if(!form) {
+      // Recovery is a lookup only, even if a tab lost the response before the server recorded anything.
+      const lookup=req.headers['x-demo-confirmation'];
+      if(lookup===undefined) return result();
+      if(!uuid.test(lookup)) return invalid();
+      const saved=commands.get(actor.id+'/'+lookup);
+      if(!saved || (saved.adminOnly && !actor.admin) || (saved.site!==undefined && !visible(saved)))
+        return fail(404,'CONFIRMATION_MISSING');
+      return result(saved.receipt,true);
+    }
     const key=req.headers['idempotency-key'];
     const input=form.input;
     if(!uuid.test(key??'') || !input || typeof input!=='object' || Array.isArray(input)) return invalid();
-    const {op,id,version,channel,recipient,outcome}=input;
+    const {op,id,version,channel,recipient,outcome,consentVersion=1}=input;
+    const consent=op==='consent';
     const fields=['op','id','version','shiftId'];
     if(op==='send') fields.push('recipient','channel','outcome');
+    if(op==='send' && Object.hasOwn(input,'consentVersion')) fields.push('consentVersion');
+    if(consent) fields.push('channel','enabled');
     if(op==='retry') fields.push('outcome');
-    if(!exact(input,fields) || !['approve','send','retry','confirm'].includes(op) ||
+    if(!exact(input,fields) || !['approve','send','retry','confirm','consent'].includes(op) ||
         typeof id!=='string' || !Number.isSafeInteger(version) ||
-        (op==='send' && (!['sms','push'].includes(channel) || typeof recipient!=='string')) ||
+        ((op==='send' || consent) && !['sms','push'].includes(channel)) ||
+        (op==='send' && (typeof recipient!=='string' || !Number.isSafeInteger(consentVersion))) ||
+        (consent && typeof input.enabled!=='boolean') ||
         (['send','retry'].includes(op) && !['normal','outage','lost'].includes(outcome))) return invalid();
     if(input.shiftId!==shift.shiftId) return conflict();
     const previous=jobs.get(id);
     const isJob=op==='retry' || op==='confirm';
     if(isJob && (!previous || !visible(previous))) return deny();
-    if(op==='approve' && !actor.admin) return deny();
+    const adminOnly=op==='approve' || consent;
+    if(adminOnly && !actor.admin) return deny();
     const template=templates.find(t=>t.id===(isJob?previous.templateId:id));
-    if(!template) return deny();
-    const target=recipients.find(r=>r.id===(isJob?previous.recipient:recipient));
+    if(!consent && !template) return deny();
+    const target=recipients.find(r=>r.id===(consent?id:isJob?previous.recipient:recipient));
     if(op!=='approve' && (!target || (isJob && previous.site!==target.site))) return deny();
     const fingerprint=JSON.stringify(fields.map(k=>input[k]));
     const commandId=actor.id+'/'+key;
@@ -119,11 +135,21 @@ export function notificationsPreview(shift,readForm,clock,db=notificationExample
     const evidence={by:actor.label,actor:actor.id,at,requestId};
     const record=(row,before,state)=>{
       const receipt={id:row.id,version:row.version,state,at,requestId};
-      commands.set(commandId,{fingerprint,receipt});
+      if(consent) receipt.channel=channel;
+      commands.set(commandId,{fingerprint,receipt,site:target?.site,adminOnly});
       company.audit.push({...evidence,op,before,...receipt});
       if(outcome==='lost') return fail(503,'CONFIRMATION_LOST');
       return result(receipt);
     };
+    if(consent) {
+      if(!target.valid) return fail(422,'INVALID_RECIPIENT');
+      const before=target[channel];
+      if(version!==target.consentVersions[channel] || before===input.enabled) return conflict();
+      target[channel]=input.enabled;
+      target.consentVersions[channel]++;
+      target.changes.push({...evidence,channel,before,enabled:input.enabled,version:version+1});
+      return record({id,version:version+1},before?'OPTED_IN':'OPTED_OUT',input.enabled?'OPTED_IN':'OPTED_OUT');
+    }
     if(op==='approve') {
       if(template.approved || version!==template.version) return conflict();
       template.approved=true;
@@ -145,7 +171,8 @@ export function notificationsPreview(shift,readForm,clock,db=notificationExample
     const route=retry?previous.channel:channel;
     if(retry && (previous.state!=='FAILED' || previous.attempts>=maxAttempts ||
         previous.templateVersion!==template.version)) return conflict();
-    const reason=deliveryBlock(company,template,target,route);
+    // Older preview clients can only reference the initial consent.
+    const reason=deliveryBlock(company,template,target,route,retry?previous.consentVersion:consentVersion);
     if(reason) return fail(reason==='INVALID_RECIPIENT'?422:409,reason);
     const row=attemptNotification(company,template,target,route,evidence,outcome,retry?previous:null,
       'NT-'+String(jobs.size+1).padStart(3,'0')+'-'+randomUUID().slice(0,8));

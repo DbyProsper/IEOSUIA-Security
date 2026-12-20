@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import example from '../../web/public/operations/example.cjs';
 import {startOperationsPreview} from './operations-preview.mjs';
-import {notificationExample} from './notifications-preview.mjs';
+import {notificationExample,notificationsPreview} from './notifications-preview.mjs';
 import {outboxPreview} from './outbox-preview.mjs';
 
 const schedule={op:'schedule',id:'A-shift',version:1,recipient:'A1-01',channel:'sms',delay:3,scenario:'normal'};
@@ -13,14 +13,55 @@ function fixture() {
   const db=notificationExample(shift);
   let now=100000;
   const box=outboxPreview(shift,async r=>({input:r.body}),()=>now,db);
-  const call=async(body,actor='operator-a',key=randomUUID())=>{
+  const notifications=notificationsPreview(shift,async r=>({input:r.body}),()=>now,db);
+  const call=async(body,actor='operator-a',key=randomUUID(),handle=box.handle)=>{
     const req={method:body?'POST':'GET',headers:{'x-demo-actor':actor,'idempotency-key':key},body:{shiftId:shift.shiftId,...body}};
-    return box.handle(req,(status,data)=>structuredClone({status,...data}));
+    return handle(req,(status,data)=>structuredClone({status,...data}));
   };
   const advance=ms=>{now+=ms;box.tick();box.tick();};
   const job=async()=> (await call()).jobs[0];
-  return {db,company:db.companies.get('A'),call,advance,job};
+  const consent=(enabled,version)=>call({op:'consent',id:schedule.recipient,channel:'sms',enabled,version},
+    'admin-a',randomUUID(),notifications);
+  return {db,company:db.companies.get('A'),call,advance,job,consent};
 }
+
+test('SEC-006/042 withdrawal stops a queued SMS and renewal cannot revive an older retry',async()=>{
+  const {call,consent,advance,company}=fixture();
+  await call({...schedule,scenario:'transient'});
+  advance(3000);
+  await call(schedule);
+  await call({...schedule,channel:'push'});
+  assert.equal((await consent(false,1)).status,200);
+  advance(3000);
+  assert.equal((await consent(true,2)).status,200);
+  advance(1000);
+  assert.deepEqual((await call()).jobs.map(j=>[j.reason,j.attempts]),
+    [['ACCEPTED',1],['NO_CONSENT',0],['CONSENT_CHANGED',1]]);
+  assert.equal((await call(schedule)).code,'CONSENT_CHANGED');
+  assert.equal((await call({...schedule,consentVersion:'3'})).status,400);
+  await call({...schedule,consentVersion:3});
+  advance(3000);
+  assert.deepEqual([...company.jobs.values()].map(j=>j.consentVersion),[1,3]);
+  assert.deepEqual([company.credit,company.quota],[1165,23]);
+});
+
+test('SEC-006/042 replay blocks on changed consent but accepted work reconciles without resending',async()=>{
+  const {call,consent,advance,company,job}=fixture();
+  await call({...schedule,scenario:'outage'});
+  advance(3000);advance(4000);advance(8000);
+  const exhausted=await job();
+  await call({...schedule,scenario:'interrupt'});
+  advance(3000);
+  await consent(false,1);
+  await consent(true,2);
+  advance(5000);
+  const [recovered,blocked]=(await call(null,'admin-a')).jobs;
+  assert.equal(recovered.reason,'RECOVERED');
+  assert.equal(blocked.canReplay,false);
+  assert.equal(blocked.replayBlock,'CONSENT_CHANGED');
+  assert.equal((await call(replay(exhausted),'admin-a')).code,'CONSENT_CHANGED');
+  assert.deepEqual([company.jobs.size,company.credit,company.quota],[1,1165,24]);
+});
 
 test('SEC-006 HTTP scheduling is deduplicated and the background timer posts one SEC-042 acceptance',async t=>{
   let now=Date.now();

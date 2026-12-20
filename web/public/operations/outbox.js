@@ -13,6 +13,7 @@ const reasons={
   INTERRUPTED:'Worker stopped after acceptance',RECOVERED:'Acceptance recovered without resending',ACCEPTED:'Simulator accepted the message',
   LOW_CREDIT:'Insufficient demo credit. Try push.',QUOTA_EXCEEDED:'No demo quota remaining.',INVALID_RECIPIENT:'Invalid destination.',
   NO_CONSENT:'Recipient opted out of this channel.',PREVIEW_FULL:'Preview full. Restart to reset.',
+  CONSENT_CHANGED:'Consent changed. Review the current choice before scheduling a new message.',
   STALE:'Record changed. Refresh to review.',UNAVAILABLE:'Unavailable for this profile.',SHIFT_CHANGED:'Preview restarted. Reload the page.',
   REPLAY_BLOCKED:'Replay is unavailable. Refresh to review.',CONTRACT_UNAVAILABLE:'Simulation unavailable.',
   TEMPLATE_PENDING:'Template approval required.',KEY_CONFLICT:'Request key already used. Check job history.'
@@ -82,18 +83,18 @@ export function mountOutbox(root,actors,esc,initial,remember) {
       <p class="ox-result">${reasons[j.reason]}${next?' · '+next:''}</p>
       <details data-job="${j.id}" ${open?'open':''}><summary>Job history · ${j.attempts} attempt${j.attempts===1?'':'s'}</summary>
         <p>${esc(j.message)}</p>
-        <small>Company ${j.org} · Template v${j.templateVersion} · ${scenarios[j.scenario]}</small>
+        <small>Company ${j.org} · Template v${j.templateVersion}${j.consentVersion?' · Consent v'+j.consentVersion:''} · ${scenarios[j.scenario]}</small>
         <small>Event ${j.id}</small>${j.providerRef?`<small>Receipt ${esc(j.providerRef)}</small>`:''}
         <ol>${j.events.map(e=>`<li><b>${time.format(e.at)}</b> · ${reasons[e.reason]}${e.reason==='CLAIM'?' '+e.attempt:''}
           <small>${esc(e.by)} · Request ${e.requestId}</small></li>`).join('')}</ol>
       </details>
       ${j.canReplay?`<p>Simulate provider recovery and approve one more attempt before ${time.format(j.expires)}.</p>
         <button class="ox-replay" data-replay="${j.id}">Approve replay</button>`:
-        j.reason==='EXHAUSTED'?`<small>${model.now>=j.expires?'Replay window expired.':'A company admin can approve a replay.'}</small>`:''}
+        j.reason==='EXHAUSTED'?`<small>${model.now>=j.expires?'Replay window expired.':reasons[j.replayBlock]??'A company admin can approve a replay.'}</small>`:''}
       </article>`;
   }
   function drawJobs(force=false) {
-    const ids=JSON.stringify(model.jobs.map(j=>[j.id,j.version,j.canReplay,j.reason==='EXHAUSTED' && model.now>=j.expires]));
+    const ids=JSON.stringify(model.jobs.map(j=>[j.id,j.version,j.canReplay,j.replayBlock,j.reason==='EXHAUSTED' && model.now>=j.expires]));
     if(!force && ids===signature) return;
     signature=ids;
     for(const tab of tabs) {
@@ -196,6 +197,7 @@ export function mountOutbox(root,actors,esc,initial,remember) {
     e.preventDefault();
     const t=model.templates.find(v=>v.id===template.value);
     if(!submit.disabled && t) write({op:'schedule',id:t.id,version:t.version,channel:channel.value,
+      consentVersion:model.recipients.find(r=>r.id===person.value)?.consentVersions?.[channel.value],
       recipient:person.value,scenario:scenario.value,delay:Number(delay.value)});
   };
   for(const tab of tabs) tab.onclick=()=>{filter=tab.dataset.filter;drawJobs(true);};

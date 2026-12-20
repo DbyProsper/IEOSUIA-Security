@@ -6,21 +6,60 @@ const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:
 const stamp=at=>clock.format(new Date(at));
 const state={PREPARED:'Prepared',APPROVED:'Approved',SENT:'Sent',FAILED:'Failed',RECEIPT_CONFIRMED:'Receipt confirmed'};
 const errors={NO_CONSENT:'This recipient has opted out of this channel.',LOW_CREDIT:'Insufficient demo credit. Try push instead.',
+  CONSENT_CHANGED:'Consent changed. Refresh and review before preparing a new message.',
+  CONFIRMATION_MISSING:'No matching confirmation found. Refresh and check delivery history before trying again.',
   INVALID_RECIPIENT:'This demo destination is invalid.',QUOTA_EXCEEDED:'The demo quota has been used up.',
   STALE_REQUEST:'This record changed. Refresh to review the latest state.',KEY_CONFLICT:'The command changed. Check delivery history.',
   TEMPLATE_PENDING:'A company admin must approve this template first.',PREVIEW_FULL:'The preview has reached its storage limit.',
   CONTRACT_UNAVAILABLE:'The demo provider contract is unavailable.',UNAVAILABLE:'This action is unavailable for this profile.'};
 const pending=new Map();
+const storageKey=id=>'sec042.pending.'+id;
+function savePending(id,record) {
+  if(record) pending.set(id,record);
+  else pending.delete(id);
+  try {
+    if(record) sessionStorage.setItem(storageKey(id),JSON.stringify(record));
+    else sessionStorage.removeItem(storageKey(id));
+  } catch { /* In-memory recovery still works when tab storage is unavailable. */ }
+}
+function restorePending(id,shiftId) {
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(storageKey(id)));
+    if(saved?.shiftId===shiftId && typeof saved.key==='string') pending.set(id,saved);
+  } catch { /* No stored confirmation. */ }
+  if(pending.get(id)?.shiftId!==shiftId) savePending(id,null);
+}
+
+function consentPanel(person,channel,admin) {
+  if(!person.valid || !person.consentVersions) return '';
+  const changes=person.changes;
+  const label=c=>c==='sms'?'SMS':'Push';
+  const status=on=>on?'Opted in':'Opted out';
+  return `<section class="nt-consent">
+    <div class="nt-row"><div><h2>Recipient consent</h2><p>${esc(person.name)} · ${esc(person.siteName)}</p></div>
+      <div class="nt-row">${['sms','push'].map(c=>`<span class="nt-tag ${person[c]?'':'nt-warn'}">${label(c)} · ${status(person[c])} · v${person.consentVersions[c]}</span>`).join('')}</div>
+    </div>
+    <div class="nt-row"><div><p>${admin?'Simulate the guard’s choice. Changing consent blocks older retries and queued messages on that channel.':'Use a company admin profile to simulate the guard’s choice.'}</p>
+      <details><summary>Consent history · ${changes.length} change${changes.length===1?'':'s'}</summary>
+        <ol>${changes.slice().reverse().map(e=>`<li><b>${label(e.channel)} v${e.version}</b> · ${status(e.before)} → ${status(e.enabled)} · ${stamp(e.at)} SAST
+          <small>Simulated by ${esc(e.by)} · Request ${esc(e.requestId)}</small></li>`).join('')}
+          <li>Demo starting choices · ${['sms','push'].map(c=>label(c)+' v1 · '+status(changes.find(e=>e.channel===c)?.before??person[c])).join(' · ')}</li>
+        </ol>
+      </details></div>
+      ${admin?`<button id="nt-consent">Simulate ${label(channel)} opt-${person[channel]?'out':'in'}</button>`:''}
+    </div></section>`;
+}
 
 function historyItem(r,m) {
   const max=m.maxAttempts;
   const sent=r.state==='SENT',failed=r.state==='FAILED';
   const person=m.recipients.find(p=>p.id===r.recipient);
   const template=m.templates.find(t=>t.id===r.templateId);
+  const changed=person?.consentVersions?.[r.channel]!==r.consentVersion;
   const blocked=!person?.valid || !person[r.channel] || !template?.approved ||
     r.templateVersion!==template.version || !m.quota || m.credit<r.fee;
   const action=sent?'<button data-confirm="'+esc(r.id)+'">Simulate receipt</button>':
-    failed?(r.attempts>=max?'Retry limit reached':blocked?'Retry unavailable':
+    failed?(r.attempts>=max?'Retry limit reached':changed?'<p class="nt-warning">Consent changed. This attempt cannot be retried.</p>':blocked?'Retry unavailable':
       '<button data-retry="'+esc(r.id)+'">Retry simulation · '+money(r.fee)+'</button>'):'';
   return '<article class="nt-job"><div class="nt-row"><div><strong>'+esc(r.title)+' · '+r.channel.toUpperCase()+'</strong>'+
     '<p>'+esc(r.name)+' · '+esc(r.siteName)+' · '+esc(r.id)+'</p></div>'+
@@ -33,7 +72,7 @@ function historyItem(r,m) {
     (r.outboxAttempts?'<a href="#outbox">View attempts in Outbox →</a>':'')+'<ol>'+
     r.events.map(e=>'<li><b>'+state[e.state]+'</b> · '+esc(e.by)+' · '+stamp(e.at)+' SAST'+
       (e.templateVersion?' · Template v'+e.templateVersion:'')+
-      (e.attempt?' · Attempt '+e.attempt+' · Consent checked · '+money(e.charged):'')+
+      (e.attempt?' · Attempt '+e.attempt+' · Consent checked'+(e.consentVersion?' v'+e.consentVersion:'')+' · '+money(e.charged):'')+
       (e.reason?' · '+esc(e.reason):'')+
       (e.providerRef?' · '+esc(e.providerRef):'')+'<small>Request '+esc(e.requestId)+'</small></li>').join('')+
     '</ol></details></article>';
@@ -95,6 +134,7 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
       (blocked?'<p class="nt-warning" id="nt-reason" role="alert">'+errors[blocked]+'</p>':'')+
       '<button class="nt-primary" id="nt-action" '+(blocked?'aria-describedby="nt-reason" ':'')+(blocked && !review?'disabled':'')+'>'+
       (review?'Approve demo template':'Simulate '+(sms?'SMS':'push'))+'</button></section></div>'+
+      consentPanel(person,channel,m.admin)+
       '<section class="nt-history"><div class="nt-row"><h2 tabindex="-1">Delivery history</h2><p>'+active+' awaiting receipt · '+m.history.length+' total</p></div>'+
       (m.history.length?m.history.map(r=>historyItem(r,m)).join(''):'<p class="nt-empty">No notifications yet. Simulate a message to see its attempts and receipt here.</p>')+'</section>';
     $('#nt-outcome').value=choice.outcome??'normal';
@@ -107,8 +147,10 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
     for(const k of ['sms','push']) $('#nt-'+k).onclick=()=>change('channel',k,'#nt-'+k);
     for(const k of ['template','person']) $('#nt-'+k).onchange=e=>change(k,e.target.value,'#nt-'+k);
     $('#nt-outcome').onchange=e=>{choice.outcome=e.target.value;};
+    if($('#nt-consent')) $('#nt-consent').onclick=()=>command({op:'consent',id:person.id,channel,
+      version:person.consentVersions[channel],enabled:!person[channel]});
     $('#nt-action').onclick=()=>command(review?{op:'approve',id:t.id,version:t.version}:
-      {op:'send',id:t.id,version:t.version,recipient:person.id,channel,outcome:$('#nt-outcome').value});
+      {op:'send',id:t.id,version:t.version,recipient:person.id,channel,consentVersion:person.consentVersions?.[channel],outcome:$('#nt-outcome').value});
     for(const button of work.querySelectorAll('[data-retry],[data-confirm]')) {
       button.onclick=()=>{
         const id=button.dataset.retry??button.dataset.confirm;
@@ -120,34 +162,36 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
 
   function command(input) {
     if(pending.has(actor.value) || work.inert) return;
-    pending.set(actor.value,{key:crypto.randomUUID(),body:JSON.stringify({...input,shiftId:model.shiftId})});
-    load(true);
+    savePending(actor.value,{key:crypto.randomUUID(),shiftId:model.shiftId});
+    load('write',input);
   }
-  async function load(write=false) {
+  async function load(mode='read',input) {
     controller?.abort();
     controller=new AbortController();
     const {signal}=controller;
-    const id=actor.value,request=write?pending.get(id):null;
+    const id=actor.value,request=mode==='read'?null:pending.get(id),write=mode==='write';
     remember(id);
     const active=()=>!signal.aborted && root.isConnected && actor.value===id;
     work.inert=true;
     recover.hidden=true;
     refresh.disabled=actor.disabled=!!request;
-    message(request?'Recording demo action…':'Checking profile and delivery history…');
+    message(write?'Recording demo action…':request?'Looking up the original result…':'Checking profile and delivery history…');
     if(!request) work.replaceChildren();
     const headers={'X-Demo-Actor':id};
-    if(request) Object.assign(headers,{'Idempotency-Key':request.key,'Content-Type':'application/json'});
+    if(write) Object.assign(headers,{'Idempotency-Key':request.key,'Content-Type':'application/json'});
+    else if(request) headers['X-Demo-Confirmation']=request.key;
     try {
-      const res=await fetch(api,{method:request?'POST':'GET',headers,body:request?.body,signal,cache:'no-store'});
+      const res=await fetch(api,{method:write?'POST':'GET',headers,body:write?JSON.stringify({...input,shiftId:request.shiftId}):undefined,signal,cache:'no-store'});
       const data=await res.json();
       if(!active()) return;
       if(!res.ok) {
-        if(res.status<500) pending.delete(id);
+        if(request && res.status<500) savePending(id,null);
         throw new Error(data.code);
       }
       if(data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || (request && !data.receipt)) throw new Error();
       if(data.contract!=='mock-v1') throw new Error('CONTRACT_UNAVAILABLE');
-      if(request || (pending.has(id) && JSON.parse(pending.get(id).body).shiftId!==data.shiftId)) pending.delete(id);
+      if(request) savePending(id,null);
+      else restorePending(id,data.shiftId);
       model=data;
       draw();
       const r=data.receipt;
@@ -155,7 +199,8 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
       else if(r) {
         choice.outcome='normal';
         $('#nt-outcome').value='normal';
-        const info=r.state==='APPROVED'?'Template approved. Review the preview before simulating.':
+        const info=r.channel?`${r.channel==='sms'?'SMS':'Push'} ${r.state==='OPTED_IN'?'opt-in':'opt-out'} recorded · v${r.version}`:
+          r.state==='APPROVED'?'Template approved. Review the preview before simulating.':
           r.state==='FAILED'?'Provider outage. No charge. Retry from delivery history.':
           r.state==='SENT'?'Accepted by the simulator. Record a receipt in delivery history.':'Delivery receipt recorded.';
         message((data.replay?'Recovered the original result. No duplicate charge. ':'')+info+' · '+r.id,true,r.state==='FAILED');
@@ -175,7 +220,7 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
   }
   actor.onchange=()=>{choice={};load();};
   refresh.onclick=()=>load();
-  recover.onclick=()=>load(true);
+  recover.onclick=()=>load('recover');
   load();
   return ()=>controller?.abort();
 }

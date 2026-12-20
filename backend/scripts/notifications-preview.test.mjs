@@ -9,6 +9,8 @@ const send={op:'send',id:'A-shift',version:1,recipient:'A1-01',channel:'sms',out
 const approval={op:'approve',id:'A-brief',version:1};
 const retry=(r,outcome='normal')=>({op:'retry',id:r.id,version:r.version,outcome});
 const confirm=r=>({op:'confirm',id:r.id,version:r.version});
+const optOut={op:'consent',id:'A1-01',version:1,channel:'sms',enabled:false};
+const optIn={...optOut,version:2,enabled:true};
 
 async function http(t) {
   const server=await startOperationsPreview(0);
@@ -18,8 +20,9 @@ async function http(t) {
   const shift=await (await fetch(origin+'/api/preview/operations')).json();
   assert.deepEqual(shift.notificationActors.map(a=>a.id),['operator-a','admin-a','admin-b']);
   assert.equal(shift.notificationActors.some(a=>'recipients' in a),false);
-  return async(input,actor='operator-a',key=randomUUID(),from=origin)=>{
+  return async(input,actor='operator-a',key=randomUUID(),from=origin,lookup)=>{
     const headers={'X-Demo-Actor':actor,origin:from,'Content-Type':'application/json','Idempotency-Key':key};
+    if(lookup) headers['X-Demo-Confirmation']=lookup;
     const res=await fetch(path,{headers,method:input?'POST':'GET',
       body:input?JSON.stringify({shiftId:shift.shiftId,...input}):undefined});
     const data=await res.json();
@@ -28,6 +31,66 @@ async function http(t) {
     return {status:res.status,...data};
   };
 }
+
+test('SEC-042 simulated preferences are admin-only, scoped, versioned and idempotent',async t=>{
+  const request=await http(t),key=randomUUID();
+  assert.equal((await request(optOut)).status,403);
+  assert.equal((await request(optOut,'admin-b')).status,403);
+  assert.equal((await request({...optOut,id:'A1-03'},'admin-a')).status,422);
+  for(const patch of [{enabled:'false'},{channel:'email'},{source:'user'},{phone:'dummy'}])
+    assert.equal((await request({...optOut,...patch},'admin-a')).status,400);
+  assert.equal((await request({...optOut,enabled:true},'admin-a')).status,409);
+  const saved=await request(optOut,'admin-a',key);
+  assert.equal(saved.receipt.state,'OPTED_OUT');
+  assert.deepEqual((await request(optOut,'admin-a',key)).receipt,saved.receipt);
+  assert.equal((await request(optIn,'admin-a',key)).code,'KEY_CONFLICT');
+  assert.equal((await request(optOut,'admin-a')).code,'STALE_REQUEST');
+  const {recipients,quota,credit}=await request();
+  assert.deepEqual([quota,credit,recipients.length],[25,1200,3]);
+  const guard=recipients[0];
+  assert.deepEqual(guard.consentVersions,{sms:2,push:1});
+  assert.equal(guard.changes.length,1);
+  assert.deepEqual(guard.changes[0],{by:'Company admin · A',actor:'admin-a',requestId:saved.receipt.requestId,
+    at:saved.receipt.at,channel:'sms',before:true,enabled:false,version:2});
+  assert.equal((await request(null,'admin-a')).recipients[3].changes.length,0);
+  assert.equal((await request(null,'admin-b')).recipients[0].changes.length,0);
+});
+
+test('SEC-042 a renewed opt-in allows fresh sends only and leaves push unaffected',async t=>{
+  const request=await http(t);
+  const failure=await request({...send,outcome:'outage'});
+  await request(optOut,'admin-a');
+  assert.equal((await request(retry(failure.receipt))).code,'NO_CONSENT');
+  assert.equal((await request(send)).code,'NO_CONSENT');
+  assert.equal((await request({...send,channel:'push'})).receipt.state,'SENT');
+  await request(optIn,'admin-a');
+  assert.equal((await request(retry(failure.receipt))).code,'CONSENT_CHANGED');
+  assert.equal((await request(send)).code,'CONSENT_CHANGED');
+  assert.equal((await request({...send,consentVersion:1})).code,'CONSENT_CHANGED');
+  assert.equal((await request({...send,consentVersion:null})).status,400);
+  const current=await request({...send,consentVersion:3});
+  assert.deepEqual(current.history.map(r=>r.events.at(-1).consentVersion),[3,1,1]);
+  assert.deepEqual([current.credit,current.quota],[1165,23]);
+});
+
+test('SEC-042 read-only lookup of a lost acceptance is actor-bound and survives withdrawal',async t=>{
+  const request=await http(t),key=randomUUID();
+  const recover=(actor,k=key)=>request(null,actor,undefined,undefined,k);
+  assert.equal((await recover('operator-a')).status,404);
+  assert.equal((await recover('operator-a','bad')).status,400);
+  const lost=await request({...send,outcome:'lost'},'operator-a',key);
+  assert.equal(lost.status,503);
+  await request(optOut,'admin-a');
+  for(const actor of ['admin-b','admin-a']) assert.equal((await recover(actor)).status,404);
+  const original=await recover('operator-a');
+  assert.equal(original.receipt.requestId,lost.requestId);
+  assert.equal(original.replay,true);
+  const done=await request(confirm(original.receipt));
+  assert.equal(done.history[0].state,'RECEIPT_CONFIRMED');
+  const again=await recover('operator-a');
+  assert.deepEqual(again.receipt,original.receipt);
+  assert.deepEqual([again.history[0].events.length,again.credit,again.quota],[4,1165,24]);
+});
 
 test('SEC-042 SMS charges once under concurrent replay, and receipt confirmation never resends',async t=>{
   const request=await http(t);

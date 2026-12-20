@@ -34,11 +34,16 @@
 .notify .nt-warning{border-radius:7px;padding:10px 12px}
 .notify .nt-primary{width:100%;background:var(--green);color:white;border-color:var(--green)}
 .notify .nt-primary:hover:not(:disabled){background:#114c36}
-.notify .nt-history{margin-top:18px}
+.notify .nt-history,.notify .nt-consent{margin-top:18px}
+.notify .nt-consent>.nt-row+.nt-row{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);align-items:flex-start}
+.notify .nt-consent>.nt-row+.nt-row>div{flex:1 1 380px;min-width:0;overflow-wrap:anywhere}
+.notify .nt-consent h2{margin-bottom:4px}
+.notify .nt-consent details{margin-top:6px}
+.notify .nt-consent .nt-row .nt-row{gap:6px}
 .notify .nt-empty{text-align:center;padding:22px 12px 8px}
 .notify .nt-job{border-top:1px solid var(--line);padding-top:14px;margin-top:16px;display:grid;gap:8px;overflow-wrap:anywhere}
 .notify .nt-job strong{font-size:15px}
-.notify .nt-job summary{font-weight:600;color:var(--green);cursor:pointer;font-size:13px}
+.notify summary{font-weight:600;color:var(--green);cursor:pointer;font-size:13px}
 .notify details[open]{background:#f6f8f5;padding:12px;border-radius:8px}
 .notify details p{margin:8px 0}
 .notify ol{margin:8px 0;padding-left:22px;font-size:13px}
@@ -46,7 +51,7 @@
 .notify small{display:block;font-size:12px}
 @container (max-width:735px){
   .notify .nt-grid{grid-template-columns:minmax(0,1fr);gap:12px}
-  .notify .nt-history{margin-top:12px}
+  .notify .nt-history,.notify .nt-consent{margin-top:12px}
 }
 @container (max-width:580px){
   .notify .nt-top .nt-tag{margin:0 auto 0 0}
@@ -54,5 +59,5 @@
   .notify section{padding:15px}
   .notify .nt-grid>section{gap:14px}
   .notify dl{font-size:13px}
-  .notify .nt-job button{width:100%}
+  .notify .nt-job button,.notify .nt-consent button{width:100%}
 }

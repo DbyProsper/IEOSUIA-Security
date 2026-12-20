@@ -29,7 +29,7 @@ export function outboxPreview(shift,readForm,clock,db) {
         template.body.replace('{site}',target.siteName)!==j.message) return {error:'SOURCE_CHANGED'};
     if(db.contract!=='mock-v1') return {error:'CONTRACT_UNAVAILABLE'};
     if(company.jobs.size>=100) return {error:'PREVIEW_FULL'};
-    return {template,target,error:deliveryBlock(company,template,target,j.channel)};
+    return {template,target,error:deliveryBlock(company,template,target,j.channel,j.consentVersion)};
   }
   function processDue(org,company,j,now) {
     const stop=reason=>transition(j,'DEAD_LETTER',now,system,reason);
@@ -89,17 +89,23 @@ export function outboxPreview(shift,readForm,clock,db) {
     if(!actor || !company || !q) return deny();
     const now=clock(),org=actor.org;
     const visible=j=>j?.org===org && actor.sites.includes(j.site);
-    const recipients=company.recipients.filter(r=>actor.sites.includes(r.site));
+    const recipients=company.recipients.filter(r=>actor.sites.includes(r.site)).map(({changes,...r})=>r);
     const result=(receipt=null,replay=false)=>json(200,{requestId,actor:actor.id,admin:actor.admin,org,
       shiftId:shift.shiftId,provider:'BLOCKED_EXTERNAL',now,delays,maxAttempts,rates,quota:company.quota,credit:company.credit,
       templates:company.templates.filter(t=>t.approved),recipients,receipt,replay,
-      jobs:[...q.jobs.values()].filter(visible).reverse().map(j=>({...j,
-        canReplay:actor.admin && retryable(j) && now<j.expires}))});
+      jobs:[...q.jobs.values()].filter(visible).reverse().map(j=>{
+        const replayBlock=retryable(j)?validate(company,j).error:undefined;
+        return {...j,replayBlock,canReplay:actor.admin && retryable(j) && now<j.expires && !replayBlock};
+      })});
     if(!form) return result();
     const b=form.input,key=req.headers['idempotency-key'];
     const schedule=b?.op==='schedule';
     const fields=['op','id','version','shiftId'];
     if(schedule) fields.push('recipient','channel','delay','scenario');
+    if(schedule && Object.hasOwn(b,'consentVersion')) {
+      if(!Number.isSafeInteger(b.consentVersion)) return invalid();
+      fields.push('consentVersion');
+    }
     if(!exact(b,fields) || (!schedule && b.op!=='replay') || typeof b.id!=='string' ||
        !Number.isSafeInteger(b.version) || !keyPattern.test(key??'')) return invalid();
     if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
@@ -119,7 +125,7 @@ export function outboxPreview(shift,readForm,clock,db) {
     if(schedule) {
       if(q.jobs.size>=50) return fail(409,'PREVIEW_FULL');
       j={id:'OBX-'+randomUUID(),version:0,org,site:target.site,siteName:target.siteName,
-        createdBy:actor.id,recipient:target.id,name:target.name,channel:b.channel,
+        createdBy:actor.id,recipient:target.id,name:target.name,channel:b.channel,consentVersion:b.consentVersion??1,
         templateId:template.id,templateVersion:template.version,title:template.name,
         message:template.body.replace('{site}',target.siteName),scenario:b.scenario,attempts:0,
         due:now+b.delay*1000,expires:now+300000,events:[]};
