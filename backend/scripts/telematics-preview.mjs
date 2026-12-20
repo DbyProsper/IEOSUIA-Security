@@ -31,7 +31,7 @@ export function mockTelematics() {
   }
 
   // The browser can request a fixed exercise. The mock producer owns every event field.
-  return (trip,kind,now)=>{
+  return (trip,kind,now,sampleId=randomUUID())=>{
     if (kind==='revoke') {
       trip.revoked=true;
       trip.pending=null;
@@ -47,7 +47,7 @@ export function mockTelematics() {
     } else {
       const older=kind==='older';
       const event={provider,company:trip.company,branch:trip.branch,trip:trip.id,device:trip.device,
-        id:randomUUID(),sequence:older?trip.latest.sequence-1:trip.nextSequence++,
+        id:sampleId,sequence:older?trip.latest.sequence-1:trip.nextSequence++,
         time:older?Math.max(trip.started,trip.latest.time-60000):now,
         progress:older?10:Math.min(95,(trip.latest?.progress??15)+20)};
       packet={event,signature:sign(event)};
@@ -69,7 +69,7 @@ export function telemetrySummary(trip,now) {
   const mark=trip.revoked || !trip.consent?null:trip.latest;
   const health=trip.revoked?'Device revoked':!trip.consent?'Manual only':closed?'Feed closed':
     trip.pending?'Timed out':trip.health;
-  const stale=!!mark && now-mark.time>=staleMs;
+  const stale=!!mark && (now<mark.time || now-mark.time>=staleMs);
   const status=trip.revoked?'Device revoked':!trip.consent?'Manual only':closed?'Archived':
     !mark?'No feed':stale?'Stale':health!=='Import accepted'?'Last known':'Recent';
   return {provider,health,status,count:trip.events.length,staleMs,

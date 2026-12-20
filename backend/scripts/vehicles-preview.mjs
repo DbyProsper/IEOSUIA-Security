@@ -123,10 +123,10 @@ export function vehiclesPreview(shift,readForm,clock,reservations=new Map(),site
     return actor.branches.filter(branch=>context.scope.some(p=>p.org===actor.org &&
       p.row.state==='Active' && p.branch.toLowerCase()===branch));
   }
-  function list(branch,now) {
-    if(site && !branchesFor({org:'A',branches:[branch]},now).length) return [];
-    const {ledger}=fleet(site?'A':undefined,now);
-    return [...ledger.values()].filter(r=>r.company===company && r.branch===branch)
+  function list(branch,now,org='A') {
+    if(site && !branchesFor({org,branches:[branch]},now).length) return [];
+    const {ledger}=fleet(site?org:undefined,now);
+    return [...ledger.values()].filter(r=>r.branch===branch)
       .map(r=>({plate:r.plate,model:r.model,version:r.version,state:condition(r,sastDay(now)).state}));
   }
   const handle=async (request,branch,json)=>{
@@ -152,7 +152,7 @@ export function vehiclesPreview(shift,readForm,clock,reservations=new Map(),site
     const {ledger,receipts,save}=fleet(actor.org,now);
     const visible=row=>row?.company===actor.company && branches.includes(row.branch);
     const destinations=branches.filter(id=>id!==branch);
-    const reserved=row=>actor.company===company && reservations.has(row.plate);
+    const reserved=row=>reservations.has(actor.company+':'+row.plate);
     function actions(row) {
       if (row.retired) return [];
       if (!manager) return ['service','inspect','renew'];

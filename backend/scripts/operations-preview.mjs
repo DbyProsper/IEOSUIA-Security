@@ -443,7 +443,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const reservations = new Map();
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations,
     shift.siteVehicleDemo?{staffing,path:sosJournal}:undefined);
-  const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
+  const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations,
+    shift.siteTripDemo?{staffing,register,path:sosJournal}:undefined);
   const inspections = inspectionsPreview(shift,readForm,shift.siteInspectionDemo
     ? {clock:drillClock,staffing,path:sosJournal} : inspectionOptions);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);

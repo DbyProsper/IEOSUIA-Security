@@ -38,7 +38,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
       <label>Demo role<select id="fl-role">${actors.map(a=>option(a.id,a.label,a===actor)).join('')}</select></label>
       <label>Branch<select id="fl-branch">${actor.branches.map(b=>option(b,branchName(b),b===branch)).join('')}</select></label>
       <button data-refresh>Refresh</button>
-      ${hasTrips && (!local || actor.org==='A')?'<a href="#trips">Vehicle trips →</a>':''}
+      ${hasTrips && (!local || actor.org==='A' || actor.scopedTrips)?'<a href="#trips">Vehicle trips →</a>':''}
       ${ready && actor.role==='fleet_officer'?'<button class="primary-action" data-action="register">+ Add vehicle</button>':''}
     </div>`;
   }
@@ -213,6 +213,12 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
       form.elements.dueKm.min=String(Math.max(Number(event.target.min),Number(event.target.value))+1);
   };
   root.onclick=event=>{
+    if(actors[0].scopedTrips && event.target.closest('a[href="#trips"]')) {
+      try {
+        const id=actor.role==='fleet_officer'?actor.id:'operator-'+actor.org+'-'+branch;
+        sessionStorage.setItem('trip-view-'+shiftId,JSON.stringify({actor:id,plate}));
+      } catch {}
+    }
     const button=event.target.closest('button');
     if (!button || busy || button.type==='submit' && button.form) return;
     const d=button.dataset;

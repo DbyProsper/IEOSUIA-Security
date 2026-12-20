@@ -33,6 +33,11 @@
 #tr-result:not(:empty):not(.tr-warn) {background:#e3f0e3;color:#175538}
 .tr-health dl {margin:0;font-size:13px;gap:9px}
 .tr-health dd {font-weight:600}
+.tr-counts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 0;border-radius:9px;background:#eff6ed}
+.tr-counts div {display:grid;gap:4px;text-align:center;font-size:11px;color:var(--muted);padding-inline:3px}
+.tr-counts div+div {border-left:1px solid #d4e4d3}
+.tr-counts strong {font-size:19px;color:var(--rail);font-variant-numeric:tabular-nums}
+.tr-plan,#tr-result {scroll-margin-top:74px}
 .tr-demo,.tr-plan h3 {border-top:1px solid var(--line);padding-top:14px;gap:12px}
 .tr-log ol {margin:0;padding:0;list-style:none;display:grid;gap:14px}
 .tr-log li {border-left:3px solid #c7d7cb;padding-left:12px;font-size:13px}

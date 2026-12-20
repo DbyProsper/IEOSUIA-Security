@@ -1558,7 +1558,7 @@ function drawMap() {
   const roads=[[-20,212,100,138,160,195,268,141,410,73,480,122,690,56],[62,-35,115,24,167,119,227,149,309,191,333,245,384,295],[-20,56,166,79,264,30,360,63,480,126,512,179,692,208]];
   roads.forEach(r=>{line(r,'#c0c9b9',9);line(r,'#faf9ec',6);});
   ctx.font='600 10px Segoe UI, sans-serif';ctx.textAlign='center';ctx.fillStyle='#536c5d';
-  if (!canvas.closest('.maps')) sites.forEach(site=>ctx.fillText(site.area.toUpperCase(),site.x*6.6,site.y*2.75+24));
+  if (!canvas.closest('.maps,.tr-scoped')) sites.forEach(site=>ctx.fillText(site.area.toUpperCase(),site.x*6.6,site.y*2.75+24));
 }
 const incidentActions = new Map([
   ['Open', { route: 'acknowledge', label: 'Acknowledge incident' }],
