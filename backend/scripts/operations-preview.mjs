@@ -432,7 +432,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const staffGroups=staffExample(drillClock());
   const certifications=certificationsPreview(shift,readForm,drillClock,staffGroups);
   const staff = staffPreview(shift,readForm,drillClock,staffGroups,certifications.shiftCheck);
-  const leave = leavePreview(shift,readForm,drillClock,staff,branch=>schedule.leaveRoster(branch));
+  const leave = leavePreview(shift,readForm,drillClock,staff,(...args)=>schedule.leaveRoster(...args),
+    shift.siteLeaveDemo?staffGroups:undefined);
   const portal = portalExample();
   const directory = customerExample();
   const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory);

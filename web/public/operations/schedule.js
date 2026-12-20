@@ -17,7 +17,7 @@ const tag=(title,warn=false)=>`<span class="sf-tag ${warn?'sf-alert':'sf-ok'}">$
 const button=(op,label,id='',style='',disabled=false)=>`<button type="button" data-sc="${op}" data-id="${id}"
   class="${style}" ${disabled?'disabled':''}>${label}</button>`;
 
-export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requestedDate],remember) {
+export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requestedDate],remember,openLeave) {
   for(const [id,file] of [['sf-style','staffing'],['sc-style','schedule']]) {
     if(document.getElementById(id)) continue;
     const css=document.createElement('link');
@@ -144,7 +144,8 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
       <div>${info?`<strong>${info.assignments.length}</strong> assigned · <strong>${info.missing}</strong> open`:'Unpublished'}</div></div>
       <div class="sf-tabs"><button data-sc="planner" aria-pressed="${page==='planner'}">Planner</button>
         <button data-sc="published" aria-pressed="${page==='published'}">Published${d.published?' · v'+d.published.number:''}</button>
-        <a href="#swaps">Shift swaps →</a><a href="#staffing/${s.site}">Post staffing →</a></div>
+        <a href="#swaps">Shift swaps →</a><a href="#staffing/${s.site}">Post staffing →</a>
+        ${openLeave && model.role==='operations_manager'?'<a href="#leave">Leave &amp; availability →</a>':''}</div>
       <div class="sf-grid"><section class="panel">${calendar()}
         ${d.carry.length?`<details open><summary>Overnight from yesterday</summary>${d.carry.map(a=>assignment(a)).join('')}</details>`:''}
         ${page==='planner'?planner():published()}</section>
@@ -193,6 +194,7 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
   profile.onchange=()=>{work.replaceChildren();site.replaceChildren();page='planner';request();};
   site.onchange=()=>{chosen=Number(site.value);page='planner';status();draw();};
   root.onclick=e=>{
+    if(e.target.closest('a[href="#leave"]')) openLeave?.(model.org,s.branch);
     const btn=e.target.closest('button[data-sc]');
     if(!btn || busy) return;
     const {sc,id}=btn.dataset;

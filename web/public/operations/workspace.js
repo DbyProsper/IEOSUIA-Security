@@ -15,7 +15,7 @@ let visitorActors;
 let equipmentActors;
 let fleetActors;
 let tripActors,unmountTrips;
-let leaveActors;
+let leaveActors,leaveProfile;
 let staffActors,unmountStaff,staffProfile;
 let certificationActors,unmountCertifications,certificationProfile,selectedGuard;
 let analyticsActors,unmountAnalytics;
@@ -1844,7 +1844,9 @@ async function renderSchedule(swaps=false) {
         attendanceProfile=attendanceActors?.find(a=>a.role==='guard' && 'roster-'+a.member===id)?.id;
         if(staffingActors?.some(a=>a.id===id)) staffingProfile=id;
         if(postActors?.some(a=>a.id===id)) postProfile=id;
-      });
+      },leaveActors?.[0]?.org?(org,branch)=>{
+        leaveProfile=leaveActors.find(a=>a.role==='operations_manager' && a.org===org && a.branch===branch.toLowerCase())?.id;
+      }:undefined);
   } catch {
     root.innerHTML='<p role="alert">Schedule unavailable. Reload the local preview.</p>';
   }
@@ -2083,7 +2085,8 @@ async function renderLeave() {
   try {
     if (!leaveActors) throw new Error();
     const {mountLeave} = await import('./leave.js');
-    if (root.isConnected) mountLeave(root,{api,shiftId,escapeText,badge,icon,actors:leaveActors});
+    if (root.isConnected) mountLeave(root,{api,shiftId,escapeText,badge,icon,actors:leaveActors,initial:leaveProfile,
+      remember:id=>{leaveProfile=id;},openRoster:actor=>{scheduleProfile='ops-'+actor.org;leaveProfile=actor.id;}});
   } catch {
     root.innerHTML = '<p role="alert">Leave unavailable. Reload the local preview.</p>';
   }

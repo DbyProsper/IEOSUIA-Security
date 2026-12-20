@@ -37,7 +37,7 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
   // Only guards present at startup receive fictional baseline evidence.
   for(const r of groups.flatMap(g=>g.rows).filter(eligible)) {
     const remaining={
-      'A-0001':[7,120,160],'A-0002':[-2,95,65],'A-0003':[84,0,180],
+      'A-0001':[7,120,160],'A-0002':[-2,95,65],'A-0003':[84,shift.siteLeaveDemo?30:0,180],
       'A-0004':[130,null,99],'A-0005':[92,68,-6],'B-0001':[120,-1,45]
     }[r.id]??[140,95,85];
     Object.keys(types).forEach((type,i)=>{

@@ -26,18 +26,33 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
     ({id:'roster-'+g.id,label:g.name+' · '+g.org+' · My shifts',member:g})));
   shift.scheduleActors=[...shift.staffingActors,...profiles.map(({id,label})=>({id,label}))];
 
-  // The leave register substitutes the current published day for its fixed sample on that date.
-  function leaveRoster(branch) {
+  // Use the latest publication even when the planner has a newer working draft.
+  function leaveRoster(branch,org,now) {
     const rows=[],dates=[],team=branch==='north'?'North':'South';
+    const ctx=org && staffing.context('ops-'+org,now);
+    const sites=new Map();
+    if(org) {
+      if(!ctx?.manager || ctx.org!==org) return null;
+      for(const p of ctx.scope) {
+        if(p.branch===team && p.row.state==='Active') sites.set(p.site,ctx.project(p));
+      }
+      if(!sites.size) return null;
+    }
     let revision=0;
     for(const book of books.values()) {
       const v=book.published;
-      if(!v || book.org!=='A' || book.branch!==team) continue;
+      if(!v || book.org!==(org??'A') || book.branch!==team) continue;
+      if(org && !sites.has(book.site)) return null;
+      const current=org && ctx.dates.includes(book.date)
+        ? dayView(ctx,sites.get(book.site),book.date,now).view.published : v;
       dates.push(book.date);
       revision+=v.number;
       for(const r of v.requirements) {
-        const assigned=v.assignments.filter(a=>a.requirement===r.id).map(a=>a.rosterName).filter(Boolean);
-        rows.push({id:book.date+'/'+r.id,site:v.siteName+' · '+r.post+' · '+r.skill,from:book.date,
+        const matches=current.assignments.filter(a=>a.requirement===r.id);
+        const assigned=matches.map(a=>org?a.guard:a.rosterName).filter(Boolean);
+        const scope=org?{siteId:book.site,number:v.number,
+          blocked:matches.filter(a=>a.problem && a.problem!=='Approved leave').map(a=>a.guard)}:{};
+        rows.push({...scope,id:book.date+'/'+r.id,site:v.siteName+' · '+r.post+' · '+r.skill,from:book.date,
           to:serviceDate(r.end-1),hours:r.hours,assigned,required:r.minimum});
       }
     }

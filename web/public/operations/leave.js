@@ -7,14 +7,19 @@ const range=r=>date(r.from)+(r.from===r.to?'':' – '+date(r.to));
 const includes=(r,d)=>r.from<=d && r.to>=d;
 const pending=r=>r.status==='Requested';
 
-export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
+export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors,openRoster,initial,remember}) {
   let actor=actors[0],data,week=1,selected,command,busy=false;
+  const scoped=!!actor.org;
+  if(scoped && initial) actor=actors.find(a=>a.id===initial)??actor;
+  const name=g=>e(data.names?.[g]??g);
+  const rosterLink=s=>scoped && actor.role==='operations_manager' && s.from>=data.today?
+    `<a class="lv-roster" href="#schedule/${s.siteId}/${s.from}">Review roster · v${s.number} →</a>`:'';
   const find=s=>root.querySelector(s);
   const reviewer=()=>actor.role!=='guard';
   const days=()=>data.dates.slice(week*7,week*7+7);
   const shifts=()=>data.shifts.filter(s=>days().some(d=>includes(s,d)));
   const current=()=>data.rows.find(r=>r.id===selected);
-  const goTo=r=>{if (r) week=Math.floor(data.dates.indexOf(r.from)/7);};
+  const goTo=r=>{if (r) week=Math.max(0,Math.floor(data.dates.indexOf(r.from)/7));};
   const calendar=()=>{
     const weekDays=days();
     const cell=(guard,d)=>{
@@ -23,7 +28,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       const leave=data.rows.find(r=>r.guard===guard && r.status!=='Denied' && includes(r,d));
       const assigned=data.shifts.some(s=>includes(s,d) && (!reviewer() || s.assigned.includes(guard)));
       const key=leave?(pending(leave)?'request':'away'):assigned?'shift':'free';
-      const label={request:'Requested',away:'On leave',shift:'Published shift',free:'Available'}[key];
+      const label={request:'Requested',away:'On leave',shift:'Published shift',free:scoped?'No published shift':'Available'}[key];
       const symbol={request:'?',away:'L',shift:'S',free:'·'}[key];
       const title=label+(leave && assigned?' · Published shift':'');
       return `<td><span class="lv-slot lv-${key}" title="${title}"><span aria-hidden="true">${symbol}</span>
@@ -37,9 +42,9 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       </div></div>
       <table aria-label="Weekly availability in SAST"><thead><tr><th scope="col">Guard</th>${weekDays.map(d=>
         `<th scope="col" ${d===data.today?'aria-current="date"':''}>${weekday.format(new Date(d))}<b>${Number(d.slice(-2))}</b></th>`).join('')}</tr></thead>
-      <tbody>${data.guards.map(g=>`<tr><th scope="row">${e(g)}</th>${weekDays.map(d=>cell(g,d)).join('')}</tr>`).join('')}</tbody></table>
+      <tbody>${data.guards.map(g=>`<tr><th scope="row">${name(g)}</th>${weekDays.map(d=>cell(g,d)).join('')}</tr>`).join('')}</tbody></table>
       <div class="lv-legend"><span><b class="lv-away">L</b> Leave</span><span><b class="lv-request">?</b> Requested</span>
-        <span><b class="lv-shift">S</b> Shift</span><span><b class="lv-free">·</b> Available</span>
+        <span><b class="lv-shift">S</b> Shift</span><span><b class="lv-free">·</b> ${scoped?'No shift':'Available'}</span>
         ${data.inactive?.length?'<span><b class="lv-request">×</b> Staff inactive</span>':''}</div>
       </section>`;
   };
@@ -49,8 +54,9 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
     const line=s=>{
       const remaining=s.assigned.length-s.absent.length,required=s.required??s.assigned.length;
       return `<div class="lv-shift-row"><div><strong>${e(s.site)}</strong>
-        <p>${range(s)} · ${s.hours} SAST</p><p>Assigned · ${s.assigned.join(', ')||'None'}</p>
-        ${s.absent.length?`<p>${s.to>=data.today && s.absent.some(g=>data.inactive?.includes(g))?'Unavailable':'On leave'} · ${s.absent.join(', ')}</p>`:''}</div>
+        <p>${range(s)} · ${s.hours} SAST</p><p>Assigned · ${s.assigned.map(name).join(', ')||'None'}</p>
+        ${s.absent.length?`<p>${s.blocked?.length || (s.to>=data.today && s.absent.some(g=>data.inactive?.includes(g)))?'Unavailable':'On leave'} · ${s.absent.map(name).join(', ')}</p>`:''}
+        ${rosterLink(s)}</div>
         <div>${badge(!remaining?'Uncovered':remaining<required?'Short staffed':'Covered',!remaining?'high':remaining<required?'warn':'')}
         <p>${remaining} of ${required} available</p>${s.to<data.today?'<small>Past shift</small>':''}</div></div>`;
     };
@@ -59,14 +65,15 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       ${all.length?`<div class="lv-summary ${uncovered.length?'lv-danger':''}">${icon('alert')}<div>
         <strong>${uncovered.length} uncovered · ${all.length-uncovered.length} short staffed</strong>
         <p>Published assignments stay in place. Coverage needs review.</p></div></div>
-        ${all.map(line).join('')}`:'<p>No approved leave conflicts with published shifts.</p>'}
-      <details><summary>Published shifts · selected week</summary>${shifts().map(line).join('')}</details></section>`;
+        ${all.map(line).join('')}`:data.shifts.length?'<p>No approved leave conflicts with published shifts.</p>':
+          '<p>No shifts published for these four weeks. Coverage cannot be assessed.</p>'}
+      <details><summary>Published shifts · selected week</summary>${shifts().map(line).join('')||'<p>No published shifts this week.</p>'}</details></section>`;
   }
   function requestForm() {
     const first=data.dates.find(d=>d>=data.today && !data.rows.some(r=>r.status!=='Denied' && includes(r,d)))??'';
     const input=(name,label)=>`<label>${label}<input type="date" name="${name}" required value="${first}"
       min="${data.dates[0]}" max="${data.dates.at(-1)}"></label>`;
-    return `<section class="panel lv-card"><h2>Request leave</h2><p>${e(actor.guard)} · Full days in SAST, including the end date.</p>
+    return `<section class="panel lv-card"><h2>Request leave</h2><p>${name(actor.guard)} · Full days in SAST, including the end date.</p>
       <form>${input('from','Start date')}${input('to','End date')}
         <p id="lv-dates" role="status"></p><button class="primary-action">Submit request</button>
       </form></section>`;
@@ -74,19 +81,21 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
   function review(r) {
     if (!pending(r) || !reviewer()) return '';
     const past=r.from<data.today;
+    const blocked=data.inactive.includes(r.guard) || r.from<data.dates[0];
     const affected=r.impact.map(c=>{
       const s=data.shifts.find(x=>x.id===c.shift);
       return `<div class="lv-impact ${c.after===0?'lv-danger':''}">
         <strong>${e(s.site)}</strong><p>${range(s)} · ${s.hours} SAST</p>
         <p>Available now · ${c.before} of ${c.required}</p>
-        <strong>After approval · ${c.after} of ${c.required}${c.after===0?' · Uncovered':''}</strong></div>`;
+        <strong>After approval · ${c.after} of ${c.required}${c.after===0?' · Uncovered':' · Short staffed'}</strong>
+        ${rosterLink(s)}</div>`;
     }).join('');
     return `<div class="lv-review"><h3>Approval impact</h3>
       ${past?'<p class="lv-retro">Retroactive leave includes past dates. Attendance will stay unchanged.</p>':''}
       ${affected||'<p>No published shift affected.</p>'}
-      ${past||affected?`<label class="lv-check"><input type="checkbox" id="lv-ack">
+      ${blocked?'<p class="lv-retro">Approval unavailable. Check employment status and calendar dates.</p>':past||affected?`<label class="lv-check"><input type="checkbox" id="lv-ack">
         I reviewed ${past?'the past dates':''}${past&&affected?' and ':''}${affected?'the staffing impact':''}.</label>`:''}
-      <div class="lv-buttons"><button class="primary-action" data-decision="approve" ${past||affected?'disabled':''}>Approve leave</button>
+      <div class="lv-buttons"><button class="primary-action" data-decision="approve" ${blocked||past||affected?'disabled':''}>Approve leave</button>
         <button data-decision="deny">Deny</button></div></div>`;
   }
   function requests() {
@@ -96,14 +105,16 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       ${badge(rows.filter(pending).length+' pending',rows.some(pending)?'warn':'')}</div>
       ${!r?'<p>No leave requests yet.</p>':`<div class="lv-list">${rows.map(item=>
         `<button class="lv-row" aria-pressed="${item===r}" data-id="${item.id}">
-          <span><strong>${e(item.guard)}</strong> · ${range(item)}<small>${item.id}</small></span>
+          <span><strong>${name(item.guard)}</strong> · ${range(item)}<small>${item.id}</small></span>
           ${badge(item.status,pending(item)?'warn':item.status==='Denied'?'high':'')}</button>`).join('')}</div>
-        <div class="lv-selected"><h3>${e(r.guard)} · ${range(r)}</h3><p>${r.id} · ${r.status}</p></div>
+        <div class="lv-selected"><h3>${name(r.guard)} · ${range(r)}</h3><p>${r.id} · ${r.status}</p></div>
         ${review(r)}
         <details><summary>Request history · SAST</summary>${r.history.map(h=>
           `<div class="lv-entry"><strong>${h.after}${h.retroactive?' · Retroactive':''}</strong>
           <p>${e(h.by)} · ${stamp.format(new Date(h.at))}</p>
-          ${h.acknowledged?'<p>Impact reviewed before approval</p>':''}</div>`).join('')}</details>`}</section>`;
+          ${h.acknowledged?'<p>Impact reviewed before approval</p>':''}
+          ${scoped && h.impact?h.impact.map(c=>`<p>${e(c.site)} · v${c.number} · ${range(c)}<br>
+            ${c.before} → ${c.after} of ${c.required} available at approval</p>`).join(''):''}</div>`).join('')}</details>`}</section>`;
   }
   function ownShifts() {
     return `<section class="panel lv-card lv-coverage"><h2>My published shifts</h2>${shifts().map(s=>{
@@ -130,7 +141,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
   function draw(focus,message='') {
     root.innerHTML=`<div class="lv-tools"><label>Demo role<select id="lv-role">${actors.map(a=>
       `<option value="${a.id}" ${a.id===actor.id?'selected':''}>${e(a.label)}</option>`).join('')}</select></label>
-      <button data-refresh>Refresh</button><span>${icon('calendar')} Simulated roster · SAST</span></div>
+      <button data-refresh>Refresh</button><span>${icon('calendar')} ${scoped?'Published demo rosters · SAST · Resets on restart':'Simulated roster · SAST'}</span></div>
       <div role="status" tabindex="-1" id="lv-result">${e(message)}</div>
       <div class="lv-layout">${calendar()}${reviewer()?requests():requestForm()}${reviewer()?staffing():ownShifts()}
       ${reviewer()?'':requests()}</div>`;
@@ -157,6 +168,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
       }
       const h=fresh.receipt;
       if (!res.ok || fresh.actor!==actor.id || fresh.branch!==actor.branch || fresh.shiftId!==shiftId ||
+          (scoped && (fresh.org!==actor.org || (command && (h?.org!==actor.org || h.branch!==actor.branch || h.actor!==actor.id)))) ||
           (command && (h?.kind!==command.body.kind || (command.body.id && h.id!==command.body.id)))) throw new Error();
       data=fresh;
       command=null;
@@ -178,6 +190,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
   root.onchange=event=>{
     if (event.target.id==='lv-role') {
       actor=actors.find(a=>a.id===event.target.value);
+      if(scoped) remember?.(actor.id);
       week=1;
       selected=null;
       load('#lv-role');
@@ -185,6 +198,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
   };
   root.oninput=event=>{if (event.target.form) checkDates();};
   root.onclick=event=>{
+    if(scoped && event.target.closest('.lv-roster')) openRoster(actor);
     const button=event.target.closest('button');
     if (!button || busy) return;
     const d=button.dataset;
@@ -205,7 +219,8 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors}) {
     }
   };
   function send(body) {
-    command={key:crypto.randomUUID(),body:{shiftId,today:data.today,revision:data.revision,...body}};
+    command={key:crypto.randomUUID(),body:{shiftId,today:data.today,revision:data.revision,
+      ...(scoped?{org:actor.org,branch:actor.branch}:{}),...body}};
     load('#lv-result');
   }
   root.onsubmit=event=>{

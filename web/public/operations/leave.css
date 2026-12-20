@@ -51,7 +51,10 @@
 .leave .lv-danger,.leave [role=alert] {background:#fcebe5;color:#8d361c}
 .lv-summary p,.lv-impact p {color:inherit}
 .lv-impact strong {display:block}
-.lv-impact strong:last-child {margin-top:8px}
+.lv-impact p+strong {margin-top:8px}
+.leave .lv-roster {display:inline-block;padding-block:8px 3px;color:var(--green);font-weight:650;font-size:13px}
+.leave .lv-tools label {max-width:100%}
+.leave .lv-entry p {margin-top:4px}
 .leave .lv-check {display:flex;align-items:center;cursor:pointer;font-weight:500;gap:8px}
 .leave .lv-check input {accent-color:var(--green);min-height:0;width:17px;height:17px;flex:none;margin:0;padding:0}
 .lv-buttons .primary-action {flex:1}
