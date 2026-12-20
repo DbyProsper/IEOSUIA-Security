@@ -25,6 +25,17 @@ function classify(rows,event,now) {
   return null;
 }
 
+function deliverySummary(rows) {
+  const counts={through:rows.at(-1)?.event.seq??0,applied:0,open:0,retained:0,excluded:0};
+  for (const row of rows) {
+    if (row.receipt.after==='APPLIED') counts.applied++;
+    else if (!row.review) counts.open++;
+    else if (row.review.after==='RETAINED') counts.retained++;
+    else counts.excluded++;
+  }
+  return counts;
+}
+
 export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock()),handsetActive=()=>true) {
   shift.offlineActors=groups.flatMap(g=>g.actors.map(({id,role,label})=>
     ({id,role,label,org:g.org,site:g.site,device:g.device})));
@@ -46,7 +57,8 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     const context={shiftId:shift.shiftId,device:g.device,site:g.site};
     const result=(receipt=null,replay=false)=>json(200,{...context,actor:id,requestId,receipt,replay,
       version:g.version,blocked:g.revocation?'REVOKED':blocked,expires:g.expires,
-      revocation:g.revocation,rows:guard && blocked?[]:g.rows});
+      revocation:g.revocation,rows:guard && blocked?[]:g.rows,
+      delivery:guard && blocked?null:deliverySummary(g.rows)});
     if (!form) {
       if (guard && !blocked && g.appKey) {
         const error=checkProof(groups,g,req,shift.shiftId,null,now);

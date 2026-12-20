@@ -98,7 +98,10 @@ export function qrPreview(shift,readForm,clock,db = qrExample(shift,clock)) {
     const result = (receipt=null,replay=false)=>json(200,{
       requestId,actor:actor.id,admin:actor.admin,device:actor.device,shiftId:shift.shiftId,
       provider:'BLOCKED_EXTERNAL',contract:provider.contract,receipt,replay,samples,reasons,
+      checkedAt:now,
       points:scoped.map(p=>({
+        routeId:p.binding.route,
+        readiness:p.rows[0]?.state==='ACTIVE'?provider.check(p.rows[0],p.binding,now,'current'):p.rows[0]?.state??'UNISSUED',
         id:p.id,route:p.name,site:p.site,number:p.binding.point,version:p.version,
         guard:actors.find(a=>!a.revoked && !a.deviceRevoked && a.org===actor.org && a.route===p.binding.route)?.label,
         rows:p.rows.map(({id,issued,expires,state})=>({id,issued,expires,state,expired:now>=expires})),

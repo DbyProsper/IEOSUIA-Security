@@ -12,7 +12,7 @@ function access(a,now) {
 }
 function samples(a) {
   const list=[];
-  if (a.intent?.state==='REDIRECTED') list.push('paid','pending','cancelled','failed','forged','mismatch','timeout');
+  if (a.intent?.state==='REDIRECTED') list.push('paid','pending','cancelled','failed','forged','mismatch','gap','timeout');
   if (latest(a)) list.push('refund');
   if (a.suspended) list.push('resume');
   else if (latest(a)) list.push('suspend');
@@ -38,7 +38,8 @@ export function mockPayos() {
       const target=callbackTarget(a,sample);
       const body={id:randomUUID(),issuer:'demo-payOS',product:'SECURITY_OS',account:a.id,org:a.org,
         intent:target.id,plan:target.plan,cents:target.cents,currency:'ZAR',sequence:a.sequence+1,
-        type:['forged','mismatch'].includes(sample)?'paid':sample,at:now};
+        type:['forged','mismatch','gap'].includes(sample)?'paid':sample,at:now};
+      if (sample==='gap') body.sequence++;
       if (sample==='mismatch') body.cents++;
       const signature=mac(body);
       if (sample==='forged') signature[0]^=1;
@@ -167,6 +168,7 @@ export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample
     const result=(receipt=null,replay=false)=>json(200,{requestId,actor:actor.id,role:actor.role,
       shiftId:shift.shiftId,contract:provider.contract,provider:'BLOCKED_EXTERNAL',receipt,replay,plans,
       id:a.id,org:a.org,version:a.version,access:access(a,now),intent:a.intent,terms:a.terms,
+      callback:a.last?{sequence:a.sequence,at:a.last.body.at,type:a.last.body.type}:null,
       events:a.events.slice().reverse(),samples:actor.role==='platform_admin'?samples(a):[]});
     if (!form) return result();
     const body=form.input,key=req.headers['idempotency-key'];

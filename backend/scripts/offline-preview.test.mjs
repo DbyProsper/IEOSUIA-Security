@@ -36,6 +36,22 @@ async function fixture(t) {
   return {call,advance:ms=>{now+=ms;}};
 }
 
+test('SEC-047 confirmations count replay once and separate review decisions by handset',async t=>{
+  const {call}=await fixture(t);
+  const a=event(1),b=event(2,'clock'),c=event(3,'clock');
+  await call(sync(a));
+  await call(sync(b));
+  const batch=await call(sync(c));
+  assert.deepEqual(batch.delivery,{through:3,applied:1,open:2,retained:0,excluded:0});
+  const kept=await call(resolve(b.id,batch.version),'supervisor-A');
+  const reviewed=await call(resolve(c.id,kept.version,'exclude'),'supervisor-A');
+  assert.deepEqual(reviewed.delivery,{through:3,applied:1,open:0,retained:1,excluded:1});
+  assert.deepEqual((await call(sync(b))).delivery,reviewed.delivery);
+  assert.equal((await call(null,'supervisor-B')).delivery.through,0);
+  await call({op:'revoke',version:reviewed.version},'supervisor-A');
+  assert.equal((await call()).delivery,null);
+});
+
 test('SEC-047 out of order leaves a visible gap, ordered retry preserves device times and IDs',async t=>{
   const {call,advance}=await fixture(t);
   const a=event(1),b=event(2,'checkpoint');

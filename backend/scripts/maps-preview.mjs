@@ -4,7 +4,7 @@ import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 const provider='Demo Atlas';
 const contract='mock-v1';
 const limits={tiles:86400000,site:7*86400000,reading:120000,accuracy:50};
-const samples=['current','outage','oldTiles','limited','timeout','poor','oldReading','missing',
+const samples=['current','outage','oldTiles','limited','timeout','poor','oldReading','nearExpiry','future','missing',
   'foreign','unsigned','duplicate','withdraw','restore','unconfigured','admitted'];
 const keyPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // Independent synthetic readings keyed by site. Never derive a fix from a site pin.
@@ -36,7 +36,7 @@ function packet(db,row,sample,now) {
     at:now,tilesAt:now-(sample==='oldTiles'?90000000:900000),
     geocode:{x:row.x,y:row.y,accuracy:8,at:now},
     reading:!pair || sample==='missing'?null:{x:pair[0],y:pair[1],accuracy:sample==='poor'?180:12,
-      at:now-(sample==='oldReading'?600000:5000)}};
+      at:now-(sample==='oldReading'?600000:sample==='nearExpiry'?limits.reading-5000:sample==='future'?-60000:5000)}};
   return {body,mac:sample==='unsigned'?Buffer.alloc(32):signature(db,body)};
 }
 const validTime=(at,now)=>Number.isSafeInteger(at) && at>=0 && at<=now;
@@ -98,9 +98,11 @@ function project(db,row,now) {
   if (point(r) && validTime(r.at,b.at)) model.reading={at:r.at,accuracy:r.accuracy};
   if (stale) return {...model,reason:'OLD_TILES'};
   if (!r) return {...model,reason:'MISSING'};
+  if (r.at>b.at) return {...model,reason:'CLOCK_SKEW'};
   if (!model.reading || r.accuracy>limits.accuracy) return {...model,reason:'POOR'};
   if (now-r.at>=limits.reading) return {...model,reason:'OLD_READING'};
-  return {...model,state:'ACTIVE',reason:'READY',fix:{x:r.x,y:r.y}};
+  return {...model,state:'ACTIVE',reason:'READY',fix:{x:r.x,y:r.y},
+    visibleUntil:Math.min(r.at+limits.reading,b.tilesAt+limits.tiles,b.geocode.at+limits.site)};
 }
 const snapshot=({state,reason,cached,fix})=>({state,reason,cached,visible:!!fix});
 

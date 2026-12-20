@@ -90,12 +90,20 @@ export function mountQr(root,actors) {
     if (!p) {work.textContent='No checkpoints assigned.';return;}
     point=p.id;
     const r=(!m.admin && p.rows.find(x=>x.id===selected)) || p.rows[0];
+    const route=m.points.filter(x=>x.routeId===p.routeId);
+    const ready=route.filter(x=>x.readiness==='VALID').length;
     work.innerHTML='<label>Route and checkpoint<select id="qr-point">'+options(m.points,point,x=>x.route+' · '+number(x)+' · '+
       (!x.rows.length?'Unissued':x.rows[0].state!=='REVOKED' && x.rows[0].expired?'Expired':states[x.rows[0].state]))+'</select></label>'+
+      (p.routeId?`<section class="qr-route"><div class="qr-line"><h2>${esc(p.route)} · ${ready} of ${route.length} ready</h2>
+        <small>Credentials checked ${stamp(m.checkedAt)}</small></div>
+        <div class="qr-strip">${route.map(x=>`<button data-point="${esc(x.id)}" aria-pressed="${x===p}">${number(x)} · ${x.readiness==='VALID'?'Ready':states[x.readiness]??results[x.readiness]??'Unissued'}</button>`).join('')}</div></section>`:'')+
       '<div class="qr-grid">'+credential(p,r)+'<section class="qr-actions">'+
       (m.admin?management(r,revoke,m.reasons,p.guard):scanner(p,r,m))+'</section></div>'+
       '<p class="qr-note">A QR check cannot prove presence. Simulated checks leave patrol progress unchanged.</p>'+history(p);
     $('#qr-point').onchange=e=>{point=e.target.value;selected=null;status();draw();$('#qr-point').focus();};
+    for(const b of work.querySelectorAll('[data-point]')) b.onclick=()=>{
+      point=b.dataset.point;selected=null;status();draw();$('[data-point][aria-pressed=true]').focus();
+    };
     if ($('#qr-row')) $('#qr-row').onchange=e=>{selected=e.target.value;status();draw();$('#qr-row').focus();};
     if ($('#qr-sample')) $('#qr-sample').onchange=()=>status();
     if ($('#qr-revoke')) $('#qr-revoke').onclick=()=>{status();draw(true);$('#qr-reason').focus();};

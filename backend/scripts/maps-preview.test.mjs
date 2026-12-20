@@ -35,6 +35,21 @@ async function fixture(t) {
   return {initial,first,call,simulate,advance:ms=>{now+=ms;}};
 }
 
+test('SEC-046 expiry is exclusive and a future reading cannot become valid by waiting',async t=>{
+  const {first,simulate,call,advance}=await fixture(t);
+  const near=await simulate(first,'nearExpiry');
+  assert.equal(near.visibleUntil,start+5000);
+  advance(4999);
+  assert.ok((await call()).sites[0].fix);
+  advance(1);
+  assert.equal((await call()).sites[0].fix,null);
+  const future=await simulate(near,'future');
+  assert.equal(future.reason,'CLOCK_SKEW');
+  advance(60000);
+  assert.equal((await call()).sites[0].fix,null);
+  assert.ok((await simulate(future,'current')).fix);
+});
+
 test('SEC-046 provider, independent site geocode, reading and tile ages are scoped',async t=>{
   const {initial,first,call}=await fixture(t);
   assert.equal(initial.provider,'Demo Atlas');

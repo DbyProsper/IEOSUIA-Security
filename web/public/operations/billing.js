@@ -34,6 +34,11 @@ function statement(c) {
     '<div class="bill-total">'+line('Total incl. VAT',zar(s.total))+'</div></div></section>';
 }
 
+function variance(v) {
+  return v?'<div class="bill-receipt">'+line('Approved charge',zar(v.expected))+line('Unverified amount',zar(v.reported))+
+    line(v.difference>0?'Above approval':'Below approval',zar(Math.abs(v.difference)))+'</div>':'';
+}
+
 function instructions(c,m) {
   const finance=m.role==='finance', r=c.receipt, s=c.source;
   const switchTo=role=>'<p>Switch the demo profile to '+role+' for this company.</p>';
@@ -45,7 +50,7 @@ function instructions(c,m) {
     return '<label>Simulated response<select id="bill-sample">'+m.samples.filter(x=>x!=='policy'||s.policy===1)
       .map(x=>'<option value="'+esc(x)+'">'+samples[x]+'</option>').join('')+'</select></label>'+action('send','Send demo request');
   }
-  if (c.state==='SENT') return '<p>Receipt unverified. Check the original source without sending a second request.</p>'+
+  if (c.state==='SENT') return variance(c.events[0]?.after.variance)+'<p>Receipt unverified. Check the original source without sending a second request.</p>'+
     (finance?action('lookup','Look up receipt'):switchTo('Finance'));
   const rejected=r.status==='REJECTED', done=c.state==='RECONCILED';
   return '<div class="bill-receipt">'+line('Receipt',r.id)+line('Invoice',r.invoice??'Rejected')+
@@ -75,7 +80,7 @@ function history(c) {
       ' · '+time.format(e.at)+' SAST</summary><p>'+date.format(e.at)+' · '+esc(e.id)+' v'+e.version+' · '+esc(e.before.state)+' → '+esc(e.after.state)+
       '</p><p>VAT v'+e.before.policy+' · '+zar(e.before.total)+' → VAT v'+e.after.policy+' · '+zar(e.after.total)+
       '</p><p>'+[e.after.receipt,e.after.invoice,e.after.credit].filter(Boolean).map(esc).join(' · ')+
-      '</p><p>Request '+esc(e.requestId)+'</p></details>').join(''):'<p>No activity yet for '+esc(c.id)+'.</p>')+'</section>';
+      '</p>'+variance(e.after.variance)+'<p>Request '+esc(e.requestId)+'</p></details>').join(''):'<p>No activity yet for '+esc(c.id)+'.</p>')+'</section>';
 }
 
 export function mountBilling(root,actors) {

@@ -11,7 +11,7 @@ const state={INACTIVE:'Inactive',ACTIVE:'Active',EXPIRED:'Expired',SUSPENDED:'Su
   PROPOSED:'Proposed',AUTHORIZED:'Authorized',REDIRECTED:'Awaiting payOS',FAILED:'Failed',VERIFIED:'Verified'};
 const sampleNames={paid:'Payment verified',pending:'Payment pending',cancelled:'Payment cancelled',failed:'Payment failed',
   forged:'Invalid signature',mismatch:'Wrong amount',timeout:'Provider timeout',refund:'Refund latest payment',
-  suspend:'Suspend subscription',resume:'Lift suspension',duplicate:'Repeat last callback'};
+  suspend:'Suspend subscription',resume:'Lift suspension',duplicate:'Repeat last callback',gap:'Skip a callback sequence'};
 const messages={
   PROPOSED:'Plan proposed',DISCARDED:'Proposal discarded',AUTHORIZED:'Demo checkout authorized',
   REDIRECTED:'Checkout opened. Waiting for payOS.',RETURN_ONLY:'Browser reported success. Still waiting for a verified callback.',
@@ -19,7 +19,7 @@ const messages={
   BAD_SIGNATURE:'Invalid signature. Callback rejected.',MISMATCH:'Payment details did not match. Callback rejected.',
   BLOCKED:'Subscription suspended. Lift the suspension before retrying.',PENDING:'Payment pending',
   CANCELLED:'Payment cancelled',FAILED:'Payment failed',VERIFIED:'Payment verified',REFUNDED:'Payment refunded',
-  SUSPENDED:'Subscription suspended',RESUMED:'Suspension lifted',CONFLICT:'Callback conflict',OUT_OF_ORDER:'Callback out of order'
+  SUSPENDED:'Subscription suspended',RESUMED:'Suspension lifted',CONFLICT:'Callback conflict',OUT_OF_ORDER:'Callback out of order. Access unchanged. Wait for the missing update.'
 };
 const warnings=['CANCELLED','FAILED','SUSPENDED','BAD_SIGNATURE','MISMATCH','TIMEOUT','BLOCKED','CONFLICT','OUT_OF_ORDER'];
 const errors={REFRESH:'The subscription changed. Refresh to continue.',UNAVAILABLE:'Unavailable for this profile.',
@@ -39,7 +39,9 @@ function summary(m) {
   return '<section class="sub-hero"><div class="sub-row">'+marker+'<b class="sub-badge '+esc(m.access)+'">'+state[m.access]+'</b></div>'+
     '<p>Company '+esc(m.org)+' · IEOSUIA Security</p><h2>'+(t?planName(m,t.plan):'No current plan')+'</h2>'+
     (t?'<p>'+zar(t.cents)+' per 30 days</p>':'')+
-    '<div class="sub-foot">'+(t?(m.access==='EXPIRED'?'Term ended':'Term ends')+'<br><strong>'+stamp(t.until)+'</strong>':note)+'</div></section>';
+    '<div class="sub-foot">'+(t?(m.access==='EXPIRED'?'Term ended':'Term ends')+'<br><strong>'+stamp(t.until)+'</strong>':note)+
+    '<p>'+(m.callback?'Last accepted callback #'+m.callback.sequence+' · '+esc(m.callback.type)+' · '+stamp(m.callback.at):'No accepted callbacks')+
+    '<br>Next expected sequence · '+((m.callback?.sequence??0)+1)+'</p></div></section>';
 }
 
 function proposals(m) {

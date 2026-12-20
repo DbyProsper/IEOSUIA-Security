@@ -84,7 +84,13 @@ function mapped(source,r,credit) {
 }
 
 function attach(row,receipt) {
+  row.variance=null;
   if (!matches(row.source,receipt)) {
+    // Never expose amounts or identifiers from an unrelated source.
+    if (receipt?.status==='CONFIRMED' && equal(row.source,receipt.source) &&
+        Number.isSafeInteger(receipt.amount) && receipt.amount>=0 && receipt.amount!==row.source.total) {
+      row.variance={expected:row.source.total,reported:receipt.amount,difference:receipt.amount-row.source.total};
+    }
     row.state='SENT';
     return receipt?'MISMATCH':'AWAITING_RECEIPT';
   }
@@ -134,7 +140,7 @@ function transition(row,op,sample,provider,actor,at) {
   }
 }
 
-const snapshot=row=>({state:row.state,by:row.approval?.by??null,policy:row.source.policy,
+const snapshot=row=>({state:row.state,by:row.approval?.by??null,policy:row.source.policy,variance:row.variance??null,
   total:row.source.total,receipt:row.receipt?.id??null,invoice:row.receipt?.invoice??null,credit:row.credit?.id??null});
 
 export function billingPreview(shift,readForm,clock,contracts,db=billingExample(contracts)) {

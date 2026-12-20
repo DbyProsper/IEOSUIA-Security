@@ -113,7 +113,12 @@ test('SEC-044 outage records no invoice and mismatched reply requires verified l
   assert.equal(mismatch.events[0].outcome,'MISMATCH');
   assert.equal(mismatch.receipt,null);
   assert.equal((await call(cmd(mismatch,'reconcile'))).status,409);
-  assert.equal(first(await call(cmd(mismatch,'lookup'))).receipt.amount,460000);
+  const corrected=first(await call(cmd(mismatch,'lookup')));
+  assert.equal(corrected.receipt.amount,460000);
+  assert.equal(corrected.events[0].after.variance,null);
+  assert.deepEqual(corrected.events[1].after.variance,{expected:460000,reported:460100,difference:100});
+  assert.equal(first(await call(cmd(corrected,'reconcile'))).state,'RECONCILED');
+  assert.ok(!(await call(null,'finance-B')).charges.some(c=>c.events.some(e=>e.after.variance)));
 });
 
 test('SEC-044 rejection reconciles to no invoice and cannot be credited',async t=>{

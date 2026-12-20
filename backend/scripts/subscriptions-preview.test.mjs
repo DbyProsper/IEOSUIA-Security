@@ -44,6 +44,19 @@ async function fixture(t) {
   return {call,initial,checkout,simulate,advance:ms=>now+=ms};
 }
 
+test('SEC-045 signed sequence gaps and duplicates never move the accepted callback marker',async t=>{
+  const {call,checkout,simulate}=await fixture(t);
+  const pending=await simulate(await checkout(),'pending');
+  const gap=await simulate(pending,'gap');
+  assert.equal(gap.receipt.outcome,'OUT_OF_ORDER');
+  assert.equal(gap.access,'INACTIVE');
+  assert.deepEqual(gap.callback,{sequence:1,at:start,type:'pending'});
+  const paid=await simulate(gap,'paid');
+  assert.deepEqual(paid.callback,{sequence:2,at:start,type:'paid'});
+  assert.deepEqual((await simulate(paid,'duplicate')).callback,paid.callback);
+  assert.equal((await call(null,'owner-B')).callback,null);
+});
+
 test('SEC-045 browser success and pending callbacks confer no entitlement',async t=>{
   const {call,checkout,simulate}=await fixture(t);
   const i=await checkout(undefined,'plus');

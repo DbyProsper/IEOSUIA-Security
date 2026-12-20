@@ -2,6 +2,7 @@ const endpoint='/api/preview/operations/maps';
 const pending=new Map();
 const samples={current:'Current reading',outage:'Provider outage',oldTiles:'Outdated map tiles',
   limited:'Rate limit',timeout:'Provider timeout',poor:'Poor accuracy',oldReading:'Stale reading',
+  nearExpiry:'Reading expires in 5 seconds',future:'Future device timestamp',
   missing:'No reading',foreign:'Wrong company cache',unsigned:'Invalid signature',
   duplicate:'Repeat last response',withdraw:'Consent withdrawn',restore:'Restore demo consent',
   unconfigured:'No provider',admitted:'Provider admitted'};
@@ -12,6 +13,7 @@ const reasons={READY:'Site and sample reading verified.',NO_CONSENT:'Location co
   RATE_LIMIT:'Rate limit reached. Live overlay hidden.',REJECTED:'Signature or data rejected. Live overlay hidden.',
   POOR:'Reading exceeds the accuracy limit or is invalid.',MISSING:'No reading received. Live overlay hidden.',
   OLD_READING:'Reading expired. Run a current lookup to show the overlay.',
+  CLOCK_SKEW:'Device time is ahead of the provider. Overlay hidden until a fresh reading arrives.',
   EXPIRED:'Site reference expired. Run a current lookup.',CACHE_REJECTED:'Cache rejected. No location displayed.',
   OLD_TILES:'Outdated tiles. Live overlay hidden.'};
 const stamp=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
@@ -83,6 +85,7 @@ export function mountMaps(root,actors,drawMap,esc) {
       ${layer('Site geocode',s.site,s.site?(s.cached?'Cached · ':'')+'±'+s.site.accuracy+' m':'Unavailable')}
       ${layer('Sample reading',s.reading,s.reading?'±'+s.reading.accuracy+' m':'Unavailable')}
       <p>Overlay limit · ${m.limits.reading/1000} s / ±${m.limits.accuracy} m</p>
+      ${s.fix && s.visibleUntil?'<small id="geo-countdown"></small>':''}
       <label>Demo scenario<select id="geo-sample">${m.samples.map(k=>`<option value="${k}">${samples[k]}</option>`).join('')}</select></label>
       <button id="geo-run">Run lookup</button>
       <small>${s.consent?'Demo consent on':'Consent off'} · Local simulation</small></section></div>${historyPanel(s,esc)}`;
@@ -101,6 +104,8 @@ export function mountMaps(root,actors,drawMap,esc) {
     if (canvas) observer.observe(canvas);
     function tick() {
       const now=m.now+Math.max(performance.now()-started.mono,Date.now()-started.wall);
+      const countdown=$('#geo-countdown');
+      if (countdown) countdown.textContent='Overlay expires in '+Math.max(0,Math.ceil((s.visibleUntil-now)/1000))+' s';
       work.querySelectorAll('[data-at]').forEach(el=>{el.textContent=age(now-Number(el.dataset.at));});
       if ((s.fix && now-s.reading.at>=m.limits.reading) || (s.tiles && !s.tiles.stale && now-s.tiles.at>=m.limits.tiles) ||
           (s.site && now-s.site.at>=m.limits.site)) {

@@ -135,8 +135,12 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
       </section>
       <section class="oq-card"><div class="oq-line"><h2>Device queue</h2><b class="oq-count">${pending.length}</b></div>
       ${pending.length?pending.map(e=>eventRow(e)).join(''):'<p>No events awaiting a receipt.</p>'}</section>`:'';
+    const delivery=server?.delivery;
     const receipts=server && !(guard() && blocked)?`<section class="oq-card oq-receipts"><div class="oq-line">
       <h2>Server receipts</h2><b class="oq-count">${rows.length}</b><button data-action="refresh">Refresh</button></div>
+      ${delivery?.through?`<div class="oq-line"><b>Confirmed through #${delivery.through}</b>
+        <span>${delivery.applied} applied</span><span>${delivery.open} awaiting review</span>
+        <span>${delivery.retained} kept as evidence</span><span>${delivery.excluded} excluded</span></div>`:''}
       <p>Receipts confirm demo delivery only. No attendance, patrol credit or live incident is created.</p>
       ${conflicts.length && guard()?'<p>Switch to the matching supervisor to review conflicts.</p>':''}
       ${rows.length?[...conflicts,...rows.slice().reverse().filter(r=>!conflicts.includes(r))].map(r=>eventRow(r.event,r)).join(''):
@@ -187,7 +191,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
       confirmed++;
     }
     server=model;
-    const n=model.rows.filter(r=>r.receipt.after==='CONFLICT' && !r.review).length;
+    const n=model.delivery.open;
     status((confirmed?confirmed+' confirmed. ':'Connected. ')+(n?n+' awaiting supervisor review.':'No open conflicts.'),n>0);
   }
 

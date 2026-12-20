@@ -34,6 +34,19 @@ const action=(p,op,extra={})=>({point:p.id,version:p.version,op,...(op==='issue'
 const scan=(p,sample='current')=>action(p,'scan',{sample});
 const at=(data,p)=>data.points.find(x=>x.id===p.id);
 
+test('SEC-043 route readiness rechecks the active binding without consuming a presentation',async t=>{
+  const {call,active,empty,advance}=await fixture(t);
+  assert.equal(empty.readiness,'UNISSUED');
+  const guard=await call(null,'guard-A');
+  assert.ok(guard.points.every(p=>p.routeId===active.routeId && !p.events.length));
+  assert.equal(at(guard,active).readiness,'VALID');
+  assert.equal((await call(scan(active),'guard-A')).receipt.outcome,'VALID');
+  advance(8*3600_000);
+  assert.equal(at(await call(),active).readiness,'EXPIRED');
+  const revoked=await call(action(active,'revoke',{reason:'Damaged'}));
+  assert.equal(at(revoked,active).readiness,'REVOKED');
+});
+
 test('SEC-043 issuance, verification and activation are ordered, replayable and version bound',async t=>{
   const {call,empty}=await fixture(t);
   const key=randomUUID(), issue=action(empty,'issue');
