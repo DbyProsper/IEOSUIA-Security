@@ -54,6 +54,19 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     });
   }
 
+  function forecastChanges(g,rule,now) {
+    const saved=new Map(rule.dryRun.rows.map(row=>[row.id,row]));
+    const changes=[];
+    for(const row of forecast(g,rule,now)) {
+      const prior=saved.get(row.id);
+      if(JSON.stringify(prior)!==JSON.stringify(row))
+        changes.push({id:row.id,from:prior?.outcome??null,to:row.outcome});
+      saved.delete(row.id);
+    }
+    for(const row of saved.values()) changes.push({id:row.id,from:row.outcome,to:null});
+    return changes;
+  }
+
   const patrol=patrolEscalations(shift,owner,record);
   if(shift.escalationDemo) for(const g of groups) {
     const now=clock();
@@ -135,7 +148,8 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     tick(g,now);
     const result=(receipt=null,replay=false)=>json(200,{actor:id,site:g.site,shiftId:shift.shiftId,
       requestId,now,version:g.version,receipt,replay,owners:g.actors.filter(a=>owner(g,a.id)),
-      rules:g.rules,cases:g.cases,audit:g.audit.slice(-40).reverse(),
+      rules:g.rules.map(r=>['draft','reviewed'].includes(r.state)?
+        {...r,changes:forecastChanges(g,r,now)}:r),cases:g.cases,audit:g.audit.slice(-40).reverse(),
       patrolHistory:shift.escalationDemo?g.audit.filter(a=>getCase(g,a.target)?.attempts):undefined});
     if (!form) return result();
     const b=form.input,key=req.headers['idempotency-key'];
@@ -188,7 +202,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
         const reviewing=op==='review';
         if (rule.state!==(reviewing?'draft':'reviewed')) return conflict('RULE_STATE');
         if (!owner(g,rule.owner)?.enabled || !rule.dryRun.available) return conflict('OWNER_DISABLED');
-        if (JSON.stringify(forecast(g,rule,now))!==JSON.stringify(rule.dryRun.rows)) return conflict('SOURCE_CHANGED');
+        if (forecastChanges(g,rule,now).length) return conflict('SOURCE_CHANGED');
         if (!reviewing && (b.replace!==(current?.revision??null) || b.replace!==rule.replaces))
           return conflict('RULE_CONFLICT');
         if (!reviewing && current) current.state='retired';

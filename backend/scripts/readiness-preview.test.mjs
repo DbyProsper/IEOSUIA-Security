@@ -59,6 +59,8 @@ test('SEC-050 exercises both synthetic companies and isolates report, queue and 
     assert.match(load.detail,/24 completed · 12 shed/);
     assert.match(load.summary,/^p95 [\d.]+ ms/);
     assert.match(restore.detail,/Revoked device access blocked/);
+    assert.equal(restore.summary,'2 / 2 recovered');
+    assert.match(restore.detail,/one evidence-only decision preserved/);
     assert.equal(replay.summary,'1 event after replay');
     assert.equal(outage.summary,'1 job · 2 attempts');
     assert.doesNotMatch(JSON.stringify(data),/Demo handset|providerRef|Guard 01|shift reminder/i);
@@ -91,6 +93,7 @@ test('SEC-050 ordered operations rehearsal, reviewer and recorded hold never unl
   assert.equal((await call({...hold(id),reason:'Deploy'},ops)).status,400);
   const held=await call(hold(id),ops);
   assert.equal(held.runs[0].state,'held');
+  assert.ok(held.runs[0].log.every(row=>row.evidenceDigest===held.runs[0].digest));
   assert.deepEqual(held.runs[0].log.map(r=>r.actor),[engineering,ops,ops,ops,reviewer,ops]);
   assert.equal((await call(hold(id),ops)).status,409);
   assert.equal((await call({op:'activate'},ops)).status,400);
@@ -149,6 +152,25 @@ test('SEC-050 concurrent attempts publish a single complete run',async t=>{
   assert.equal(data.runs.length,1);
   assert.equal(data.runs[0].checks.length,5);
 });
+test('SEC-050 changed results or detached receipts block the rehearsal without advancing it',async()=>{
+  const groups=readinessExample(),shift={shiftId:randomUUID()};
+  const handler=readinessPreview(shift,async req=>({input:req.input}),groups);
+  const send=(id,body)=>handler({method:body?'POST':'GET',input:{...body,shiftId:shift.shiftId,site:1,version:groups[0].version},
+    headers:{'x-demo-actor':id,'idempotency-key':randomUUID()}},(status,data)=>({status,...data}));
+  await send(engineering,run);
+  const saved=groups[0].runs[0];
+  const original=saved.checks[0].summary;
+  saved.checks[0].summary='Changed';
+  assert.equal((await send(ops,step(saved.id,1))).code,'EVIDENCE_CHANGED');
+  saved.checks[0].summary=original;
+  saved.log[0].evidenceDigest='wrong';
+  assert.equal((await send(ops)).code,'EVIDENCE_CHANGED');
+  assert.equal((await send(ops,step(saved.id,1))).status,409);
+  assert.equal((await send(other)).status,200);
+  assert.equal(saved.completed,0);
+  assert.equal(saved.log.length,1);
+});
+
 test('SEC-050 revocation during work stops publication and denies readback',async()=>{
   const groups=readinessExample(),shift={shiftId:randomUUID()};
   const handler=readinessPreview(shift,async()=>({input:{...run,shiftId:shift.shiftId,site:1,version:1}}),groups);

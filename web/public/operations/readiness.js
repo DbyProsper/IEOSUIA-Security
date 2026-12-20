@@ -12,6 +12,7 @@ const scenarios={standard:'Intact backup',damaged:'Damaged backup'};
 const operations={run:'Run checks',step:'Rehearse step',review:'Review evidence',hold:'Record hold'};
 const reasons={standard:'Intact backup',damaged:'Damaged backup',forward:'Forward for decision',return:'Changes requested'};
 const errors={REFRESH:'The evidence changed. Check the latest run before continuing.',
+  EVIDENCE_CHANGED:'Evidence mismatch. Review is blocked and release remains on hold.',
   UNAVAILABLE:'This action is unavailable for the current profile.',FULL:'This session has reached 30 runs.',
   SEQUENCE:'Check the next step for the current run.',SHIFT_CHANGED:'The preview restarted. Reload the workspace.'};
 const format=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
@@ -78,10 +79,11 @@ export function mountReadiness(root,actors,shiftId,esc) {
   function index(run) {
     return `<details><summary>${number(run)} · ${scenarios[run.scenario]} · ${score(run)}/5 · ${titles[run.state]}</summary>
       <small>${time(run.at)} · Evidence SHA-256</small><code>${esc(run.digest)}</code>
+      <p>Result checksum verified · ${run.log.length} linked receipt${run.log.length===1?'':'s'}</p>
       ${run.checks.map(c=>`<p><b>${checks[c.id][0]} · ${c.ok?'Passed':'Failed'}</b> · ${esc(c.summary)}<br>${esc(c.detail)}</p>`).join('')}
       ${run.log.map(l=>`<div class="rd-record"><b>${esc(l.by)} · ${operations[l.op]}</b>
         <p>${esc(reasons[l.reason]??l.reason)} · ${titles[l.before]} → ${titles[l.after]}</p>
-        <small>${time(l.at)} · ${esc(l.requestId)}</small></div>`).join('')}</details>`;
+        <small>${time(l.at)} · ${esc(l.requestId)} · Evidence ${esc(l.evidenceDigest.slice(0,12))}…</small></div>`).join('')}</details>`;
   }
   function render() {
     const run=latest();

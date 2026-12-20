@@ -25,7 +25,7 @@ Each run uses disposable fixtures in the local Node process. Passing means the f
 | --- | --- |
 | Company isolation | The analytics handler serves an authorized report and denies another company's totals, export and source rows. It also denies a revoked profile. |
 | Load shedding | Three bursts of 12 use a demo queue of eight. The fixture sheds 12 and executes 24 reports serially. The 95th percentile measures handler time only. There is no signed latency threshold. |
-| Backup restore | The offline queue snapshot contains event data and command receipts. A checksum mismatch blocks import. An intact copy recovers one event while current revocation still blocks the device. |
+| Backup restore | The offline queue snapshot contains event data and command receipts. A checksum mismatch blocks import. An intact copy recovers one applied event and one evidence-only supervisor decision while current revocation still blocks the device. |
 | Failover and replay | A separate in-memory handler replays the original request after simulated response loss. The check requires one event and the same receipt. |
 | Provider outage | A failed mock push uses no quota. Retrying the same job consumes one unit. No message leaves the process. |
 

@@ -76,10 +76,11 @@ export function privacyPreview(shift,readForm,clock,groups=privacyExample(clock(
     const context={shiftId:shift.shiftId,site:g.site,org:g.org};
     const real=clock();
     let now=real+g.offset;
-    const log=(op,before,reason=null,purpose=null)=>{
+    const log=(op,before,reason=null,purpose=null,disclosed=0)=>{
       const automatic=op==='expireDuty'||op==='purge';
       const row={...context,requestId,at:now,by:automatic?'Policy clock':actor.label,
         actor:automatic?'system':id,op,reason,purpose,before,after:snapshot(g),version:g.version};
+      if (op==='export'||op==='dsar') row.disclosed=disclosed;
       g.audit.push(row);
       return row;
     };
@@ -88,6 +89,7 @@ export function privacyPreview(shift,readForm,clock,groups=privacyExample(clock(
       requestId,version:g.version,policy:g.policy,duty:g.duty,consent:g.consent,
       count:g.records.length,exportable:g.records.filter(r=>r.exportable).length,
       nextExpiry:g.records.length?Math.min(...g.records.map(r=>r.expires)):null,
+      access:g.audit.filter(r=>r.op==='export'||r.op==='dsar').slice(-30).reverse(),
       audit:g.audit.slice(-30).reverse(),receipt,report,replay});
     if (!form) return result();
     const b=form.input,key=req.headers['idempotency-key'];
@@ -172,12 +174,12 @@ export function privacyPreview(shift,readForm,clock,groups=privacyExample(clock(
           report.subject=g.owner;
           report.notice=g.policy;
           report.consent=g.consent;
-          report.history=g.audit.map(({at,by,op,purpose,reason,after})=>({at,by,op,purpose,reason,after}));
+          report.history=g.audit.map(({at,by,op,purpose,reason,after,disclosed})=>({at,by,op,purpose,reason,after,disclosed}));
         }
         break;
     }
     if (!report) g.version++;
-    const receipt=log(op,before,null,report?.purpose);
+    const receipt=log(op,before,null,report?.purpose,report?.records.length);
     g.commands.set(command,{payload,receipt});
     settle(g,now,log);
     return result(receipt,report);

@@ -73,13 +73,22 @@ async function offline(org,mode,damaged) {
   const input={...context,op:'sync',event:{id:randomUUID(),kind:'incident',at:now,seq:1}};
   const key=randomUUID();
   const pair=await createAppKey(),actor=shift.offlineActors.find(a=>a.id===group.owner);
-  const signed=async(handler,body)=>invoke(handler,actor.id,body,key,
-    await appProof(shift.shiftId,actor,body,key,pair,now));
+  const signed=async(handler,body,commandKey=key)=>invoke(handler,actor.id,body,commandKey,
+    await appProof(shift.shiftId,actor,body,commandKey,pair,now));
   const initial=await signed(primary,input);
   if (initial.receipt?.after!=='APPLIED') throw new Error('Seed failed');
+  const restore=mode==='restore';
+  let decision;
+  if (restore) {
+    const event={id:randomUUID(),kind:'clock',at:now,seq:2};
+    const conflict=await signed(primary,{...context,op:'sync',event},event.id);
+    if (conflict.receipt?.after!=='CONFLICT') throw new Error('Conflict missing');
+    decision=await invoke(primary,'supervisor-'+org,{...context,op:'resolve',target:event.id,
+      decision:'retain',version:group.version});
+    if (decision.receipt?.after!=='RETAINED') throw new Error('Review missing');
+  }
   const snapshot=JSON.stringify({rows:group.rows,version:group.version,commands:[...group.commands]});
   const digest=checksum(snapshot);
-  const restore=mode==='restore';
   if (restore) {
     const revocation=await invoke(primary,'supervisor-'+org,{...context,op:'revoke',version:group.version});
     if (!revocation.revocation) throw new Error('Revocation failed');
@@ -96,12 +105,15 @@ async function offline(org,mode,damaged) {
   const replay=await signed(standby,input);
   const visible=await signed(standby,null);
   const audit=await invoke(standby,'supervisor-'+org);
-  const intact=audit.rows?.length===1 && JSON.stringify(audit.rows)===JSON.stringify(group.rows);
+  const intact=audit.rows?.length===(restore?2:1) && JSON.stringify(audit.rows)===JSON.stringify(group.rows);
   if (restore) {
     const denied=replay.status===403 && replay.code==='DEVICE_REVOKED' &&
-      visible.blocked==='REVOKED' && visible.rows?.length===0;
-    return {ok:intact && denied,summary:(intact?'1':'0')+' / 1 recovered',
-      detail:'SHA-256 matched. Revoked device access '+(denied?'blocked':'check failed')+
+      visible.blocked==='REVOKED' && visible.rows?.length===0 && visible.delivery===null;
+    const preserved=intact && audit.rows[1].review?.requestId===decision.receipt.requestId &&
+      audit.delivery?.through===2 && audit.delivery.applied===1 && audit.delivery.retained===1 && audit.delivery.open===0;
+    return {ok:preserved && denied,summary:preserved?'2 / 2 recovered':'Recovery incomplete',
+      detail:'SHA-256 matched. '+(preserved?'One applied event and one evidence-only decision preserved. ':'Review mismatch. ')+
+        'Revoked device access '+(denied?'blocked':'check failed')+
         '. In-memory restore and readback took '+elapsed(start)+' ms. No database recovery targets assessed.'};
   }
   const same=replay.status===200 && replay.replay && replay.receipt?.requestId===initial.requestId &&

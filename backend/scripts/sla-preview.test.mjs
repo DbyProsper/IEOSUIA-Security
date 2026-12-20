@@ -97,6 +97,22 @@ test('SEC-049 duplicate incident intake, replay cooldown and one human handoff',
   assert.equal((await call()).cases.length,2);
 });
 
+test('SEC-049 manager sees stale predictions before activation while original evidence stays intact',async t=>{
+  const {call,post,advance}=await fixture(t);
+  const draft=await call(simulate());
+  assert.deepEqual(draft.rules[0].changes,[]);
+  await call(review());
+  advance(4*minute);
+  assert.deepEqual((await call()).rules[0].changes,[{id:'INC-001',from:'watch',to:'escalate'}]);
+  await post('/incidents/INC-001/acknowledge');
+  await post('/incidents',{site:3,priority:'High',name:'Door alarm'});
+  const stale=(await call()).rules[0];
+  assert.deepEqual(stale.changes,[{id:'INC-004',from:null,to:'watch'},{id:'INC-001',from:'watch',to:'satisfied'}]);
+  assert.deepEqual(stale.dryRun,draft.rules[0].dryRun);
+  assert.equal((await call(activate())).code,'SOURCE_CHANGED');
+  assert.deepEqual((await call(simulate())).rules[1].changes,[]);
+});
+
 test('SEC-049 refuses a stale source at review or activation, including deadline changes',async t=>{
   const {call,post,advance}=await fixture(t);
   await call(simulate());
@@ -113,6 +129,7 @@ test('SEC-049 patrol uses scheduled SAST due plus grace, rejects stale progress 
   const {call,post,advance}=await fixture(t);
   await call(simulate('patrol'));
   await post('/patrols/PAT-002/checkpoints/3');
+  assert.deepEqual((await call()).rules[0].changes,[{id:'PAT-002',from:'watch',to:'watch'}]);
   assert.equal((await call(review('patrol'))).code,'SOURCE_CHANGED');
   await call(simulate('patrol'));
   await call(review('patrol',2));

@@ -18,6 +18,11 @@ export function readinessExample() {
   }));
 }
 
+function evidenceMatches({digest,log,completed,state,...evidence}) {
+  return digest===checksum(JSON.stringify(evidence)) &&
+    log.length>0 && log.every(row=>row.runId===evidence.id && row.evidenceDigest===digest);
+}
+
 export function readinessPreview(shift,readForm,groups=readinessExample()) {
   shift.readinessActors=groups.flatMap(g=>g.actors.map(({id,role,label,site,org})=>({id,role,label,site,org})));
   return async (req,json)=>{
@@ -34,6 +39,7 @@ export function readinessPreview(shift,readForm,groups=readinessExample()) {
     const valid=()=>actor && !actor.revoked && actor.org===g.org && actor.site===g.site &&
       Object.hasOwn(roles,actor.role) && g.actors.includes(actor);
     if (!valid()) return deny();
+    if (!g.runs.every(evidenceMatches)) return conflict('EVIDENCE_CHANGED');
     const result=(receipt=null,replay=false)=>json(200,{requestId,actor:id,org:g.org,site:g.site,shiftId:shift.shiftId,
       version:g.version,release:'HOLD',steps,runs:g.runs,receipt,replay});
     if (!form) return result();
@@ -91,7 +97,7 @@ export function readinessPreview(shift,readForm,groups=readinessExample()) {
         break;
     }
     const receipt={requestId,version:++g.version,runId:run.id,at:Date.now(),actor:id,by:actor.label,
-      op:b.op,before,after,reason};
+      op:b.op,before,after,reason,evidenceDigest:run.digest};
     run.log.push(receipt);
     run.state=after;
     g.commands.set(command,{payload,receipt});

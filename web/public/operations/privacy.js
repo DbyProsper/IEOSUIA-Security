@@ -43,7 +43,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
   const profile=$('#lp-profile'),status=$('[role=status]'),body=$('#lp-body');
   if(initial) profile.value=initial;
   const life=new AbortController();
-  let state,busy=false,timer;
+  let state,busy=false,timer,historyView='all';
 
   function guardControls({consent}) {
     if (consent==='ended') return '<p>A company admin can assign the next demo duty.</p>';
@@ -81,7 +81,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
       r.op==='purge'?`${r.before.count-r.after.count} removed`:r.purpose==='duty-compliance'?'Duty compliance review':
       r.purpose==='subject-access'?'Subject access':states[r.after.consent];
     return `<li><div><strong>${esc(actions[r.op])}</strong><small>${esc(r.by)} · ${stamp(r.at)}</small></div>
-      <span class="${reason?'lp-denied':''}">${esc(reason?'Denied · '+reason:detail)}</span>
+      <span class="${reason?'lp-denied':''}">${esc(reason?'Denied · '+reason:detail)}${r.disclosed==null?'':` · ${r.disclosed} sample${r.disclosed===1?'':'s'} released`}</span>
       <details><summary>Receipt</summary>Notice v${r.before.policy.revision} · Duty ${r.before.duty} · Request ${esc(r.requestId)}</details></li>`;
   }
   function render(actor) {
@@ -104,8 +104,19 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
       ${actor.role==='guard'?guardControls(state):''}</section>
       <section>${controls(state,actor.role)}</section></div>
       <section class="lp-log"><h2>Access &amp; policy history</h2>
-      <p>Latest 30 decisions at ${siteName} · Company ${esc(state.org)} · Demo time</p>
-      ${audit.length?`<ol>${audit.map(entry).join('')}</ol>`:'<p class="lp-empty">No decisions yet. Consent changes and access attempts will appear here.</p>'}</section>`;
+      <p>Up to 30 recent decisions per view at ${siteName} · Company ${esc(state.org)} · Demo time</p>
+      <label>History view <select id="lp-view"><option value="all">All decisions</option>
+      <option value="access">Data requests and exports</option></select></label>
+      <div id="lp-history"></div></section>`;
+    const view=$('#lp-view');
+    view.value=historyView;
+    view.onchange=()=>{
+      historyView=view.value;
+      const rows=historyView==='access'?state.access:audit;
+      $('#lp-history').innerHTML=rows.length?`<ol>${rows.map(entry).join('')}</ol>`:
+        '<p class="lp-empty">No decisions in this view.</p>';
+    };
+    view.onchange();
   }
 
   async function run(op='refresh',switching=false) {
@@ -133,7 +144,10 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
     clearTimeout(timer);
     profile.disabled=true;
     body.inert=true;
-    if (switching) body.replaceChildren();
+    if (switching) {
+      historyView='all';
+      body.replaceChildren();
+    }
     status.className='';
     status.textContent=post?'Checking policy…':'Loading notice…';
     try {

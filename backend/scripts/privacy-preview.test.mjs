@@ -30,6 +30,24 @@ async function fixture(t) {
   return {call,advance:hours=>{now+=hours*hour;}};
 }
 
+test('SEC-048 access view survives sample churn and purge without disclosing location details',async t=>{
+  const {call}=await fixture(t);
+  await call('allow');
+  await call('sample',guard,2);
+  await call(disclosure,auditor,3);
+  await call({...disclosure,purpose:'marketing'},auditor,3);
+  for(let i=0;i<31;i++) await call('sample',guard,3+i);
+  const out=await call('advance',admin,34);
+  assert.equal(out.count,0);
+  assert.ok(!out.audit.some(r=>r.op==='export'));
+  assert.deepEqual(out.access.map(r=>[r.reason,r.disclosed]),[['PURPOSE_DENIED',0],[null,1]]);
+  assert.doesNotMatch(JSON.stringify(out.access),/Demo gate|accuracyMeters|sourceAt/);
+  assert.deepEqual((await call(null,'guard-B')).access,[]);
+  const mine=await call('dsar',guard,out.version);
+  assert.equal(mine.access[0].disclosed,0);
+  assert.equal(mine.report.history.find(r=>r.op==='export').disclosed,1);
+});
+
 test('SEC-048 explicit opt-in, decline, withdrawal and attempted exception',async t=>{
   const {call}=await fixture(t);
   assert.equal((await call()).consent,'pending');
@@ -115,6 +133,7 @@ test('SEC-048 enabling exports cannot widen an earlier notice or restore withdra
   await call('sample',guard,8);
   const exported=await call(disclosure,auditor,9);
   assert.equal(exported.exportable,1);
+  assert.equal(exported.receipt.disclosed,1);
   assert.deepEqual(exported.report.records.map(r=>r.notice),[3]);
   assert.equal((await call('dsar',guard,9)).report.records.length,3);
 });
