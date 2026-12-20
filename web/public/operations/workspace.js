@@ -491,7 +491,7 @@ function sitePage(i) {
     (mapActors ? '<section class="panel below">' + head('Site map','maps/' + (i + 1),'View map') + '</section>' : '') +
     (communicationActors?.some(a=>a.sites.includes(i)) ? '<section class="panel below">' + head('Site communications','communications/' + (i + 1),'Messages &amp; radio') + '</section>' : '') +
     (inspectionActors?.some(a=>a.sites.includes(i)) ? '<section class="panel below">' + head('Site inspections','inspections/' + (i + 1),'View inspections') + '</section>' : '') +
-    (visitorActors ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '') +
+    (visitorActors?.some(a=>a.gates.some(g=>g.id===(i+1)+'-main')) ? '<section class="panel below">' + head('Visitor &amp; contractor log','visitors/' + (i + 1) + '-main','Open visitor log') + '</section>' : '') +
     (equipmentActors ? '<section class="panel below">' + head('Equipment custody','equipment/' + (i + 1),'View equipment') + '</section>' : '');
 }
 function shiftFollowUps(records) {

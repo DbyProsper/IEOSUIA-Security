@@ -427,7 +427,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const messaging = notificationExample(shift);
   const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
   const outbox = outboxPreview(shift,readForm,drillClock,messaging);
-  const visitors = visitorsPreview(shift,readForm,drillClock);
+  const legacyVisitors = !shift.siteVisitorDemo && visitorsPreview(shift,readForm,drillClock);
   const equipment = equipmentPreview(shift,readForm,drillClock);
   const reservations = new Map();
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
@@ -496,6 +496,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
     sosPreview(shift,readForm,drillClock,alerts.escalated);
   const handleBook=occurrenceBook(shift,drillClock,access);
+  const visitors = legacyVisitors || visitorsPreview(shift,readForm,drillClock,{
+    path:sosJournal,postRows,staffing,active:staff.handsetActive
+  });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   const readiness = readinessPreview(shift,readForm);

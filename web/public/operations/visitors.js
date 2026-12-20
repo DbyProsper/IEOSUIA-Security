@@ -14,7 +14,7 @@ const group=r=>r.state==='Admitted'?'On site':r.expired?'Expired':
 const status=r=>r.expired?'Expired':r.state==='Admitted'?'On site':r.state;
 
 export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,actors}) {
-  let gateId=location.hash==='#visitors'?'4-main':location.hash.slice('#visitors/'.length);
+  let gateId=location.hash==='#visitors'?actors[0]?.gates[0]?.id:location.hash.slice('#visitors/'.length);
   let actor=actors.find(a=>a.gates.some(g=>g.id===gateId));
   if (!actor) {
     root.innerHTML='<p role="alert">Post unavailable. <a href="#visitors">Return to the visitor log</a></p>';
@@ -22,10 +22,20 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
   }
   const $=s=>root.querySelector(s);
   let data,selected,filter='All',limit=6,busy=false,pending;
+  const local=!!actor.org;
+  const memory=()=> 'visitors-'+shiftId+'-'+gateId;
+  if(local) {
+    try {
+      const saved=JSON.parse(sessionStorage.getItem(memory()));
+      const match=actors.find(a=>a.id===saved?.actor && a.gates.some(g=>g.id===gateId));
+      if(match) {actor=match;selected=saved.id;}
+    } catch {}
+  }
   const option=(key,label,chosen=false)=>`<option value="${e(key)}" ${chosen?'selected':''}>${e(label)}</option>`;
   const options=items=>items.map(v=>option(v,v)).join('');
   const siteName=()=>sites[data.gate.site].name;
-  const matching=()=>data.rows.filter(r=>filter==='All'||group(r)===filter);
+  const matches=(r,key)=>key==='All'||group(r)===key||(key==='Overdue' && r.exitDue);
+  const matching=()=>data.rows.filter(r=>matches(r,filter));
   const current=()=>data.rows.find(r=>r.id===selected);
   const pill=r=>badge(status(r),r.expired||r.state==='Denied'?'high':group(r)==='At gate'?'warn':'');
   function tools() {
@@ -36,14 +46,16 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
   }
   function register(rows) {
     const tab=(key,label)=>`<button data-group="${key}" aria-pressed="${filter===key}">${label}
-      <b>${key==='All'?data.rows.length:data.rows.filter(r=>group(r)===key).length}</b></button>`;
+      <b>${data.rows.filter(r=>matches(r,key)).length}</b></button>`;
     return `<section class="panel vl-register"><div class="vl-line"><h2>Post register</h2>
       <small>${time(data.asOf)} SAST</small></div>
       <div class="vl-tabs" role="group" aria-label="Filter visits">
-        ${tab('All','All')}${tab('At gate','At gate')}${tab('On site','On site')}${tab('Closed','Closed')}</div>
+        ${tab('All','All')}${local?tab('Expected','Expected'):''}${tab('At gate','At gate')}${tab('On site','On site')}
+        ${local?tab('Overdue','Exit overdue')+tab('Expired','Expired'):''}${tab('Closed','Closed')}</div>
       ${rows.slice(0,limit).map(r=>`<button data-visit="${r.id}" aria-pressed="${r.id===selected}" class="vl-row">
-        <span class="vl-avatar" aria-hidden="true">${e(r.alias.split(' ').map(s=>s[0]).join(''))}</span>
-        <span><strong>${e(r.alias)}</strong><small>${r.id} · ${e(r.reason)}</small></span>
+        <span class="vl-avatar" aria-hidden="true">${r.vehicle===null?'—':e(r.alias.split(' ').map(s=>s[0]).join(''))}</span>
+        <span><strong>${r.vehicle===null?e(r.type)+' · '+r.id.slice(-3):e(r.alias)}</strong>
+          <small>${local?e(r.type)+' · ':''}${e(r.reason)}</small><small>${e(r.id)}</small></span>
         <span>${pill(r)}${r.exitDue?'<small>Exit overdue</small>':''}</span></button>`).join('')}
       ${rows.length?'':'<p class="vl-empty">No visits in this view.</p>'}
       ${rows.length>limit?'<button data-do="more">Load older visits</button>':''}
@@ -85,14 +97,21 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
   }
   function detail(r) {
     if (selected==='new') return createForm();
+    if (!r && data.rows.length) return '<section class="panel vl-pad"><h2 tabindex="-1">No visits match this filter</h2>'+
+      '<button data-do="clear">Show all visits</button></section>';
     if (!r) return `<section class="panel vl-pad"><h2 tabindex="-1">No matching visits</h2>
       <p>Select another filter or register an expected visit at this post.</p></section>`;
     return `<section class="panel"><div class="vl-banner">
-      <div class="vl-line"><small>${r.id} &nbsp; / &nbsp; ${e(r.type.toUpperCase())}</small>${pill(r)}</div>
+      <div class="vl-line"><small>${e(r.id)} &nbsp; / &nbsp; ${e(r.type.toUpperCase())}</small>${pill(r)}</div>
       <h2 tabindex="-1">${e(r.alias)}</h2><p>${e(siteName())} · ${e(r.post)}</p></div>
       <div class="vl-pad">
+        ${local?progress(r):''}
         <dl><dt>Entry reason</dt><dd>${e(r.reason)}</dd>
-        <dt>Vehicle</dt><dd>${e(r.vehicle)}</dd>
+        <dt>Vehicle</dt><dd>${r.vehicle===null?'Hidden after closure':e(r.vehicle)}</dd>
+        ${local?['Admitted','Exited'].map((state,i)=>{
+          const h=r.history.find(h=>h.state===state);
+          return h?`<dt>${i?'Exit':'Entry'} recorded</dt><dd>${time(h.at)} SAST</dd>`:'';
+        }).join(''):''}
         <dt>Window ends</dt><dd>${time(r.until)} SAST</dd>
         <dt>Site or client consent</dt><dd>Confirmed · demo</dd></dl>
         ${actionsFor(r)}
@@ -101,12 +120,32 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
           <small>${e(h.by)} · ${e(h.post)}</small></span><time datetime="${h.at}">${time(h.at)}</time></li>`).join('')}</ol>
       </div></section>`;
   }
+  function progress(r) {
+    const stages=['Expected','Arrived','Verified','Admitted','Exited'];
+    const labels=['Expected','Arrived','Verified','On site','Exited'];
+    if (r.state==='Denied') return '';
+    const index=stages.indexOf(r.state);
+    return `<ol class="vl-progress" aria-label="Visit progress">${labels.map((label,i)=>
+      `<li class="${i<=index?'vl-done':''}" ${i===index?'aria-current="step"':''}>${label}</li>`).join('')}</ol>`;
+  }
+  function summary() {
+    const present=data.rows.filter(r=>r.state==='Admitted');
+    const contractors=present.filter(r=>r.type==='Contractor').length;
+    const late=present.filter(r=>r.exitDue).length;
+    return `<div class="vl-summary"><div>${icon('sites')}<b>Company ${e(actor.org)}</b> · ${e(siteName())} · ${e(data.gate.label)}</div>
+      <div><b>${present.length} on site</b> · Visitors ${present.length-contractors} · Contractors ${contractors}
+      ${late?`<strong>${late} overdue</strong>`:''}</div></div>`;
+  }
   function draw(focus,message='') {
     const rows=matching();
     if (selected!=='new' && !rows.some(r=>r.id===selected)) selected=rows[0]?.id;
     limit=Math.max(limit,rows.findIndex(r=>r.id===selected)+1);
-    root.innerHTML=tools()+`<div class="vl-grid">${register(rows)}<div class="vl-main">
-      <p role="status" id="vl-message" tabindex="-1">${e(message)}</p>${detail(current())}</div></div>`;
+    if(local) {
+      try {sessionStorage.setItem(memory(),JSON.stringify({actor:actor.id,id:current()?.id}));} catch {}
+    }
+    root.innerHTML=tools()+(local?summary():'')+`<div class="vl-grid">${register(rows)}<div class="vl-main">
+      <p role="status" id="vl-message" tabindex="-1">${e(message)}</p>${detail(current())}</div></div>
+      ${local?'<p class="vl-note">Training only · Fictional visits saved on DELL. Refresh to check expiry or changes from another tab.</p>':''}`;
     if (focus) $(focus)?.focus();
   }
   const heading='.vl-main h2';
@@ -115,14 +154,15 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
     busy=true;
     const headers={'X-Demo-Actor':actor.id};
     if (command) {
-      pending ??= {key:crypto.randomUUID(),body:JSON.stringify({shiftId,...command})};
+      pending ??= {key:crypto.randomUUID(),body:JSON.stringify({shiftId,...command,...(local?{org:actor.org,gateId}:{})})};
       headers['Content-Type']='application/json';
       headers['Idempotency-Key']=pending.key;
     } else root.innerHTML='<p role="status">Loading visitor log…</p>';
     const controls=[...root.querySelectorAll('button,select,input')];
     controls.forEach(el=>el.disabled=true);
     try {
-      const res=await fetch(api+'/visitors/'+gateId,{headers,...(command?{method:'POST',body:pending.body}:{})});
+      const res=await fetch(api+'/visitors/'+gateId,{headers,signal:AbortSignal.timeout(6000),
+        ...(command?{method:'POST',body:pending.body}:{})});
       const next=await res.json();
       if (!root.isConnected) return;
       if (command && !res.ok && res.status<500) {
@@ -144,13 +184,22 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
       }
       if (!res.ok || next.shiftId!==shiftId || next.actor!==actor.id || next.gate.id!==gateId ||
           (command && !next.receipt)) throw new Error();
+      if(local) {
+        const gate=actor.gates.find(g=>g.id===gateId),receipt=next.receipt;
+        if(next.org!==actor.org || next.gate.site!==gate.site || !next.requestId ||
+           next.rows.some(r=>r.company!==actor.org || r.site!==gate.site || r.gateId!==gateId) ||
+           (command && (receipt.actor!==actor.id || receipt.org!==actor.org || receipt.gateId!==gateId ||
+             receipt.key!==pending.key || receipt.kind!==command.kind || (command.id && command.id!==receipt.id) ||
+             !next.rows.some(r=>r.id===receipt.id && r.history.some(h=>h.requestId===receipt.requestId &&
+               h.version===receipt.version && h.kind===receipt.kind && h.actor===actor.id))))) throw new Error();
+      }
       data=next;
       pending=null;
       if (command) {
         selected=data.receipt.id;
-        if (filter!=='All' && group(current())!==filter) filter='All';
+        if (!matches(current(),filter)) filter='All';
       }
-      draw(focus,command?titles[command.kind]+' · '+selected:'');
+      draw(focus,command?titles[command.kind]+' · '+selected+(next.replay?' · Original receipt recovered':''):'');
     } catch {
       if (!root.isConnected) return;
       root.innerHTML=command?
@@ -179,6 +228,7 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
       draw('[data-group="'+filter+'"]');
     }
     switch(btn.dataset.do) {
+      case 'clear': filter='All';limit=6;draw('[data-group="All"]');break;
       case 'refresh': request(null,'[data-do=refresh]');break;
       case 'new': selected='new';draw(heading);break;
       case 'cancel': selected=null;draw('[data-do=new]');break;
