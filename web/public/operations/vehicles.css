@@ -9,6 +9,16 @@
 .fleet button:hover {filter:brightness(.965)}
 .fleet input:focus-visible {outline:3px solid var(--green);outline-offset:2px}
 .fl-tools .primary-action {margin-left:auto}
+.fl-scope {display:flex;align-items:center;justify-content:space-between;gap:5px 12px;flex-wrap:wrap;margin:-4px 0 12px;color:var(--muted);font-size:12px}
+.fl-scope strong {color:var(--rail);font-size:14px}
+.fl-filters {display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
+.fl-filters button[data-filter] {font-size:12px;min-height:34px;border-radius:20px;padding:6px 10px}
+.fl-filters button[aria-pressed=true] {background:var(--rail);border-color:var(--rail);color:white}
+.fl-filters b {margin-left:4px;font-variant-numeric:tabular-nums}
+.fl-detail,.fl-body form {scroll-margin-top:82px}
+.fl-window {background:#eff7ee;padding:8px 10px;border-radius:6px;color:#175538;font-size:12px}
+.fl-window.late {background:#fff4e6;color:#953819}
+.fl-window dt {color:inherit}
 .fleet a[href="#trips"] {color:var(--green);font-weight:600;align-self:center}
 .fl-layout {display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:20px;align-items:start}
 .fl-tabs {gap:4px;padding:12px}
@@ -66,6 +76,10 @@
 }
 @media(max-width:600px){
   .fl-tools {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  .fl-tools label:first-child {grid-column:1/-1}
+  .fl-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fl-filters button[data-filter] {min-height:40px;padding:6px}
+  .fl-body dl .fl-window {flex-wrap:wrap;gap:4px}
   .fl-tools .primary-action {margin-left:0}
   .fl-tools select {padding-inline:6px}
   .fl-row strong {font-size:14px}

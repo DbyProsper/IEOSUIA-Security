@@ -429,9 +429,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const outbox = outboxPreview(shift,readForm,drillClock,messaging);
   const legacyVisitors = !shift.siteVisitorDemo && visitorsPreview(shift,readForm,drillClock);
   const legacyEquipment = !shift.siteEquipmentDemo && equipmentPreview(shift,readForm,drillClock);
-  const reservations = new Map();
-  const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
-  const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
   const staffGroups=staffExample(drillClock());
   const certifications=certificationsPreview(shift,readForm,drillClock,staffGroups);
   const staff = staffPreview(shift,readForm,drillClock,staffGroups,certifications.shiftCheck);
@@ -443,6 +440,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register);
   const postRows=postRegister(register);
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
+  const reservations = new Map();
+  const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations,
+    shift.siteVehicleDemo?{staffing,path:sosJournal}:undefined);
+  const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
   const inspections = inspectionsPreview(shift,readForm,shift.siteInspectionDemo
     ? {clock:drillClock,staffing,path:sosJournal} : inspectionOptions);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);

@@ -3,6 +3,13 @@ const times=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',hour
 const day=s=>dates.format(new Date(s));
 const after=s=>new Date(Date.parse(s)+86400000).toISOString().slice(0,10);
 const km=n=>n.toLocaleString('en-GB')+' km';
+const serviceDue=(r,today)=>!r.retired && (r.due<=today || r.km>=r.dueKm);
+function serviceWindow(r,today) {
+  const days=(Date.parse(r.due)-Date.parse(today))/86400000,left=r.dueKm-r.km;
+  const period=Math.abs(days)+(Math.abs(days)===1?' day':' days');
+  return (days<0?period+' overdue':days===0?'Due today':period+' left')+' · '+
+    (left<0?km(-left)+' over':left===0?'Mileage reached':km(left)+' left');
+}
 const branchName=id=>id==='north'?'North branch':'South branch';
 const labels={register:'Register vehicle',inspect:'Record inspection',service:'Record service',renew:'Renew licence',
   transfer:'Transfer vehicle',hold:'Take off service',release:'Return to service',retire:'Retire vehicle'};
@@ -12,29 +19,50 @@ const tone=state=>({'New':'warn','Off service':'high','Retired':'high','Service 
 
 export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,hasTrips}) {
   let actor=actors[0],branch=actor.branches[0],data,plate,calendar=false,kind,busy=false,pending;
+  const local=!!actor.org,storageKey='fleet-view-'+shiftId;
+  let filter='all';
+  if(local) {
+    try {
+      const saved=JSON.parse(sessionStorage.getItem(storageKey));
+      actor=actors.find(a=>a.id===saved?.actor)??actor;
+      branch=actor.branches.includes(saved?.branch)?saved.branch:actor.branches[0];
+      plate=saved?.plate;
+      calendar=saved?.calendar===true;
+    } catch { /* Storage is optional. */ }
+  }
   const find=s=>root.querySelector(s);
   const current=()=>data.rows.find(r=>r.plate===plate);
   const option=(value,text=value,on=false)=>`<option value="${e(value)}" ${on?'selected':''}>${e(text)}</option>`;
-  function controls() {
+  function controls(ready=true) {
     return `<div class="fl-tools">
       <label>Demo role<select id="fl-role">${actors.map(a=>option(a.id,a.label,a===actor)).join('')}</select></label>
       <label>Branch<select id="fl-branch">${actor.branches.map(b=>option(b,branchName(b),b===branch)).join('')}</select></label>
       <button data-refresh>Refresh</button>
-      ${hasTrips?'<a href="#trips">Vehicle trips →</a>':''}
-      ${actor.role==='fleet_officer'?'<button class="primary-action" data-action="register">+ Add vehicle</button>':''}
+      ${hasTrips && (!local || actor.org==='A')?'<a href="#trips">Vehicle trips →</a>':''}
+      ${ready && actor.role==='fleet_officer'?'<button class="primary-action" data-action="register">+ Add vehicle</button>':''}
     </div>`;
   }
   function register() {
-    const items=calendar?data.rows.filter(r=>!r.retired).sort((a,b)=>a.due.localeCompare(b.due)):data.rows;
+    const rows=calendar?data.rows.filter(r=>!r.retired).sort((a,b)=>a.due.localeCompare(b.due)):data.rows;
+    const groups=[
+      ['all','All',rows],
+      ['due','Service due',rows.filter(r=>serviceDue(r,data.today))],
+      ['check','Inspection needed',rows.filter(r=>!r.retired && (r.outcome!=='Pass' || r.expiry<data.today))],
+      ['off','Off service',rows.filter(r=>r.state==='Off service')]
+    ];
+    const items=groups.find(([id])=>filter===id)[2];
     if (!items.some(r=>r.plate===plate)) plate=items[0]?.plate;
     return `<section class="panel fl-list">
       <div class="fl-tabs"><button data-view-mode="list" aria-pressed="${!calendar}">${icon('vehicles')} Fleet (${data.rows.length})</button>
       <button data-view-mode="calendar" aria-pressed="${calendar}">${icon('calendar')} Service calendar</button></div>
+      <div class="fl-filters" role="group" aria-label="Filter vehicles">${groups.map(([id,label,set])=>
+        `<button data-filter="${id}" aria-pressed="${filter===id}">${label} <b>${set.length}</b></button>`).join('')}</div>
       ${items.map(r=>`<button class="fl-row" data-plate="${r.plate}" aria-pressed="${plate===r.plate && kind!=='register'}">
         <span class="fl-art">${calendar?`<b>${Number(r.due.slice(-2))}</b>${day(r.due).split(' ')[1]}`:icon('vehicles')}</span>
         <span><strong>${r.plate}</strong><small>${e(r.model)} · ${km(r.km)}</small></span>${badge(r.state,tone(r.state))}
-        ${r.retired?'':`<span class="fl-dates"><span class="${r.due<=data.today?'late':''}">Service · ${day(r.due)}</span>
-        <span class="${r.outcome==='Fail'||(r.expiry && r.expiry<data.today)?'late':''}">Inspection · ${r.expiry?day(r.expiry):r.outcome==='Fail'?'Failed':'Pending'}</span></span>`}
+        ${r.retired?'':`<span class="fl-dates"><span class="${serviceDue(r,data.today)?'late':''}">Service · ${day(r.due)}${r.km>=r.dueKm?' · Mileage reached':''}</span>
+        <span class="${r.outcome!=='Pass'||r.expiry<data.today?'late':''}">Inspection · ${r.expiry?day(r.expiry):r.outcome==='Fail'?'Failed':'Pending'}</span>
+        <span class="${r.licence<data.today?'late':''}">Licence · ${day(r.licence)}</span></span>`}
       </button>`).join('')||'<p>No vehicles to display.</p>'}
       <p>${calendar?'Next services in date order. Mileage may bring a service forward.':'Select a vehicle to manage maintenance and view its history.'}</p>
     </section>`;
@@ -77,7 +105,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
         <p>This removes ${plate} from ${branchName(branch)} and records the transfer.</p>`;break;
       case 'hold': inputs=choices('reason','Reason',['Workshop repair','Awaiting parts','Inspection required']);break;
       case 'release': inputs='<p>Clear the maintenance hold and restore this vehicle to active service.</p>';break;
-      case 'retire': inputs='<label class="fl-check"><input type="checkbox" required>Confirm permanent retirement for this shift</label>';break;
+      case 'retire': inputs='<label class="fl-check"><input type="checkbox" required>Confirm permanent retirement from this register</label>';break;
     }
     return `<form><h3>${labels[kind]}</h3>${inputs}<div class="fl-actions"><button class="primary-action">${labels[kind]}</button>
       <button type="button" data-cancel>Cancel</button></div></form>`;
@@ -94,6 +122,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
         ${r.state==='New'?'<p>Record a passing inspection to activate this vehicle.</p>':''}
         ${r.retired?'':`<dl>
         <div><dt>Next service</dt><dd>${day(r.due)} or ${km(r.dueKm)}</dd></div>
+        <div class="fl-window ${serviceDue(r,data.today)?'late':''}"><dt>Service limits</dt><dd>${serviceWindow(r,data.today)}</dd></div>
         <div><dt>Inspection expiry</dt><dd>${r.expiry?day(r.expiry):r.outcome==='Fail'?'Failed':'Pending'}</dd></div>
         <div><dt>Licence expiry</dt><dd>${day(r.licence)}</dd></div></dl>`}
         ${kind?editor(r):`<div class="fl-actions">${r.actions.map(k=>`<button data-action="${k}">${labels[k]}</button>`).join('')}</div>`}
@@ -102,9 +131,16 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
       </div></section>`;
   }
   function draw(focus,message='') {
-    root.innerHTML=controls()+`<div class="fl-layout">${register()}<div class="fl-detail">
+    const scope=local?`<div class="fl-scope"><strong>Company ${e(actor.org)} · ${branchName(branch)}</strong>
+      <span>${day(data.today)} SAST · Saved locally</span></div>`:'';
+    root.innerHTML=controls()+scope+`<div class="fl-layout">${register()}<div class="fl-detail">
       <div id="fl-result" role="status" tabindex="-1">${e(message)}</div>${detail(current())}</div></div>`;
+    if(local) {
+      try {sessionStorage.setItem(storageKey,JSON.stringify({actor:actor.id,branch,plate,calendar}));} catch {}
+    }
     if (focus) find(focus)?.focus();
+    if (matchMedia('(max-width:985px)').matches && (focus==='.fl-detail h2' || focus==='#fl-result' || kind==='register'))
+      find('.fl-detail').scrollIntoView({block:'start'});
   }
   async function load(focus,message='') {
     if (busy) return;
@@ -120,17 +156,23 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
       if (!res.ok && res.status<500) {
         pending=null;
         kind=null;
-        root.innerHTML=`<p role="alert" tabindex="-1">${e(response.error)}</p><button data-refresh>Refresh register</button>`;
-        find('p').focus();
+        root.innerHTML=`<p role="alert" tabindex="-1">${e(response.error)}</p>`+controls(false);
+        find('[role=alert]').focus();
         return;
       }
       const h=response.receipt;
       if (!res.ok || response.shiftId!==shiftId || response.branch!==branch || response.actor!==actor.id ||
-          (save && (h?.plate!==save.body.plate || h.kind!==save.body.kind))) throw new Error();
+          response.org!==actor.org || !Array.isArray(response.rows) ||
+          response.rows.some(r=>r.company!==actor.company || r.branch!==branch) ||
+          (save && (h?.plate!==save.body.plate || h.kind!==save.body.kind || h.actor!==actor.id ||
+            h.branch!==branch || h.org!==actor.org || h.version!==save.body.version+1 ||
+            h.destination!==save.body.destination))) throw new Error();
       data=response;
       pending=null;
       kind=null;
       if (save) {
+        filter='all';
+        if(h.kind==='retire') calendar=false;
         plate=h.plate;
         message=plate+' · '+past[h.kind]+(h.destination?' to '+branchName(h.destination):'')+' by '+h.by;
         if (h.destination) {
@@ -152,9 +194,13 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
     if (el.id==='fl-role') {
       actor=actors.find(a=>a.id===el.value);
       if (!actor.branches.includes(branch)) branch=actor.branches[0];
+      filter='all';
+      plate=null;
       load('#fl-role');
     } else if (el.id==='fl-branch') {
       branch=el.value;
+      filter='all';
+      plate=null;
       load('#fl-branch');
     } else if (el.name==='outcome') {
       const expiry=el.form.elements.expiry;
@@ -173,6 +219,10 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
     if ('retry' in d) return load('#fl-result');
     if ('refresh' in d) return load('[data-refresh]');
     kind=d.action;
+    if (d.filter) {
+      filter=d.filter;
+      return draw('[data-filter="'+filter+'"]');
+    }
     if (d.plate) plate=d.plate;
     if (d.viewMode) {
       calendar=d.viewMode==='calendar';
@@ -192,7 +242,8 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
       values.photo=!!values.photo;
       if (values.outcome==='Fail') values.expiry=null;
     }
-    pending={key:crypto.randomUUID(),body:{shiftId,plate,kind,version:kind==='register'?0:current().version,...values}};
+    pending={key:crypto.randomUUID(),body:{shiftId,...(local?{org:actor.org,branch}:{}),plate,kind,
+      version:kind==='register'?0:current().version,...values}};
     load('#fl-result');
   };
   load();

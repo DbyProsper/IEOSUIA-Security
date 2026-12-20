@@ -1,5 +1,30 @@
 # SEC-037 vehicle register and maintenance
 
+## DELL checkpoint · 20 December 2026
+
+Run `node backend/scripts/site-vehicles-demo.mjs` from the repository and open [Vehicle register](http://127.0.0.1:53382/#vehicles). Use synthetic entries only. The preview builds on the local site and equipment workflow. The original acceptance criterion remains “Fleet status, inspection and service due dates are visible with authorized branch scope”.
+
+1. Choose **Fleet officer · A · North**. In **Service calendar**, select **Service due** to compare DEMO-101 (date overdue) and DEMO-104 (50 km over its limit). The first limit reached determines the warning.
+2. On DEMO-101 select **Record service**. Enter 49000 km, 55000 km and a future date. Confirm the new limits and workshop entry after refreshing. The server supplies the SAST service date.
+3. Select **Inspection needed** to find DEMO-102. A passing inspection alone leaves its expired licence unresolved. Renew the licence and check the new status. **Add vehicle** accepts fictional three-digit DEMO numbers. A new vehicle needs a passing inspection.
+4. Choose **Operations manager · A** to transfer a vehicle and check both branch names in history. Switch to an officer to verify that only their branch is available. **Operations manager · B** has North only. A North label in B gives no access to A.
+
+### Implementation and limits
+
+- The server intersects each demo assignment with active branches in the synthetic staffing context at request time. Saves bind company, branch, shift and version. An exact retry with the current shift and original key returns the stored receipt after checking access again. Manager actions and fleet officer duties stay separate. These role choices remain provisional.
+- Each company's vehicle changes, including transfers and retirement, persist in a single local journal under `.local/sec037-drills.jsonl.fleet-{A,B}.jsonl`. Use one preview writer. A damaged journal blocks reload. The bounded journals detect accidental damage and are unsuitable for production evidence. The original seed dates persist. Refresh after another tab's changes or at SAST midnight.
+- Existing trip reservations cover company A in memory during the current run. SEC-038 integration across companies and restarts remains open. Demo photo references contain no image. Authenticated roles, verified documents, MariaDB persistence and native mobile acceptance remain outstanding.
+
+### Verification on DELL
+
+Codex implemented and tested the checkpoint. The first combined fleet/trip run passed 16 of 17. An officer with a changed company received an empty result instead of a denial. After binding actors to their original scope, 23 of 23 focused tests passed, including six new site tests. The full `node --test backend/scripts/*.test.mjs` run passed 464 of 464. The web module passed `node --check`.
+
+The first in-app browser launch timed out. After reconnecting, Codex checked the calendar, filters and expiry warnings, saved a workshop service for B's DEMO-301, and recorded a failed inspection with a sample photo reference at 375 px. The register retained both events after reload. A manager transferred DEMO-202 to North and back to South. The former branch lost the vehicle, the receiving officer could not see prior branch history, and the manager could see both moves. The A North training examples remain unchanged.
+
+Independent review is pending. The scoped PM helper was unavailable on DELL. No live workflow status or acceptance was verified or changed. SEC-001 remains a prerequisite for formal acceptance.
+
+## Earlier in-memory preview · 15 December 2026
+
 DELL, 15 December 2026. Codex implemented and tested this local SEC-037-WEB preview. Independent review remains pending. The scoped Project Manager helper was unavailable on DELL. The 11 December workflow snapshot lists WEB as PROPOSED v1. Current status is unverified. No PM records changed.
 
 The [feature inventory](PROJECT_FEATURE_INVENTORY.md#sec-037-vehicle-register-and-maintenance) and developer brief place SEC-037 in F4 Fleet at medium risk. The actors are fleet_officer and operations_manager. SEC-001 remains a prerequisite for formal acceptance. Original acceptance stays open.

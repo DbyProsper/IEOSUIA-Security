@@ -13,7 +13,7 @@ export function tripsPreview(shift,readForm,clock,fleet,reservations) {
   const trips=new Map(),receipts=new Map(),simulate=mockTelematics();
   const operators=Object.keys(sitesByBranch).map(branch=>({id:'operator-'+branch,role:'operator',
     label:'Operator · '+(branch==='north'?'North':'South'),company,branches:[branch]}));
-  shift.tripActors=[...shift.fleetActors.filter(a=>a.role==='fleet_officer'),...operators];
+  shift.tripActors=[...shift.fleetActors.filter(a=>a.role==='fleet_officer' && a.company===company),...operators];
 
   return async (request,branch,json)=>{
     const requestId=randomUUID();
