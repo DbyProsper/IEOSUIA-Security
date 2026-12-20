@@ -76,35 +76,61 @@ export function publication(db,contract,week) {
   if(!terms || end>midnight(terms.end)+day) return;
   const allowed=key=>contract.grants.includes(key);
   const published=row=>same(contract,row) && row.approved===true && row.week===week;
-  const release=db.releases.find(published);
-  if(!release) return;
+  const releases=db.releases.filter(published);
+  if(releases.length!==1) return;
+  // A partial or duplicated week must not produce a misleading rate. Ignore
+  // columns outside this contract's scope, including when validating the rows.
+  const days=releases[0].shifts;
+  if(!Array.isArray(days) || days.length!==7) return;
+  const ordered=Array.from({length:7},(_,i)=>days.find(s=>s?.date===dateAt(week,i)));
+  if(ordered.some(s=>!s ||
+    (allowed('coverage') && (typeof s.day!=='boolean' || typeof s.night!=='boolean')) ||
+    (allowed('patrols') && (!Number.isSafeInteger(s.completed) || !Number.isSafeInteger(s.planned) ||
+      s.completed<0 || s.completed>s.planned)))) return;
+  const kinds=[...(allowed('incidents')?['Incident']:[]),...(allowed('activity')?['Patrol']:[]),
+    ...(allowed('activity') && allowed('occurrences')?['Occurrence']:[])];
   const events=db.events.filter(row=>published(row) && Date.parse(row.at)>=start && Date.parse(row.at)<end &&
-    ((row.kind==='Incident' && allowed('incidents')) || (row.kind==='Patrol' && allowed('activity'))))
-    .map(({id,kind,at,title,summary,minutes})=>({
+    kinds.includes(row.kind))
+    .map(row=>db.projectActivity?db.projectActivity(row):row).filter(Boolean)
+    .map(({id,kind,at,title,summary,minutes,closedAt})=>({
       id,kind,at,title,summary,
-      ...(kind==='Incident' && allowed('minutes') ? {minutes}:{}),
-      files:allowed('files') ? db.files.filter(f=>published(f) && f.event===id).map(f=>f.id):[]
+      ...(kind==='Incident' && allowed('minutes') && Number.isSafeInteger(minutes) && minutes>=0?{minutes}:{}),
+      ...(kind==='Incident' && closedAt && Date.parse(closedAt)>=Date.parse(at) && Date.parse(closedAt)<end?{closedAt}:{}),
+      files:kind==='Incident' && allowed('files') ? db.files.filter(f=>published(f) && f.event===id).map(f=>f.id):[]
     })).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
-  const shifts=release.shifts.map(row=>({
+  const shifts=ordered.map(row=>({
     date:row.date, ...(allowed('coverage')?{day:row.day,night:row.night}:{}),
     ...(allowed('patrols')?{completed:row.completed,planned:row.planned}:{})
   }));
   const metrics=[];
-  function rate(label,actual,total,target,unit) {
-    metrics.push({label, value:total?Math.round(1000*actual/total)/10+'%':'—',
+  function rate(key,label,actual,total,target,unit) {
+    metrics.push({key,label, value:total?Math.round(1000*actual/total)/10+'%':'—',
       detail:actual+' of '+total+' '+unit, target:'≥ '+target+'%', met:total?100*actual>=target*total:null});
   }
-  if(allowed('coverage')) rate('Shift coverage',shifts.reduce((n,s)=>n+s.day+s.night,0),shifts.length*2,terms.coverage,'shifts covered');
-  if(allowed('patrols')) rate('Patrol completion',shifts.reduce((n,s)=>n+s.completed,0),
+  if(allowed('coverage')) rate('coverage','Shift coverage',shifts.reduce((n,s)=>n+s.day+s.night,0),shifts.length*2,terms.coverage,'shifts covered');
+  if(allowed('patrols')) rate('patrols','Patrol completion',shifts.reduce((n,s)=>n+s.completed,0),
     shifts.reduce((n,s)=>n+s.planned,0),terms.patrols,'patrols completed');
   if(allowed('minutes') && allowed('incidents')) {
     const times=events.filter(e=>Number.isFinite(e.minutes)).map(e=>e.minutes);
     const worst=times.length?Math.max(...times):null;
-    metrics.push({label:'Longest acknowledgement',value:worst===null?'—':worst+' min',
+    metrics.push({key:'minutes',label:'Longest acknowledgement',value:worst===null?'—':worst+' min',
       detail:times.length+' approved incident'+(times.length===1?'':'s'),target:'≤ '+terms.minutes+' min',
       met:worst===null?null:worst<=terms.minutes});
   }
-  return {version:terms.version, effective:terms.from, metrics, shifts, events, exportable:allowed('export')};
+  return {version:terms.version, effective:terms.from, metrics, shifts, events, kinds, exportable:allowed('export')};
+}
+
+// Rebuild evidence from the already scoped publication. A metric grant never
+// grants the other columns, private operational records or file contents.
+function slaEvidence(report,key,terms) {
+  const metric=report.metrics.find(m=>m.key===key);
+  if(!metric) return;
+  let rows;
+  if(key==='coverage') rows=report.shifts.map(({date,day,night})=>({date,day,night}));
+  if(key==='patrols') rows=report.shifts.map(({date,completed,planned})=>({date,completed,planned}));
+  if(key==='minutes') rows=report.events.filter(e=>e.kind==='Incident' && e.minutes!==undefined)
+    .map(({id,at,minutes})=>({id,at,minutes,lateBy:Math.max(0,minutes-terms.minutes)}));
+  return {version:report.version,effective:report.effective,end:terms.end,metric,rows};
 }
 
 function reportText(c,week,report) {
@@ -167,20 +193,24 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
         return analytics(req,(status,value)=>send(status,'application/json',JSON.stringify(value)));
       }
       const list=req.url==='/api/preview/client-portal';
-      const match=/^\/api\/preview\/client-reports\/([1-9]\d*)\/(\d{4}-\d{2}-\d{2})(?:\/(export|events\/(IR-\d+|PR-\d+)(?:\/files\/(F-\d+))?))?$/.exec(req.url);
+      const match=/^\/api\/preview\/client-reports\/([1-9]\d*)\/(\d{4}-\d{2}-\d{2})(?:\/(export|events\/(IR-\d+|PR-\d+|OB-\d{2}-\d{4})(?:\/files\/(F-\d+))?|sla\/(coverage|patrols|minutes)))?$/.exec(req.url);
       if(!list && !match) return error(404,'UNAVAILABLE');
       if(beforeRead) await beforeRead(req.url);
       const now=clock(), context=access(db,req.headers['x-demo-actor'],now);
       if(!context) return denied();
       const {user,sites}=context;
       if(list) return json({role:user.role,client:user.client,sites:sites.map(({site,name})=>({site,name})),weeks});
-      const [,id,week,operation,eventId,fileId]=match;
+      const [,id,week,operation,eventId,fileId,metric]=match;
       const c=sites.find(row=>String(row.site)===id);
       if(!c || !weeks.includes(week)) return denied();
       const report=publication(db,c,week);
       if(!operation) return json({site:c.site,week,client:user.client,contract:c.number,until:c.until,analytics:user.role==='client',
         contact:c.contact,report,checkedAt:new Date(now).toISOString(),expiresAt:midnight(termsOn(c,serviceDate(now)).end)+day});
       if(!report) return denied();
+      if(metric) {
+        const evidence=slaEvidence(report,metric,termsOn(c,week));
+        return evidence?json({site:c.site,week,contract:c.number,evidence}):denied();
+      }
       if(operation==='export') return report.exportable?file('site-'+id+'-'+week,reportText(c,week,report)):denied();
       const event=report.events.find(e=>e.id===eventId);
       if(!event) return denied();

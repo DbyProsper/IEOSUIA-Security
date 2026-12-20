@@ -50,6 +50,24 @@ article,dialog{min-width:0;border:1px solid var(--line);border-radius:12px;backg
 .metrics p{margin-bottom:14px}
 .target{margin-top:auto;border-top:1px solid #e3eae3;padding-top:12px;font-size:13px;color:var(--muted)}
 .target b{color:#274739;margin-left:3px}
+.inspect{color:var(--green);border:0;min-height:36px;justify-content:space-between;padding:5px 0 0;grid-column:1/-1}
+.inspect[aria-expanded=true]{font-weight:750}
+.inspect[aria-expanded=true] span{transform:rotate(180deg)}
+#evidence{border-top:3px solid var(--green);margin-top:16px}
+#evidence .row{flex-wrap:nowrap;align-items:start;margin-bottom:6px}
+#proof-title{min-width:0;overflow-wrap:anywhere}
+#evidence .row button{font-size:22px;padding:5px 12px}
+#evidence .event{margin-top:14px;flex-wrap:wrap;padding-bottom:0;color:var(--green)}
+.proof-result{display:flex;flex-wrap:wrap;gap:5px 16px;align-items:center;margin:15px 0 5px}
+.proof-result span{font-size:13px;color:var(--muted)}
+.proof-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:16px;font-size:13px}
+.proof-days div{display:grid;gap:4px;background:#f2f6f2;border-radius:6px;padding:10px}
+.proof-days .exception{background:#fff0d6;color:#79470c}
+@media(max-width:900px){
+  .proof-days{grid-template-columns:1fr}
+  .proof-days div{grid-template-columns:1.2fr 1fr 1fr;align-items:center;padding:9px}
+}
+@media(max-width:390px){.proof-days{font-size:12px}.proof-days div{padding:8px 5px}}
 table{border-collapse:collapse;width:100%;margin:14px 0;text-align:center;font-variant-numeric:tabular-nums}
 td,th{padding:6px 1px;font-size:12px}
 th{font-weight:500;color:var(--muted)}

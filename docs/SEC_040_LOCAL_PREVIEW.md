@@ -1,5 +1,38 @@
 # SEC-040 client portal and SLA views
 
+## Site evidence checkpoint · 20 December 2026
+
+Open the [DELL client portal](http://127.0.0.1:53385/). Run `node backend/scripts/site-client-demo.mjs` from the repository root when the port is free. This read-only, in-memory example uses fictional historical weeks. The profile selector simulates different users and provides no authentication.
+
+The [SEC-040 requirement](PROJECT_FEATURE_INVENTORY.md#sec-040-client-portal-and-sla-views) remains
+
+> Client sees only contracted sites, approved events and allowed SLA evidence
+
+### Try the report
+
+1. Start as **Client A** at Northbank Exchange for **7 Dec – 13 Dec 2026**. Open **View evidence** under **Shift coverage**. Wednesday night has the gap that leaves 13 of 14 shifts covered. Under **Patrol completion**, Friday has one missed patrol. The week still meets its 95% target with 27 of 28 completed.
+2. Under **Longest acknowledgement**, open the evidence and follow **Open approved incident**. IR-101 took seven minutes against a five-minute limit. Check the redacted summary, closure time and approved file option. Press Escape to return to the incident link, then Escape to return to the SLA card.
+3. In **Approved activity**, filter by **Occurrence book**. Open OB-01-0001. The client gets an approved key-check summary. The private text, author and other entries stay out of the portal.
+4. Switch to **30 Nov – 6 Dec 2026**. The earlier SLA allows ten minutes, so the seven-minute acknowledgement meets its target. Switch back to December and choose **Account manager · A**. Only Alder Business Park is listed, with shift and patrol evidence. The earlier Alder week has no publication.
+5. Compare **Client B** at Westgate Logistics. Select **Expired contract** for an empty site list. Invited, revoked and suspended profiles clear the report and show an access message.
+
+### How this preview works
+
+- The dedicated client origin serves client assets and scoped reads only. GET `/api/preview/client-reports/1/2026-12-07/sla/coverage` with `X-Demo-Actor: client-a` returns the historical SLA version, applicable dates, result and permitted daily fields. The other measures use `patrols` and `minutes`. The service rechecks access after any simulated delay. A denied read returns HTTP 403 with `ACCESS_UNAVAILABLE` and a request ID.
+- SEC-008 supplies the effective-date rules. One approved release, seven distinct service days and a single effective SLA are required. Ambiguous or invalid weeks are withheld. Published shift totals, patrol totals, approval decisions and acknowledgement times are fixtures. Triage time does not determine acknowledgement time.
+- The launcher uses the SEC-024 site book and SEC-026 incident workflow to create isolated historical examples. The demo requires an explicit approved public summary, a matching source and a relevant contract grant. It suppresses corrected book entries and changed or unwitnessed incident versions. These are conservative preview rules. It does not read another running preview or provide a publication administration workflow.
+- Portal roles and approvals remain simulated. Production authentication, durable MariaDB readback, audited private media delivery, deployment, independent review and formal acceptance remain open.
+
+### Checkpoint verification
+
+Codex implemented and tested this preview locally on DELL. `node --test backend/scripts/*.test.mjs` passed all 485 tests with zero failures or skips. Seven new cases cover historical reconciliation, occurrence corrections, closure and attachment gating, client and contract restrictions, field permissions, malformed weeks and delayed access changes. All four changed JavaScript modules passed `node --check`.
+
+The in-app browser checks covered 1440, 820 and 360 px layouts, Enter and Escape focus behavior, approved detail views, earlier targets, manager restrictions and inactive profiles. A separate instance delayed Northbank acknowledgement evidence by four seconds. Switching to Client B kept only Westgate visible after the delay. On the first phone check the close button wrapped below the heading. The revised layout kept it beside the heading on retest. Physical devices and production authentication were outside this check.
+
+The configured scoped PM helper was missing on DELL. The 11 December snapshot lists SEC-040-WEB as PROPOSED v1. Current PM status is unverified and no PM records changed.
+
+## Earlier standalone preview · 16 December 2026
+
 DELL, 16 December 2026. Codex implemented and tested this synthetic web preview. Independent review is pending. The scoped Project Manager helper was unavailable on DELL. The 11 December snapshot records SEC-040-WEB as PROPOSED v1. Live state remains unverified and no PM records changed.
 
 [SEC-040](PROJECT_FEATURE_INVENTORY.md#sec-040-client-portal-and-sla-views) belongs to F4 Clients, high risk. The developer brief covers contracted site summaries, redacted incidents, approved reports and files, service levels and support. SEC-008, SEC-024 and SEC-026 remain prerequisites for original acceptance.
