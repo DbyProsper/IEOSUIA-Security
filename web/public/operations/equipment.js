@@ -26,13 +26,26 @@ const when=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'
   year:'numeric',hour:'2-digit',minute:'2-digit'});
 
 export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,actors}) {
-  let site=location.hash==='#equipment'?3:Number(location.hash.slice('#equipment/'.length))-1;
+  const local=actors.some(a=>a.org);
+  const registers=actors.filter(a=>a.role==='logistics');
+  const enabled=sites.map((s,i)=>({...s,index:i})).filter(s=>registers.some(a=>a.sites.includes(s.index)));
+  let site=location.hash==='#equipment'?(local?enabled[0]?.index:3):Number(location.hash.slice('#equipment/'.length))-1;
   let actor=actors.find(a=>a.role==='logistics' && a.sites.includes(site));
   if (!actor) {
     root.innerHTML='<p role="alert">Site unavailable. <a href="#equipment">Open equipment register</a></p>';
     return;
   }
-  let rows=[],selected,filter='All',busy=false,pending;
+  let rows=[],selected,filter='All',busy=false,pending,asOf;
+  const memory=()=>`equipment:${shiftId}:${site}`;
+  if(local) {
+    try {
+      const saved=JSON.parse(sessionStorage.getItem(memory()));
+      actor=actors.find(a=>a.id===saved?.actor && a.sites.includes(site))??actor;
+      selected=saved?.serial;
+    } catch {}
+  }
+  const filters=local?[...groups,'My actions']:groups;
+  const matches=(r,g)=>g==='All' || group(r.state)===g || (g==='My actions' && r.actions.length>0);
   const find=s=>root.querySelector(s);
   const current=()=>rows.find(r=>r.serial===selected);
   const option=(id,label,on=false)=>`<option value="${e(id)}" ${on?'selected':''}>${e(label)}</option>`;
@@ -41,17 +54,26 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
   const roles=()=>actors.filter(a=>a.sites.includes(site));
   function controls() {
     return `<div class="eq-tools">
-      <label>Site<select id="eq-site">${sites.map((s,i)=>option(i,s.name,i===site)).join('')}</select></label>
+      <label>Site<select id="eq-site">${enabled.map(s=>option(s.index,s.name,s.index===site)).join('')}</select></label>
       <label>Demo role<select id="eq-actor">${roles().map(a=>option(a.id,a.label,a===actor)).join('')}</select></label>
       <button data-refresh>Refresh</button>
       <span>${icon('shield')} Simulated signatures</span>
     </div>`;
   }
+  function summary() {
+    if(!local) return '';
+    const count=state=>rows.filter(r=>r.state===state).length;
+    return `<div class="eq-summary">
+      <span>${icon('sites')} <b>Company ${e(actor.org)}</b> · ${e(sites[site].name)}</span>
+      <span>${count('Issued')} awaiting acceptance · ${count('Return pending')} awaiting inspection</span>
+      <time datetime="${asOf}">${when.format(new Date(asOf))} SAST</time>
+    </div>`;
+  }
   function list(items) {
     return `<section class="panel eq-list"><div class="eq-top"><h2>${actor.role==='guard'?'My equipment':'Equipment register'}</h2>
       <small>${rows.length} ${rows.length===1?'item':'items'}</small></div>
-      <div class="eq-filters" role="group" aria-label="Filter equipment">${groups.map(g=>`<button data-filter="${g}"
-        aria-pressed="${filter===g}">${g} <b>${rows.filter(r=>g==='All'||group(r.state)===g).length}</b></button>`).join('')}</div>
+      <div class="eq-filters" role="group" aria-label="Filter equipment">${filters.map(g=>`<button data-filter="${g}"
+        aria-pressed="${filter===g}">${g} <b>${rows.filter(r=>matches(r,g)).length}</b></button>`).join('')}</div>
       ${items.map(r=>`<button class="eq-item" data-serial="${r.serial}" aria-pressed="${selected===r.serial}">
         <span class="eq-art">${drawing(r)}</span><span><strong>${e(r.name)}</strong>
         <small>${r.serial} · ${group(r.state)==='Ready'||r.state==='Damaged'?'In store':e(r.holder.label)}</small></span>
@@ -63,7 +85,7 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
       reason:a.kind==='loss'?'Loss details':'Damage details'}[a.field];
     return `<form data-kind="${a.kind}">
       ${a.field?`<label>${field}<select required name="${a.field}">
-      ${a.options.length>1 && a.field!=='guard'?option('','Choose an option'):''}
+      ${local && a.field==='guard'?option('','Choose a guard'):a.options.length>1 && a.field!=='guard'?option('','Choose an option'):''}
       ${a.options.map(o=>option(o.id,o.label)).join('')}</select></label>`:''}
       <label class="eq-sign"><input name="signed" type="checkbox" required>Sign as ${e(actor.label)} · ${a.title.toLowerCase()}</label>
       <button class="primary-action">${a.title}</button></form>`;
@@ -71,11 +93,13 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
   function detail(r) {
     if (!r) return '<section class="panel eq-empty"><h2 tabindex="-1">No item selected</h2><p>Choose another filter or demo role.</p></section>';
     const [main,...claims]=r.actions;
-    const switchTo=!main && (['Issued','On loan','Damage reported'].includes(r.state)?r.holder.id:
-      r.state==='Disputed'?'supervisor-01':'logistics-01');
-    const alternate=roles().find(a=>a.id===switchTo && a!==actor);
+    const needsGuard=['Issued','On loan','Damage reported'].includes(r.state);
+    const role=r.state==='Disputed'?'supervisor':'logistics';
+    const alternate=!main && roles().find(a=>a!==actor && (needsGuard?a.id===r.holder.id:a.role===role));
     const last=r.history.at(-1);
     const go=alternate && r.state!=='Damaged'?`<button data-as="${alternate.id}">Switch to ${e(alternate.label)} →</button>`:'';
+    const blocked=local && !main && actor.role==='logistics' && group(r.state)==='Ready';
+    const next=blocked?(r.version>94?'This demo history is full. Choose another item.':'No eligible guards at this site.'):hint[r.state];
     return `<section class="panel"><div class="eq-cover">
       <div><div class="eq-id">${r.serial} &nbsp; / &nbsp; ${e(sites[site].name)}</div>
       <h2 tabindex="-1">${e(r.name)}</h2>${badge(r.state,tone(r.state))}</div>${drawing(r)}</div>
@@ -84,22 +108,32 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
         <strong>${e(r.holder.label)}</strong></div>`:''}
         ${r.state==='Disputed'?`<p class="eq-alert">Guard reported ${r.declared.toLowerCase()}. Logistics reported ${last.condition.toLowerCase()}.</p>`:''}
         ${r.state==='Return pending'?`<p>Guard declared the condition as ${r.declared.toLowerCase()}.</p>`:''}
-        <p>${hint[r.state]}</p>${go}
+        ${local && last?`<div class="eq-receipt"><b>Loan ${r.loan} · ${past[last.kind]}</b>
+          <span>${e(last.by)} · ${when.format(new Date(last.at))} SAST</span>
+          ${last.reason?`<span>${e(last.reason)}</span>`:''}</div>`:''}
+        <p>${next}</p>${go}
         ${main?actionForm(main):''}
         ${claims.map(a=>`<details name="eq-claim"><summary>${a.title}</summary>${actionForm(a)}</details>`).join('')}
         <div class="eq-history"><div class="eq-top"><h3>Custody history</h3><small>SAST</small></div>
         ${last?`<ol>${[...r.history].reverse().map(h=>`<li><strong>${past[h.kind]}${h.condition?' · '+e(h.condition):''}</strong>
           <time datetime="${h.at}">${when.format(new Date(h.at))}</time>
-          <small>${e(h.by)} · ${h.kind==='issue'?'To '+e(h.holder.label):e(h.state)} · Loan ${h.loan}</small>
+          <small>${e(h.by)} · ${h.kind==='issue'?'To '+e(h.holder.label):e(h.state)} · Loan ${h.loan}${local?' · Signed #'+h.version:''}</small>
           ${h.reason?`<small>${e(h.reason)}</small>`:''}</li>`).join('')}</ol>`:'<p>No issue recorded yet.</p>'}</div>
       </div></section>`;
   }
   function draw(focus,message='') {
-    const items=rows.filter(r=>filter==='All'||group(r.state)===filter);
+    const items=rows.filter(r=>matches(r,filter));
     if (!items.some(r=>r.serial===selected)) selected=items[0]?.serial;
-    root.innerHTML=controls()+`<div class="eq-layout">${list(items)}<div class="eq-detail">
-      <div id="eq-result" tabindex="-1" role="status">${e(message)}</div>${detail(current())}</div></div>`;
-    if (focus) find(focus)?.focus();
+    if(local) {
+      try {sessionStorage.setItem(memory(),JSON.stringify({actor:actor.id,serial:selected}));} catch {}
+    }
+    root.innerHTML=controls()+summary()+`<div class="eq-layout">${list(items)}<div class="eq-detail">
+      <div id="eq-result" tabindex="-1" role="status">${e(message)}</div>${detail(current())}</div></div>`+
+      (local?'<p class="eq-note">Training only · Fictional equipment and simulated signatures saved on DELL. Refresh for changes from another tab.</p>':'');
+    if (focus) {
+      find(focus)?.focus();
+      if(focus===title && matchMedia('(max-width:985px)').matches) find('.eq-detail').scrollIntoView({block:'start'});
+    }
   }
   async function load(focus,save=false) {
     if (busy) return;
@@ -114,18 +148,31 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
       if (!root.isConnected) return;
       if (!res.ok && res.status<500) {
         pending=null;
-        root.innerHTML='<p role="alert" tabindex="-1"></p><button data-refresh>Refresh register</button>';
+        root.innerHTML=(local?controls():'')+'<p role="alert" tabindex="-1"></p><button data-refresh>Refresh register</button>';
         find('p').textContent=data.error;
         find('p').focus();
         return;
       }
       if (!res.ok || data.site!==site || data.actor!==actor.id || data.shiftId!==shiftId ||
           (save && data.receipt?.serial!==selected)) throw new Error();
+      if(local) {
+        if(data.org!==actor.org || !data.requestId || !Number.isFinite(Date.parse(data.asOf)) ||
+           data.rows.some(r=>r.company!==actor.org || r.site!==site ||
+             (actor.role==='guard' && r.holder?.id!==actor.id))) throw new Error();
+        if(save) {
+          const h=data.receipt,command=JSON.parse(pending.body);
+          if(!h.signed || h.org!==actor.org || h.site!==site || h.actor!==actor.id ||
+             h.kind!==command.kind || h.version!==command.version+1 ||
+             !data.rows.find(r=>r.serial===selected)?.history.some(event=>event.requestId===h.requestId))
+            throw new Error();
+        }
+        asOf=data.asOf;
+      }
       rows=data.rows;
       pending=null;
-      if (save && current() && group(current().state)!==filter) filter='All';
+      if (save && current() && !matches(current(),filter)) filter='All';
       const receipt=data.receipt;
-      draw(focus,save?selected+' · '+past[receipt.kind]+' by '+receipt.by:'');
+      draw(focus,save?selected+' · '+past[receipt.kind]+' by '+receipt.by+(data.replay?' · Original receipt':''):'');
     } catch {
       if (!root.isConnected) return;
       root.innerHTML=save?
@@ -165,7 +212,7 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
     if (busy || pending) return;
     const form=event.target;
     const body={...Object.fromEntries(new FormData(form)),signed:form.elements.signed.checked,
-      shiftId,serial:selected,version:current().version,kind:form.dataset.kind};
+      shiftId,serial:selected,version:current().version,kind:form.dataset.kind,...(local?{org:actor.org,site:site+1}:{})};
     pending={key:crypto.randomUUID(),body:JSON.stringify(body)};
     load(title,true);
   };

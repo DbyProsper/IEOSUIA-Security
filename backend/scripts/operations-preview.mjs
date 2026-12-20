@@ -428,7 +428,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
   const outbox = outboxPreview(shift,readForm,drillClock,messaging);
   const legacyVisitors = !shift.siteVisitorDemo && visitorsPreview(shift,readForm,drillClock);
-  const equipment = equipmentPreview(shift,readForm,drillClock);
+  const legacyEquipment = !shift.siteEquipmentDemo && equipmentPreview(shift,readForm,drillClock);
   const reservations = new Map();
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations);
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations);
@@ -498,6 +498,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const handleBook=occurrenceBook(shift,drillClock,access);
   const visitors = legacyVisitors || visitorsPreview(shift,readForm,drillClock,{
     path:sosJournal,postRows,staffing,active:staff.handsetActive
+  });
+  const equipment = legacyEquipment || equipmentPreview(shift,readForm,drillClock,{
+    path:sosJournal,postRows,staffing,staffGroups
   });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);

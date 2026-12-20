@@ -2,6 +2,14 @@
 .eq-tools,.eq-top,.eq-foot,.eq-cover,.eq-owner,.eq-tools span,.eq-filters {display:flex;align-items:center;gap:10px}
 .eq-tools {flex-wrap:wrap;align-items:end;margin-bottom:20px;gap:14px}
 .eq-tools span {margin-left:auto;font-size:12px;color:var(--muted);padding:12px 0}
+.eq-summary,.eq-receipt {background:#ecf5ed;border:1px solid #dbe9dd;color:#264d3b;border-radius:9px;font-size:13px;padding:13px 16px}
+.eq-summary,.eq-summary span {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.eq-summary {justify-content:space-between;margin-bottom:16px;gap:8px 16px}
+.eq-summary svg {width:16px;height:16px}
+.eq-receipt {display:grid;gap:4px}
+.eq-receipt span,.eq-note {color:var(--muted);font-size:12px;line-height:1.5}
+.eq-note {margin-top:16px}
+.eq-detail {scroll-margin-top:76px}
 .equipment label,.eq-body,.equipment form {display:grid;gap:7px;min-width:0}
 .equipment label {font-size:13px;font-weight:600}
 .equipment button,.equipment select {min-width:0;min-height:42px;max-width:100%;padding:10px 14px;font-size:14px;border-radius:7px}
@@ -67,10 +75,14 @@
   .eq-list button.eq-item {padding-block:9px}
   .eq-tools span {display:none}
   .eq-tools label {flex:1 1 auto}
+  .eq-summary {display:grid;justify-content:start}
 }
 @media(max-width:560px){
   .eq-tools {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
   .eq-tools label:first-child {grid-column:1/-1}
+  .eq-summary {font-size:12px;gap:5px;padding:12px}
+  .eq-summary span {gap:4px}
+  .eq-tools select {width:100%}
   .eq-list button.eq-item {grid-template-columns:30px minmax(0,1fr) auto;gap:8px;padding:12px}
   .eq-art {width:30px;height:34px}
   .eq-art svg {width:20px;height:20px}

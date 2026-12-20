@@ -1,5 +1,7 @@
 // SEC-036. Synthetic, unregulated items only. The server owns all serials and timestamps.
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
+import { eligible } from './staff-preview.mjs';
+import { siteJournal } from './site-journal.mjs';
 
 const company='demo-company-a';
 const catalog=['Handheld radio','Rechargeable torch','Field tablet','Reflective vest','Power bank'];
@@ -19,7 +21,42 @@ const commands={
 const statusFor=condition=>condition==='Damaged'?'Damaged':'Returned';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export function equipmentPreview(shift,readForm,clock) {
+// Only the seeded demo identities have stable IDs across training shifts.
+function siteRoster(shift,{staffGroups,staffing,postRows}) {
+  const members=staffGroups.flatMap(g=>g.rows.filter(eligible).map(r=>({
+    org:g.org,id:r.id,person:r.person,label:r.name
+  })));
+  return now=>{
+    const actors=[];
+    function add(id,label,role,org,scope) {
+      const sites=scope.filter(p=>p.org===org && p.row.state==='Active' && postRows.includes(p.row))
+        .map(p=>p.site-1);
+      if(sites.length) actors.push({id,label,role,company:org,sites});
+    }
+    for(const {org,rows} of staffGroups) {
+      const operations=staffing.context('ops-'+org,now);
+      if(operations?.org===org && operations.manager)
+        add('logistics-'+org,'Logistics · '+org,'logistics',org,operations.scope);
+      for(const m of members.filter(member=>member.org===org)) {
+        const guard=rows.find(r=>r.id===m.id && r.person===m.person && r.org===org);
+        const ctx=eligible(guard) && staffing.guardContext(guard,now);
+        if(ctx) add(ctx.id,m.label,'guard',org,ctx.scope);
+      }
+    }
+    for(const {id} of shift.staffingActors) {
+      const ctx=staffing.context(id,now);
+      if(ctx?.role==='supervisor') add(id,ctx.actor.label,ctx.role,ctx.org,ctx.scope);
+    }
+    return actors;
+  };
+}
+
+function outcome(row,kind,condition) {
+  if(kind==='receive' && row.declared!==condition) return 'Disputed';
+  return commands[kind].to??statusFor(condition);
+}
+
+export function equipmentPreview(shift,readForm,clock,scope) {
   const sites=shift.sites.map((_,i)=>i);
   const ledger=new Map(), receipts=new Map();
   const profiles=[
@@ -28,20 +65,54 @@ export function equipmentPreview(shift,readForm,clock) {
     {id:'logistics-02',label:'Logistics 02',role:'logistics',sites,company:'demo-company-b'},
   ];
   // Resolve the shared demo roster again for each request, including replays.
+  const currentRoster=scope && siteRoster(shift,scope);
   function roster() {
+    if(scope) return currentRoster(clock());
     return [profiles[0],...shift.bookActors.filter(p=>p.canWrite && ['guard-01','guard-02','supervisor-01'].includes(p.id))
       .map(p=>({...p,company,role:p.id.startsWith('guard')?'guard':'supervisor'})),...profiles.slice(1)];
   }
-  shift.equipmentActors=roster().filter(p=>p.company===company).map(({id,label,role,sites})=>({id,label,role,sites}));
-  for (const site of sites) {
+  shift.equipmentActors=roster().filter(p=>scope || p.company===company)
+    .map(({id,label,role,sites,company})=>({id,label,role,sites,...(scope?{org:company}:{})}));
+  const stores=new Map();
+  const locations=scope?scope.postRows.map(r=>({site:r.site-1,org:r.org})):sites.map(site=>({site,org:company}));
+  function apply({key,signature,event}) {
+    const row=ledger.get(event.serial);
+    const next={...row,version:event.version,state:event.state,loan:event.loan,holder:event.holder,
+      history:[...row.history,event]};
+    if(event.kind==='issue') next.declared=null;
+    if(event.kind==='return') next.declared=event.condition;
+    ledger.set(row.serial,next);
+    receipts.set(key,{signature,receipt:event});
+  }
+  for (const {site,org} of locations) {
     catalog.forEach((name,i)=>{
-      const serial='EQ-'+(site+1)+'0'+(i+1);
-      ledger.set(serial,{serial,name,company,site,state:'Available',version:0,loan:0,holder:null,history:[]});
+      const serial='EQ-'+(scope?org+'-':'')+(site+1)+'0'+(i+1);
+      ledger.set(serial,{serial,name,company:org,site,state:'Available',version:0,loan:0,holder:null,history:[]});
     });
+    if(!scope) continue;
+    if(!scope.path) throw new Error('Equipment journal path required');
+    const restore=change=>{
+      const {event:h,key,signature,at}=change,row=ledger.get(h.serial);
+      const step=Object.hasOwn(commands,h.kind) && commands[h.kind];
+      if(!step || !row || row.site!==site || row.company!==org || h.org!==org || h.site!==site ||
+          !uuid.test(key) || receipts.has(key) || !uuid.test(h.requestId) || !/^[a-f0-9]{64}$/.test(signature) ||
+          h.at!==at || h.signed!==true || h.from!==row.state || !step.from.includes(h.from) ||
+          h.version!==row.version+1 || h.version>100 || h.loan!==row.loan+Number(h.kind==='issue') ||
+          !h.holder?.id || (h.kind!=='issue' && h.holder.id!==row.holder?.id) ||
+          (step.role==='guard' && h.actor!==h.holder.id) ||
+          (step.field==='reason' && !step.choices.includes(h.reason)) ||
+          (step.field==='condition' && !conditions.includes(h.condition)) ||
+          (h.kind==='return' && row.state==='Damage reported' && h.condition!=='Damaged') ||
+          h.state!==outcome(row,h.kind,h.condition)) throw new Error('Invalid custody receipt');
+      apply(change);
+    };
+    stores.set(site,siteJournal(scope.path+'.equipment-'+org+'-'+(site+1)+'.jsonl',org,site+1,restore,'equipment'));
   }
   return async (request,site,json)=>{
     const requestId=randomUUID();
-    const error=(code,message)=>json(code,{requestId,error:message});
+    const error=(status,message)=>json(status,{requestId,error:message,...(scope?{code:({
+      403:'UNAVAILABLE',409:'REVIEW_LATEST',405:'METHOD_UNAVAILABLE',413:'TOO_LARGE',503:'SAVE_UNCONFIRMED'
+    })[status]??'INVALID_COMMAND'}:{})});
     const invalid=()=>error(400,'Check the details and sign with the selected demo role.');
     const denied=()=>error(403,'Equipment unavailable for this role or site.');
     const conflict=()=>error(409,'The record has changed. Refresh before continuing.');
@@ -49,22 +120,25 @@ export function equipmentPreview(shift,readForm,clock) {
     if (!post && request.method!=='GET') return error(405,'Method unavailable.');
     const form=post && await readForm(request,1536);
     if (form?.error) return error(form.status,form.error);
-    const available=roster().filter(p=>p.company===company && p.sites.includes(site));
+    const org=scope?locations.find(p=>p.site===site)?.org:company;
+    const available=roster().filter(p=>p.company===org && p.sites.includes(site));
     const actor=available.find(p=>p.id===request.headers['x-demo-actor']);
     if (!actor) return denied();
     const guards=available.filter(p=>p.role==='guard').map(({id,label})=>({id,label}));
     const visible=row=>row?.company===actor.company && row.site===site &&
       (actor.role!=='guard' || row.holder?.id===actor.id);
     const allowed=row=>Object.entries(commands)
-      .filter(([,c])=>c.role===actor.role && c.from.includes(row.state))
+      .filter(([kind,c])=>c.role===actor.role && c.from.includes(row.state) &&
+        (kind!=='issue' || (guards.length && row.version<=94)))
       .map(([kind,c])=>({kind,title:c.title,field:c.field,
         options:c.field==='guard'?guards:(c.field==='condition'?
           (kind==='return' && row.state==='Damage reported'?['Damaged']:conditions):c.choices)
           ?.map(label=>({id:label,label}))}));
-    function result(receipt=null) {
+    function result(receipt=null,replay=false) {
       const rows=[...ledger.values()].filter(visible).map(row=>({...row,actions:allowed(row),
         history:actor.role==='guard'?row.history.filter(e=>e.loan===row.loan):row.history}));
-      json(200,{requestId,shiftId:shift.shiftId,site,actor:actor.id,rows,receipt});
+      json(200,{requestId,shiftId:shift.shiftId,site,actor:actor.id,rows,receipt,
+        ...(scope?{org,replay,asOf:new Date(clock()).toISOString()}:{} )});
     }
     if (!post) return result();
     const b=form.input,key=request.headers['idempotency-key'];
@@ -73,35 +147,38 @@ export function equipmentPreview(shift,readForm,clock) {
         typeof b.serial!=='string' || !Number.isSafeInteger(b.version)) return invalid();
     const command=commands[b.kind];
     const fields=['shiftId','kind','serial','version','signed'];
+    if(scope) {
+      if(b.org!==org || b.site!==site+1) return denied();
+      fields.push('org','site');
+    }
     if (command.field) fields.push(command.field);
     if (Object.keys(b).length!==fields.length || !fields.every(k=>Object.hasOwn(b,k)) ||
         (command.field && typeof b[command.field]!=='string')) return invalid();
     if (b.shiftId!==shift.shiftId) return conflict();
     const row=ledger.get(b.serial);
     if (!visible(row) || command.role!==actor.role) return denied();
-    const signature=JSON.stringify([company,actor.id,site,...fields.map(k=>b[k])]);
+    const signature=createHash('sha256').update(JSON.stringify([org,actor.id,site,
+      ...fields.slice(1).map(k=>b[k])])).digest('hex');
     const prior=receipts.get(key);
-    if (prior) return prior.signature===signature?result(prior.receipt):conflict();
+    if (prior) {
+      if(prior.signature!==signature) return conflict();
+      if(actor.role==='guard' && prior.receipt.loan!==row.loan) return denied();
+      return result(prior.receipt,true);
+    }
     if (b.version!==row.version || !command.from.includes(row.state)) return conflict();
     const action=allowed(row).find(a=>a.kind===b.kind);
+    if(!action) return conflict();
     if (command.field && !action.options.some(o=>o.id===b[command.field])) return invalid();
     if (row.version>=100) return error(409,'This training record has reached its history limit.');
-    const next={...row,version:row.version+1,state:command.to};
-    if (b.kind==='issue') {
-      next.loan++;
-      next.holder=guards.find(g=>g.id===b.guard);
-      next.declared=null;
-    }
-    if (b.kind==='return') next.declared=b.condition;
-    if (b.kind==='receive') next.state=row.declared===b.condition?statusFor(b.condition):'Disputed';
-    if (b.kind==='resolve' || b.kind==='recover') next.state=statusFor(b.condition);
-    const event={requestId,serial:row.serial,site,loan:next.loan,version:next.version,kind:b.kind,
-      from:row.state,state:next.state,holder:next.holder,actor:actor.id,by:actor.label,
+    const issuing=b.kind==='issue';
+    const event={requestId,serial:row.serial,site,loan:row.loan+Number(issuing),version:row.version+1,kind:b.kind,
+      from:row.state,state:outcome(row,b.kind,b.condition),holder:issuing?guards.find(g=>g.id===b.guard):row.holder,
+      actor:actor.id,by:actor.label,...(scope?{org}:{}),
       at:new Date(clock()).toISOString(),signed:true,condition:b.condition,reason:b.reason};
-    next.history=[...row.history,event];
-    // No await between the version check and these two writes in this single-process preview.
-    ledger.set(row.serial,next);
-    receipts.set(key,{signature,receipt:event});
+    // No await between checking the version and committing the signed receipt.
+    const change={at:event.at,key,signature,event};
+    if(!scope) apply(change);
+    else if(!stores.get(site)(change)) return error(503,'Save unconfirmed. Check the equipment register.');
     result(event);
   };
 }
