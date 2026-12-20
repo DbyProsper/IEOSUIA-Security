@@ -1,7 +1,7 @@
 // SEC-036. Synthetic, unregulated items only. The server owns all serials and timestamps.
 import { createHash,randomUUID } from 'node:crypto';
 import { eligible } from './staff-preview.mjs';
-import { siteJournal } from './site-journal.mjs';
+import {siteJournal,journalTarget} from './site-journal.mjs';
 
 const company='demo-company-a';
 const catalog=['Handheld radio','Rechargeable torch','Field tablet','Reflective vest','Power bank'];
@@ -106,7 +106,7 @@ export function equipmentPreview(shift,readForm,clock,scope) {
           h.state!==outcome(row,h.kind,h.condition)) throw new Error('Invalid custody receipt');
       apply(change);
     };
-    stores.set(site,siteJournal(scope.path+'.equipment-'+org+'-'+(site+1)+'.jsonl',org,site+1,restore,'equipment'));
+    stores.set(site,siteJournal(journalTarget(scope.path,'.equipment-'+org+'-'+(site+1)+'.jsonl'),org,site+1,restore,'equipment'));
   }
   return async (request,site,json)=>{
     const requestId=randomUUID();
@@ -175,10 +175,10 @@ export function equipmentPreview(shift,readForm,clock,scope) {
       from:row.state,state:outcome(row,b.kind,b.condition),holder:issuing?guards.find(g=>g.id===b.guard):row.holder,
       actor:actor.id,by:actor.label,...(scope?{org}:{}),
       at:new Date(clock()).toISOString(),signed:true,condition:b.condition,reason:b.reason};
-    // No await between checking the version and committing the signed receipt.
+    // Database mode serializes version checks through publication of the signed receipt.
     const change={at:event.at,key,signature,event};
     if(!scope) apply(change);
-    else if(!stores.get(site)(change)) return error(503,'Save unconfirmed. Check the equipment register.');
+    else if(!await stores.get(site)(change)) return error(503,'Save unconfirmed. Check the equipment register.');
     result(event);
   };
 }

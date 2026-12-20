@@ -1,4 +1,15 @@
 const api = document.querySelector('meta[name=operations-api]')?.content;
+const databaseRegisters=document.querySelector('meta[name="mariadb-registers"]')?.content.split(' ');
+function storageStatus(root,state,requestId) {
+  if(!databaseRegisters || (root && !root.isConnected)) return;
+  const badge=document.querySelector('.preview');
+  const persistent=databaseRegisters.includes(document.body.dataset.view);
+  badge.classList.toggle('database-register',persistent);
+  badge.lastChild.textContent=persistent?'MariaDB · '+state:'Local API · demo';
+  badge.classList.toggle('storage-warning',persistent && ['Unconfirmed','Unavailable','Rejected'].includes(state));
+  badge.title=persistent ? 'Local demo on DELL'+(requestId?' · Receipt '+requestId:'') : '';
+  badge.setAttribute('role','status');
+}
 let { sites, incidents, patrols } = api ? { sites: [], incidents: [], patrols: [] } : createOperationsExample();
 let loadState = api ? 'loading' : 'ready';
 let incidentTypes = [];
@@ -1428,6 +1439,7 @@ function render() {
   const casePage = requested.startsWith('incidents/');
   const view = requested.startsWith('investigations/') ? 'investigations' : casePage ? 'incidents' : savedReport ? 'handover' : requested === 'board/following' ? 'board' : requested.startsWith('report/') ? 'report' : requested.startsWith('sites/') ? 'sites' : Object.hasOwn(labels, requested) ? requested : 'overview';
   document.body.dataset.view = view;
+  storageStatus(null,'local demo');
   document.querySelector('.drill-menu')?.setAttribute('aria-expanded','false');
   document.body.classList.toggle('printing-handover', Boolean(savedReport));
   document.body.classList.toggle('printing-actions', requested === 'investigations/report');
@@ -2098,7 +2110,7 @@ async function renderTrips() {
   try {
     if (!tripActors) throw new Error();
     const {mountTrips} = await import('./trips.js');
-    if (root.isConnected) unmountTrips = mountTrips(root,{api,shiftId,sites,escapeText,badge,icon,drawMap,actors:tripActors});
+    if (root.isConnected) unmountTrips = mountTrips(root,{storageStatus,api,shiftId,sites,escapeText,badge,icon,drawMap,actors:tripActors});
   } catch {
     root.innerHTML = '<p role="alert">Vehicle trips unavailable. Reload the local preview.</p>';
   }
@@ -2110,7 +2122,7 @@ async function renderVehicles() {
   try {
     if (!fleetActors) throw new Error();
     const {mountVehicles} = await import('./vehicles.js');
-    if (root.isConnected) mountVehicles(root,{api,shiftId,escapeText,badge,icon,actors:fleetActors,hasTrips:!!tripActors});
+    if (root.isConnected) mountVehicles(root,{storageStatus,api,shiftId,escapeText,badge,icon,actors:fleetActors,hasTrips:!!tripActors});
   } catch {
     root.innerHTML = '<p role="alert">Vehicle register unavailable. Reload the local preview.</p>';
   }
@@ -2122,7 +2134,7 @@ async function renderEquipment() {
   try {
     if (!equipmentActors) throw new Error();
     const {mountEquipment} = await import('./equipment.js');
-    if (root.isConnected) mountEquipment(root,{api,shiftId,sites,escapeText,badge,icon,actors:equipmentActors});
+    if (root.isConnected) mountEquipment(root,{storageStatus,api,shiftId,sites,escapeText,badge,icon,actors:equipmentActors});
   } catch {
     root.innerHTML = '<p role="alert">Equipment requires the local preview server. Reload the shift to continue.</p>';
   }
@@ -2134,7 +2146,7 @@ async function renderVisitors() {
   try {
     if (!visitorActors) throw new Error();
     const {mountVisitors} = await import('./visitors.js');
-    if (root.isConnected) mountVisitors(root,{api,shiftId,sites,escapeText,badge,icon,actors:visitorActors});
+    if (root.isConnected) mountVisitors(root,{storageStatus,api,shiftId,sites,escapeText,badge,icon,actors:visitorActors});
   } catch {
     root.textContent = 'Visitor log unavailable in this preview.';
   }
@@ -2146,7 +2158,7 @@ async function renderInspections() {
   try {
     if (!inspectionActors) throw new Error();
     const {mountInspections} = await import('./inspections.js');
-    if (root.isConnected) mountInspections(root,{api,shiftId,sites,escapeText,badge,icon,actors:inspectionActors});
+    if (root.isConnected) mountInspections(root,{storageStatus,api,shiftId,sites,escapeText,badge,icon,actors:inspectionActors});
   } catch {
     root.textContent = 'Inspections unavailable in this preview.';
   }

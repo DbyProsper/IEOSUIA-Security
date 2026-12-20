@@ -6,7 +6,12 @@ import {createHash} from 'node:crypto';
 const limit=4*1024*1024;
 const digest=event=>createHash('sha256').update(JSON.stringify(event)).digest('hex');
 
+export function journalTarget(base,suffix) {
+  return typeof base==='string'?base+suffix:base;
+}
+
 export function siteJournal(path,org,site,apply,subject) {
+  if(typeof path?.open==='function') return path.open(org,site,apply,subject);
   let size=0,seq=0,prev=null,failed=false;
   try {
     const file=statSync(path);

@@ -1,6 +1,6 @@
 // SEC-034. Fictional visits and evidence references only. No device or location access.
 import { createHash,randomUUID } from 'node:crypto';
-import { siteJournal } from './site-journal.mjs';
+import {siteJournal,journalTarget} from './site-journal.mjs';
 
 const company = 'demo-company-a';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -47,7 +47,7 @@ function inspectionStore(path,actors,inspections,commands) {
       inspections.set(record.id,{...record,history:[...(prior?.history??[]),event]});
       commands.set(key,{signature,receipt});
     };
-    const file=path+'.inspections-'+org+'-'+number+'.jsonl';
+    const file=journalTarget(path,'.inspections-'+org+'-'+number+'.jsonl');
     writers.set(org+'/'+site,siteJournal(file,org,number,apply,'inspections'));
   }
   return writers;
@@ -171,7 +171,7 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
     if (writer) {
       // Append the full new version before publishing it. Rebuild history and receipts on restart.
       const {history,...record}=next;
-      if(!writer({at,key,signature,record,event})) return fail(503,'Inspection save unconfirmed. Check the register.');
+      if(!await writer({at,key,signature,record,event})) return fail(503,'Inspection save unconfirmed. Check the register.');
       return result(commands.get(key).receipt);
     }
     next.history = [...next.history,event];

@@ -5,7 +5,7 @@ import {startOperationsPreview} from './operations-preview.mjs';
 import {moveDate,serviceDate} from './contract-terms.mjs';
 import createOperationsExample from '../../web/public/operations/example.cjs';
 
-export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=false,sosJournal) {
+export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=false,sosJournal,storage) {
   const start=clock(),hour=new Date(start+7200000).getUTCHours();
   const midnight=Date.parse(serviceDate(start)+'T00:00:00+02:00');
   const slot=hour<6 || hour>=18?'night':hour>=16?'evening':'day';
@@ -42,7 +42,7 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
       }
     }
   }
-  const server=await startOperationsPreview(port,shift,()=>planning??clock(),undefined,undefined,sosJournal);
+  const server=await startOperationsPreview(port,shift,()=>planning??clock(),undefined,undefined,sosJournal,storage);
   const origin='http://127.0.0.1:'+server.address().port;
   try {
     const dates=shift.siteAnalyticsDemo?[moveDate(serviceDay,-3),serviceDay]:[serviceDay];

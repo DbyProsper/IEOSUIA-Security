@@ -1,6 +1,6 @@
 // SEC-035. A training register only. No identity documents, contacts or real gate controls.
 import { createHash,randomUUID } from 'node:crypto';
-import { siteJournal } from './site-journal.mjs';
+import {siteJournal,journalTarget} from './site-journal.mjs';
 
 const legacyCompany = 'demo-company-a';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -71,7 +71,7 @@ function visitStore({postRows,path},visits,receipts) {
         ...(kind==='deny'?{denial:event.denial}:{})});
       receipts.set(key,{signature,receipt:{id,key,actor,gateId,org,kind,state,requestId,version}});
     };
-    stores.set(org+'/'+(site-1),siteJournal(path+'.visitors-'+org+'-'+site+'.jsonl',org,site,apply,'visitors'));
+    stores.set(org+'/'+(site-1),siteJournal(journalTarget(path,'.visitors-'+org+'-'+site+'.jsonl'),org,site,apply,'visitors'));
   }
   return stores;
 }
@@ -169,7 +169,7 @@ export function visitorsPreview(shift,readForm,clock,scope) {
     if (kind==='deny') event.denial=denial;
     if(store) {
       const registration=kind==='expect'?{type,alias,reason,vehicle,consent,until:next.until}:undefined;
-      if(!store({at,key,signature,id:next.id,event,registration}))
+      if(!await store({at,key,signature,id:next.id,event,registration}))
         return fail(503,'Save unconfirmed. Check the post register.');
       return result(receipts.get(key).receipt);
     }

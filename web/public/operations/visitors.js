@@ -13,7 +13,7 @@ const group=r=>r.state==='Admitted'?'On site':r.expired?'Expired':
   ['Denied','Exited'].includes(r.state)?'Closed':r.state==='Expected'?'Expected':'At gate';
 const status=r=>r.expired?'Expired':r.state==='Admitted'?'On site':r.state;
 
-export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,actors}) {
+export function mountVisitors(root,{storageStatus,api,shiftId,sites,escapeText:e,badge,icon,actors}) {
   let gateId=location.hash==='#visitors'?actors[0]?.gates[0]?.id:location.hash.slice('#visitors/'.length);
   let actor=actors.find(a=>a.gates.some(g=>g.id===gateId));
   if (!actor) {
@@ -161,11 +161,13 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
     const controls=[...root.querySelectorAll('button,select,input')];
     controls.forEach(el=>el.disabled=true);
     try {
+      storageStatus?.(root,pending?'Saving…':'Loading…');
       const res=await fetch(api+'/visitors/'+gateId,{headers,signal:AbortSignal.timeout(6000),
         ...(command?{method:'POST',body:pending.body}:{})});
       const next=await res.json();
       if (!root.isConnected) return;
       if (command && !res.ok && res.status<500) {
+        storageStatus?.(root,'Rejected');
         pending=null;
         if (res.status===403) {
           root.innerHTML='<p role="alert">Post unavailable. Reload the demo shift.</p>';
@@ -194,6 +196,7 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
                h.version===receipt.version && h.kind===receipt.kind && h.actor===actor.id))))) throw new Error();
       }
       data=next;
+      storageStatus?.(root,next.receipt?(next.replay?'Recovered':'Saved'):'local demo',next.receipt?.requestId);
       pending=null;
       if (command) {
         selected=data.receipt.id;
@@ -201,6 +204,7 @@ export function mountVisitors(root,{api,shiftId,sites,escapeText:e,badge,icon,ac
       }
       draw(focus,command?titles[command.kind]+' · '+selected+(next.replay?' · Original receipt recovered':''):'');
     } catch {
+      storageStatus?.(root,pending?'Unconfirmed':'Unavailable');
       if (!root.isConnected) return;
       root.innerHTML=command?
         '<p role="alert">Save unconfirmed. Retry the same request to check the result.</p><button data-do="retry">Retry save</button>':

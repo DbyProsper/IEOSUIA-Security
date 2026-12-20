@@ -1,7 +1,7 @@
 // SEC-037. The site preview keeps one synthetic fleet journal per company.
 import { randomUUID } from 'node:crypto';
 import { sastDay } from './inspections-preview.mjs';
-import { siteJournal } from './site-journal.mjs';
+import {siteJournal,journalTarget} from './site-journal.mjs';
 
 const company='demo-company-a';
 const types=['Patrol SUV','Crew van','Utility pickup','Pool car'];
@@ -86,7 +86,7 @@ function fleetStore(org,path,now) {
     ledger.set(h.plate,next);
     receipts.set(key,{signature,receipt:h});
   }
-  const save=path?siteJournal(path+'.fleet-'+org+'.jsonl',org,'fleet',apply,'vehicle'):
+  const save=path?siteJournal(journalTarget(path,'.fleet-'+org+'.jsonl'),org,'fleet',apply,'vehicle'):
     change=>{apply(change);return true;};
   if(!ledger && !save({kind:'seed',at:new Date(now).toISOString()})) throw new Error('Fleet initialisation failed');
   return {ledger,receipts,save};
@@ -208,7 +208,7 @@ export function vehiclesPreview(shift,readForm,clock,reservations=new Map(),site
     const event={...b,requestId,branch,version:next.version,actor:actor.id,by:actor.label,
       at:new Date(now).toISOString(),source,state:condition(next,today).state,
       evidence:b.photo?'SAMPLE-'+(site?actor.org+'-':'')+plate+'-'+next.version:undefined};
-    if(!save({kind:'change',at:event.at,key,signature,receipt:event}))
+    if(!await save({kind:'change',at:event.at,key,signature,receipt:event}))
       return fail(503,'Save unconfirmed. Preserve the local vehicle journal for review.');
     result(event);
   };

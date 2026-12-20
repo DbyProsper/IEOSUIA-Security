@@ -17,7 +17,7 @@ const past={register:'Registered',inspect:'Inspection',service:'Service complete
   transfer:'Transferred',hold:'Taken off service',release:'Returned to service',retire:'Retired'};
 const tone=state=>({'New':'warn','Off service':'high','Retired':'high','Service due':'warn'})[state]||'';
 
-export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,hasTrips}) {
+export function mountVehicles(root,{storageStatus,api,shiftId,escapeText:e,badge,icon,actors,hasTrips}) {
   let actor=actors[0],branch=actor.branches[0],data,plate,calendar=false,kind,busy=false,pending;
   const local=!!actor.org,storageKey='fleet-view-'+shiftId;
   let filter='all';
@@ -150,10 +150,12 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
     try {
       const headers={'X-Demo-Actor':actor.id};
       if (save) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':save.key});
+      storageStatus?.(root,pending?'Saving…':'Loading…');
       const res=await fetch(api+'/vehicles/'+branch,{headers,...(save?{method:'POST',body:JSON.stringify(save.body)}:{})});
       const response=await res.json();
       if (!root.isConnected) return;
       if (!res.ok && res.status<500) {
+        storageStatus?.(root,'Rejected');
         pending=null;
         kind=null;
         root.innerHTML=`<p role="alert" tabindex="-1">${e(response.error)}</p>`+controls(false);
@@ -168,6 +170,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
             h.branch!==branch || h.org!==actor.org || h.version!==save.body.version+1 ||
             h.destination!==save.body.destination))) throw new Error();
       data=response;
+      storageStatus?.(root,response.receipt?(response.replay?'Recovered':'Saved'):'local demo',response.receipt?.requestId);
       pending=null;
       kind=null;
       if (save) {
@@ -183,6 +186,7 @@ export function mountVehicles(root,{api,shiftId,escapeText:e,badge,icon,actors,h
       }
       draw(focus,message);
     } catch {
+      storageStatus?.(root,pending?'Unconfirmed':'Unavailable');
       if (!root.isConnected) return;
       root.innerHTML=pending?'<p role="alert">Save unconfirmed. Check the same receipt.</p><button data-retry>Retry save</button>':
         '<p role="alert">Register unavailable. Reload the local shift.</p><button data-refresh>Refresh</button>';

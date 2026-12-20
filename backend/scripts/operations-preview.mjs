@@ -387,7 +387,7 @@ function occurrenceBook(shift,clock,access) {
 }
 
 /** One local synthetic shift per server. No database, external services or credentials. */
-export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions, sosJournal) {
+export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions, sosJournal, storage) {
   const creations = new Map();
   shift.shiftId = randomUUID();
   shift.bookActors=legacyBookActors(shift);
@@ -443,12 +443,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const postRows=postRegister(register);
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
   const reservations = new Map();
+  const registerStore=storage??sosJournal;
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations,
-    shift.siteVehicleDemo?{staffing,path:sosJournal}:undefined);
+    shift.siteVehicleDemo?{staffing,path:registerStore}:undefined);
   const trips = tripsPreview(shift,readForm,drillClock,vehicles,reservations,
-    shift.siteTripDemo?{staffing,register,path:sosJournal}:undefined);
+    shift.siteTripDemo?{staffing,register,path:registerStore}:undefined);
   const inspections = inspectionsPreview(shift,readForm,shift.siteInspectionDemo
-    ? {clock:drillClock,staffing,path:sosJournal} : inspectionOptions);
+    ? {clock:drillClock,staffing,path:registerStore} : inspectionOptions);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);
   const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references);
   const billingData=billingExample(portal.contracts);
@@ -498,12 +499,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     sosPreview(shift,readForm,drillClock,alerts.escalated);
   const handleBook=occurrenceBook(shift,drillClock,access);
   const visitors = legacyVisitors || visitorsPreview(shift,readForm,drillClock,{
-    path:sosJournal,postRows,staffing,active:staff.handsetActive
+    path:registerStore,postRows,staffing,active:staff.handsetActive
   });
   const equipment = legacyEquipment || equipmentPreview(shift,readForm,drillClock,{
-    path:sosJournal,postRows,staffing,staffGroups
+    path:registerStore,postRows,staffing,staffGroups
   });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
+  storage?.validateBindings();
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   const archive=shift.siteAnalyticsDemo?null:operationsArchive(portal);
   const actors=archive?.actors??reportActors();
@@ -565,15 +567,16 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
     if (request.url === api + '/response-drill') return responses?responses.handle(request,json):json(404,{error:'Unavailable'});
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
-    if (inspectionSite) return inspections(request,Number(inspectionSite[1])-1,json);
+    const runRegister=handle=>storage?storage.run(request,json,handle):handle();
+    if (inspectionSite) return runRegister(()=>inspections(request,Number(inspectionSite[1])-1,json));
     const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);
-    if (visitorPost) return visitors(request,visitorPost[1],json);
+    if (visitorPost) return runRegister(()=>visitors(request,visitorPost[1],json));
     const equipmentSite = /^\/api\/preview\/operations\/equipment\/([1-9]\d*)$/.exec(request.url);
-    if (equipmentSite) return equipment(request,Number(equipmentSite[1])-1,json);
+    if (equipmentSite) return runRegister(()=>equipment(request,Number(equipmentSite[1])-1,json));
     const fleetBranch = /^\/api\/preview\/operations\/vehicles\/([a-z]+)$/.exec(request.url);
-    if (fleetBranch) return vehicles.handle(request,fleetBranch[1],json);
+    if (fleetBranch) return runRegister(()=>vehicles.handle(request,fleetBranch[1],json));
     const tripBranch = /^\/api\/preview\/operations\/trips\/([a-z]+)$/.exec(request.url);
-    if (tripBranch) return trips(request,tripBranch[1],json);
+    if (tripBranch) return runRegister(()=>trips(request,tripBranch[1],json));
     const leaveBranch = /^\/api\/preview\/operations\/leave\/([a-z]+)$/.exec(request.url);
     if (leaveBranch) return leave(request,leaveBranch[1],json);
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
@@ -715,6 +718,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     try {
       let body = await readFile(new URL(key, root), 'utf8');
       if (key === 'index.html') {
+        if(storage) body=body.replace('</head>', '<meta name="mariadb-registers" content="inspections visitors equipment vehicles trips"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

@@ -3,7 +3,7 @@ const fmt = (value,time=false) => new Intl.DateTimeFormat('en-GB',{timeZone:'Afr
 const verbs = {schedule:'Scheduled',start:'Started',save:'Draft saved',submit:'Submitted',review:'Reviewed',
   report:'Fix reported',verify:'Action verified'};
 
-export function mountInspections(root,{api,shiftId,sites,actors,escapeText:e,badge,icon}) {
+export function mountInspections(root,{storageStatus,api,shiftId,sites,actors,escapeText:e,badge,icon}) {
   const $ = selector => root.querySelector(selector);
   let site = location.hash === '#inspections' ? 0 :
     /^#inspections\/[1-9]\d*$/.test(location.hash) ? Number(location.hash.split('/')[1])-1 : -1;
@@ -191,11 +191,13 @@ export function mountInspections(root,{api,shiftId,sites,actors,escapeText:e,bad
     const disabled = [...root.querySelectorAll('button:enabled,select:enabled,input:enabled')];
     disabled.forEach(el=>el.disabled=true);
     try {
+      storageStatus?.(root,pending?'Saving…':'Loading…');
       const res = await fetch(api+'/inspections/'+(site+1),{headers,signal:AbortSignal.timeout(6000),
         ...(command?{method:'POST',body:pending.body}:{})});
       const result = await res.json();
       if (!root.isConnected) return;
       if (command && !res.ok && res.status<500) {
+        storageStatus?.(root,'Rejected');
         pending=null;
         if (!$('#is-status')) draw(false);
         disabled.forEach(el=>el.disabled=false);
@@ -213,6 +215,7 @@ export function mountInspections(root,{api,shiftId,sites,actors,escapeText:e,bad
             (command.id && result.receipt.id!==command.id) ||
             !result.rows.some(r=>r.id===result.receipt.id && r.version>=result.receipt.version))))) throw new Error();
       snapshot=result;
+      storageStatus?.(root,result.receipt?(result.replay?'Recovered':'Saved'):'local demo',result.receipt?.requestId);
       pending=null;
       if (command) {
         selected=result.receipt.id;
@@ -221,6 +224,7 @@ export function mountInspections(root,{api,shiftId,sites,actors,escapeText:e,bad
       draw(!!command,command?verbs[command.kind]+' · '+selected+(result.replay?' · Original receipt recovered':''):'');
       if (restore) $(restore)?.focus();
     } catch {
+      storageStatus?.(root,pending?'Unconfirmed':'Unavailable');
       root.innerHTML = command ? '<p role="alert">Save unconfirmed. Retry the same request or reload to check the register.</p><button data-do="retry">Retry save</button>' :
         '<p role="alert">Inspections unavailable. Reload this shift to try again.</p>';
     } finally {busy=false;}

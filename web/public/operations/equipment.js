@@ -25,7 +25,7 @@ const tone=state=>({'Ready':'','In custody':'warn','Exceptions':'high'})[group(s
 const when=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
   year:'numeric',hour:'2-digit',minute:'2-digit'});
 
-export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,actors}) {
+export function mountEquipment(root,{storageStatus,api,shiftId,sites,escapeText:e,badge,icon,actors}) {
   const local=actors.some(a=>a.org);
   const registers=actors.filter(a=>a.role==='logistics');
   const enabled=sites.map((s,i)=>({...s,index:i})).filter(s=>registers.some(a=>a.sites.includes(s.index)));
@@ -143,10 +143,12 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
     try {
       const headers={'X-Demo-Actor':actor.id};
       if (save) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':pending.key});
+      storageStatus?.(root,pending?'Saving…':'Loading…');
       const res=await fetch(api+'/equipment/'+(site+1),{headers,...(save?{method:'POST',body:pending.body}:{})});
       const data=await res.json();
       if (!root.isConnected) return;
       if (!res.ok && res.status<500) {
+        storageStatus?.(root,'Rejected');
         pending=null;
         root.innerHTML=(local?controls():'')+'<p role="alert" tabindex="-1"></p><button data-refresh>Refresh register</button>';
         find('p').textContent=data.error;
@@ -169,11 +171,13 @@ export function mountEquipment(root,{api,shiftId,sites,escapeText:e,badge,icon,a
         asOf=data.asOf;
       }
       rows=data.rows;
+      storageStatus?.(root,data.receipt?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       pending=null;
       if (save && current() && !matches(current(),filter)) filter='All';
       const receipt=data.receipt;
       draw(focus,save?selected+' · '+past[receipt.kind]+' by '+receipt.by+(data.replay?' · Original receipt':''):'');
     } catch {
+      storageStatus?.(root,pending?'Unconfirmed':'Unavailable');
       if (!root.isConnected) return;
       root.innerHTML=save?
         '<p role="alert">Signature unconfirmed. Retry to check the same receipt.</p><button data-retry>Retry save</button>':

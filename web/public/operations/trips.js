@@ -9,7 +9,7 @@ const open=t=>['Started','Planned'].includes(t.state);
 const duration=ms=>ms<0?'Check timestamps':ms<1000?'Under 1 s':ms<60000?Math.floor(ms/1000)+' s':
   ms<3600000?Math.floor(ms/60000)+' min':Math.floor(ms/3600000)+' h '+Math.floor(ms/60000)%60+' min';
 
-export function mountTrips(root,{api,shiftId,sites,escapeText:e,badge,icon,drawMap,actors}) {
+export function mountTrips(root,{storageStatus,api,shiftId,sites,escapeText:e,badge,icon,drawMap,actors}) {
   let actor=actors[0],data,selected,planning=false,busy=false,pending,received,elapsed,latency;
   const scoped=!!actor.scopedTrips,storageKey='trip-view-'+shiftId;
   let preferredPlate;
@@ -158,10 +158,12 @@ export function mountTrips(root,{api,shiftId,sites,escapeText:e,badge,icon,drawM
       const headers={'X-Demo-Actor':actor.id};
       if (pending) Object.assign(headers,{'Idempotency-Key':pending.key,'Content-Type':'application/json'});
       const start=performance.now(),wall=Date.now();
+      storageStatus?.(root,pending?'Saving…':'Loading…');
       const res=await fetch(api+'/trips/'+branch(),{headers,...(pending?{method:'POST',body:JSON.stringify(pending.body)}:{})});
       const response=await res.json();
       if (!root.isConnected) return;
       if (!res.ok && res.status<500) {
+        storageStatus?.(root,'Rejected');
         pending=null;
         root.innerHTML=`<p role="alert" tabindex="-1">${e(response.error)}</p>
           <div class="tr-tools">${rolePicker()}<button data-refresh>Refresh trips</button></div>`;
@@ -178,6 +180,7 @@ export function mountTrips(root,{api,shiftId,sites,escapeText:e,badge,icon,drawM
       received=Date.now();
       elapsed=performance.now();
       latency=Math.max(elapsed-start,received-wall);
+      storageStatus?.(root,response.receipt?(response.replay?'Recovered':'Saved'):'local demo',response.receipt?.requestId);
       pending=null;
       planning=false;
       if (h) selected=h.id;
@@ -185,6 +188,7 @@ export function mountTrips(root,{api,shiftId,sites,escapeText:e,badge,icon,drawM
       if (!current()) selected=(data.rows.find(open)??data.rows[0])?.id;
       draw(focus,h);
     } catch {
+      storageStatus?.(root,pending?'Unconfirmed':'Unavailable');
       if (!root.isConnected) return;
       root.innerHTML=pending?'<p role="alert">Save unconfirmed.</p><button data-retry>Check same receipt</button>':
         '<p role="alert">Trips unavailable. Reload the local shift.</p><button data-refresh>Refresh trips</button>';

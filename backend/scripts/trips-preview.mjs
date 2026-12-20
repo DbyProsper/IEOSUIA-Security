@@ -1,7 +1,7 @@
 // SEC-038. Branch-scoped simulated trips, sharing the SEC-037 training fleet.
 import { randomUUID } from 'node:crypto';
 import { mockTelematics,telemetrySummary,provider } from './telematics-preview.mjs';
-import {siteJournal} from './site-journal.mjs';
+import {siteJournal,journalTarget} from './site-journal.mjs';
 
 const company='demo-company-a';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -72,11 +72,11 @@ function tripStore(site,org,owner,reservations) {
     else reservations.set(reservation(trip.plate),trip.id);
     receipts.set(change.key,{signature:change.signature,receipt:event});
   }
-  const append=site && siteJournal(site.path+'.trips-'+org+'.jsonl',org,'trips',
+  const append=site && siteJournal(journalTarget(site.path,'.trips-'+org+'.jsonl'),org,'trips',
     change=>publish(change,project(change)),'trip');
-  function save(change) {
+  async function save(change) {
     if(append) {
-      if(!append(change)) return null;
+      if(!await append(change)) return null;
     } else publish(change,project(change));
     return receipts.get(change.key).receipt;
   }
@@ -173,7 +173,7 @@ export function tripsPreview(shift,readForm,clock,fleet,reservations,site) {
     } else if (b.version!==trip.version || reservations.get(reservation(trip.plate))!==trip.id ||
         !actions(trip).includes(b.kind) || now<Date.parse(trip.history.at(-1).at)) return conflict();
     const {shiftId,...body}=b;
-    const event=save({key,signature,body,actor:actor.id,by:actor.label,branch,at,requestId,sampleId:randomUUID()});
+    const event=await save({key,signature,body,actor:actor.id,by:actor.label,branch,at,requestId,sampleId:randomUUID()});
     if(!event) return fail(503,'Save unconfirmed. Preserve the local trip journal for review.');
     result(event);
   };
