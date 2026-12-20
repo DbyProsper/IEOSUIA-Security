@@ -45,7 +45,8 @@ import { leavePreview } from './leave-preview.mjs';
 import { staffExample, staffPreview } from './staff-preview.mjs';
 import { certificationsPreview } from './certifications-preview.mjs';
 import { portalExample } from './client-portal-preview.mjs';
-import { analyticsPreview, operationsArchive, operationsScope, reportPath } from './analytics-preview.mjs';
+import { analyticsPreview, operationsArchive, operationsScope, reportPath, reportActors, siteAnalytics } from './analytics-preview.mjs';
+import {moveDate,serviceDate} from './contract-terms.mjs';
 
 const root = new URL('../../web/public/operations/', import.meta.url);
 const api = '/api/preview/operations';
@@ -467,9 +468,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     schedule.attendanceRoster,zones.effective,policies);
   const timesheets=timesheetsPreview(shift,readForm,drillClock,staffGroups,billingData.actors,
     schedule.timesheetRoster,attendance.timesheetSources);
-  const archive = operationsArchive(portal);
-  shift.analyticsActors = Array.from(archive.actors, ([id,{label}])=>({id,label}));
-  const analytics = analyticsPreview(actor=>settings.reportScope(operationsScope(archive,actor)));
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
     const counts = /^(\d+) of (\d+)$/.exec(patrol.progress);
@@ -507,6 +505,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
+  const archive=shift.siteAnalyticsDemo?null:operationsArchive(portal);
+  const actors=archive?.actors??reportActors();
+  shift.analyticsActors=Array.from(actors,([id,{label}])=>({id,label}));
+  const reportScope=archive?actor=>operationsScope(archive,actor):siteAnalytics({
+    actors,staffing,schedule,attendance,scans,desk:access.desk,profiles:shift.deskProfiles,clock:drillClock
+  });
+  const analytics=analyticsPreview(actor=>settings.reportScope(reportScope(actor)));
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -695,7 +700,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       return json(200, shift);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'Method unavailable' });
-    if (request.url === api) return json(200, shift);
+    if (request.url === api) {
+      if(shift.siteAnalyticsDemo) {
+        const today=serviceDate(drillClock());
+        return json(200,{...shift,analyticsWindow:{from:moveDate(today,-1),to:moveDate(today,1)}});
+      }
+      return json(200, shift);
+    }
     const pathname = request.url.split('?')[0];
     const key = pathname === '/' || pathname === '/operations/' ? 'index.html'
       : pathname.replace(/^\/(?:operations\/)?/, '');

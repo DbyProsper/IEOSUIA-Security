@@ -224,5 +224,17 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
     }
     return rows;
   }
-  return {handle,leaveRoster,swaps,attendanceRoster,timesheetRoster};
+  function analyticsRoster(org) {
+    const rows=[];
+    for(const {org:company,site,date,published:v} of books.values()) {
+      if(company!==org || !v) continue;
+      for(const r of v.requirements) {
+        const assigned=v.assignments.filter(a=>a.requirement===r.id);
+        rows.push({site,date,number:v.number,required:r.minimum,post:r.post,slot:r.slot,id:r.id,
+          assigned:assigned.map(({id,guard,start,end})=>({assignment:id,member:guard,start,end}))});
+      }
+    }
+    return rows;
+  }
+  return {handle,leaveRoster,swaps,attendanceRoster,timesheetRoster,analyticsRoster};
 }

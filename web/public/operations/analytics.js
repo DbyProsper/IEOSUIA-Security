@@ -1,8 +1,15 @@
 const labels={coverage:'Shift coverage',patrols:'Patrol completion',attendance:'Attendance',incidents:'Incidents'};
 const units={coverage:'shifts covered',patrols:'patrols completed',attendance:'assigned shifts attended'};
+const deskHelp={
+  coverage:'Shift schedule · Filled positions out of required positions in the latest published roster. Drafts are excluded.',
+  patrols:'Patrol execution · Runs count on their due date. Only a finished run with all checkpoints counts as complete.',
+  attendance:'Attendance · Started assignments with a check-in, by roster date. Only applied corrections change the result.',
+  incidents:'Incident log · Each case counts once on its report date, including closed cases. The register marks a reporting day.'
+};
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const short=date=>new Date(date).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
-const range=r=>short(r.from)+(r.from.slice(0,4)!==r.to.slice(0,4)?' '+r.from.slice(0,4):'')+' – '+short(r.to)+' '+r.to.slice(0,4);
+const range=r=>r.from===r.to?short(r.to)+' '+r.to.slice(0,4):
+  short(r.from)+(r.from.slice(0,4)!==r.to.slice(0,4)?' '+r.from.slice(0,4):'')+' – '+short(r.to)+' '+r.to.slice(0,4);
 const amount=(key,m)=>key==='incidents'?(m.records?m.actual:null):(m.total?100*m.actual/m.total:null);
 const display=(key,n)=>n===null?'—':key==='incidents'?String(n):Number(n.toFixed(1))+'%';
 const value=(key,m)=>display(key,amount(key,m));
@@ -43,7 +50,7 @@ function companyHeading(data) {
     (p.csv?'':'<span>CSV exports off</span>')+'</div>';
 }
 
-export function mountAnalytics(root,{actors,client,org}) {
+export function mountAnalytics(root,{actors,client,org,analyticsWindow}) {
   if(!document.querySelector('#analytics-style')) {
     const link=document.createElement('link');
     link.id='analytics-style';
@@ -52,16 +59,26 @@ export function mountAnalytics(root,{actors,client,org}) {
     document.head.append(link);
   }
   const $=q=>root.querySelector(q);
-  root.innerHTML='<div class="an-tools">'+(client?'':'<label>Demo role<select id="an-role">'+
+  const connected=!!analyticsWindow && !client;
+  const defaults=analyticsWindow??{from:'2026-12-07',to:'2026-12-13'};
+  root.innerHTML=(connected?'<div class="an-origin"><b>Local operations</b> Generate a report to include the latest desk changes.</div>':'')+
+    '<div class="an-tools">'+(client?'':'<label>Demo role<select id="an-role">'+
     actors.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.label)+'</option>').join('')+'</select></label>'+
     '<label>Site<select id="an-site"><option value="all">All assigned sites</option></select></label>'+
-    '<label>From<input id="an-from" type="date" required value="2026-12-07"></label>'+
-    '<label>Through<input id="an-to" type="date" required value="2026-12-13"></label>')+
+    '<label>From<input id="an-from" type="date" required value="'+esc(defaults.from)+'"></label>'+
+    '<label>Through<input id="an-to" type="date" required value="'+esc(defaults.to)+'"></label>')+
     '<button id="an-run">'+(client?'Refresh comparison':'Generate report')+'</button><button id="an-save" hidden>Export CSV</button></div>'+
     '<p class="an-status" role="status"></p><div class="an-results"></div>';
   const status=$('.an-status'),out=$('.an-results'),save=$('#an-save'),site=$('#an-site');
   if (!client && org && actors.some(a=>a.id==='owner-'+org.toLowerCase())) $('#an-role').value='owner-'+org.toLowerCase();
-  let ctx;
+  let ctx,measure;
+  function describe(key,m) {
+    if(connected && m.records) {
+      if(key==='coverage') return m.actual+' of '+m.total+' positions filled';
+      if(key==='attendance') return m.actual+' of '+m.total+' checked in';
+    }
+    return detail(key,m);
+  }
   function clear() {
     ctx?.controller.abort();
     ctx?.observer?.disconnect();
@@ -103,7 +120,7 @@ export function mountAnalytics(root,{actors,client,org}) {
         site.value=id;
       }
       if(!data.records) {
-        status.textContent='No records in either period. '+(client?'':'Try 7–13 December 2026.');
+        status.textContent='No records in either period.'+(client?'':connected?' Try another site or '+range(defaults)+'.':' Try 7–13 December 2026.');
         return;
       }
       status.textContent='Reconciled · '+data.records+' source rows across both periods · SAST'+
@@ -116,12 +133,13 @@ export function mountAnalytics(root,{actors,client,org}) {
       out.innerHTML=companyHeading(data)+'<div class="an-cards">'+keys.map(key=>{
         const now=data.selected.totals[key],before=data.previous.totals[key];
         return '<button data-metric="'+key+'" aria-pressed="false">'+labels[key]+'<strong>'+value(key,now)+'</strong>'+
-          '<small>'+detail(key,now)+'</small><span>Previous <b>'+value(key,before)+'</b></span></button>';
+          '<small>'+describe(key,now)+'</small><span>Previous <b>'+value(key,before)+'</b></span></button>';
       }).join('')+'</div><section class="an-panel"><div class="an-head"><h2 id="an-heading"></h2><div class="an-key">'+
         '<span>'+range(data.selected)+'</span><span>'+range(data.previous)+'</span></div></div><div id="an-plot"></div></section>'+
-        '<section class="an-panel"><div class="an-head"><h2>Source records</h2><select aria-label="Source period" id="an-period">'+
-        '<option value="selected">Selected period</option><option value="previous">Previous period</option></select></div>'+
-        '<p id="an-help"></p><div id="an-rows"></div><div class="an-pages"><button id="an-prev">Previous page</button>'+
+        '<section class="an-panel"><div class="an-head"><h2>Source records</h2><div class="an-filters"><select aria-label="Source period" id="an-period">'+
+        '<option value="selected">Selected period</option><option value="previous">Previous period</option></select>'+
+        (data.dayFilter?'<select aria-label="Source day" id="an-day"></select>':'')+'</div></div>'+
+        '<p id="an-help"></p><div id="an-summary"></div><div id="an-rows"></div><div class="an-pages"><button id="an-prev">Previous page</button>'+
         '<span role="status" id="an-count"></span><button id="an-next">Next page</button></div></section>';
       const plot=$('#an-plot');
       c.observer=new ResizeObserver(()=>{
@@ -131,40 +149,55 @@ export function mountAnalytics(root,{actors,client,org}) {
       });
       c.observer.observe(plot);
       function select(key) {
-        c.key=key;
+        c.key=measure=key;
         for(const button of root.querySelectorAll('[data-metric]')) button.setAttribute('aria-pressed',String(key===button.dataset.metric));
         $('#an-heading').textContent=labels[key]+' by day';
         c.width=plot.clientWidth;
         c.chart=chart(data,key);
         plot.innerHTML='<div class="an-scroll" tabindex="0" role="region" aria-label="Daily comparison">'+
           c.chart.draw(c.width)+'</div>'+c.chart.table;
-        $('#an-help').textContent=key==='incidents'?(client?'Only approved incidents count. ':'Includes internal drafts. ')+'Daily register rows establish reporting dates.':
+        $('#an-help').textContent=connected?deskHelp[key]:
+          key==='incidents'?(client?'Only approved incidents count. ':'Includes internal drafts. ')+'Daily register rows establish reporting dates.':
           key==='attendance'?'Attendance counts assigned shifts with a check-in. Unassigned shifts appear in coverage.':
           key==='coverage'?'Each day and night shift counts once.':'Patrol logs show completed runs out of planned runs.';
         page(c);
       }
       for(const button of root.querySelectorAll('[data-metric]')) button.onclick=()=>select(button.dataset.metric);
-      $('#an-period').onchange=e=>{c.period=e.target.value;page(c);};
-      select(keys[0]);
+      const day=$('#an-day');
+      function loadDays() {
+        day?.replaceChildren(new Option('All days',''),...data[c.period].days.map(d=>new Option(short(d.date),d.date)));
+      }
+      loadDays();
+      if(day) day.onchange=()=>page(c);
+      $('#an-period').onchange=e=>{c.period=e.target.value;loadDays();page(c);};
+      select(keys.includes(measure)?measure:keys[0]);
     } catch(err) {fail(c,err);}
   }
   async function page(c,cursor) {
     const seq=++c.page;
     const prev=$('#an-prev'),next=$('#an-next'),rows=$('#an-rows'),count=$('#an-count');
+    const date=$('#an-day')?.value,period=c.data[c.period];
+    const summary=(date?period.days.find(d=>d.date===date).values:period.totals)[c.key];
+    $('#an-summary').textContent='';
     count.textContent='Loading…';
     rows.replaceChildren();
     prev.onclick=next.onclick=null;
     try {
-      const data=await read(c,'/rows',{metric:c.key,period:c.period,snapshot:c.data.snapshot,...(cursor?{cursor}:{})});
+      const data=await read(c,'/rows',{metric:c.key,period:c.period,snapshot:c.data.snapshot,...(date?{date}:{}),...(cursor?{cursor}:{})});
       if(!active(c) || seq!==c.page) return;
+      if(data.total!==summary.records) throw new Error('RECONCILIATION_FAILED');
+      $('#an-summary').textContent=labels[c.key]+' · '+(date?short(date):range(period))+' · '+
+        (c.key==='incidents' && data.total?summary.actual+' logged':describe(c.key,summary))+
+        (date && c.data.exportable?' · CSV includes all measures for both periods.':'');
       const result=r=>c.key==='incidents'?(r.total?'1 incident':'Register'):c.key==='patrols'?r.actual+' / '+r.total:
+        connected?(c.key==='coverage'?r.actual+' / '+r.total+(r.actual<r.total?' · Gap':' · Filled'):r.actual?'Checked in':'No check-in'):
         c.key==='coverage'?(r.actual?'Covered':'Gap'):(r.actual?'Attended':'Absent');
       rows.innerHTML=data.total?'<div class="an-scroll" tabindex="0" role="region" aria-label="Source rows"><table><thead><tr>'+
         '<th>Service date</th><th class="an-site-col">Site</th><th>Source</th><th>Result</th></tr></thead><tbody>'+
         data.rows.map(r=>'<tr><td>'+esc(r.date)+'<div class="an-site-inline">'+esc(r.name)+'</div></td><td class="an-site-col">'+
-          esc(r.name)+'</td><td>'+esc(r.ref)+'</td><td>'+result(r)+'</td></tr>').join('')+
+          esc(r.name)+'</td><td>'+esc(r.ref)+(connected?' <small>v'+r.revision+'</small>':'')+'</td><td>'+result(r)+'</td></tr>').join('')+
         '</tbody></table></div>':'';
-      count.textContent=data.total?(data.offset+1)+'–'+(data.offset+data.rows.length)+' of '+data.total:'No records in this period';
+      count.textContent=data.total?(data.offset+1)+'–'+(data.offset+data.rows.length)+' of '+data.total:'No records for this selection';
       for(const [button,token] of [[prev,data.back],[next,data.next]]) {
         button.setAttribute('aria-disabled',String(!token));
         button.onclick=token?()=>page(c,token):null;

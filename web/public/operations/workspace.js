@@ -18,7 +18,7 @@ let tripActors,unmountTrips;
 let leaveActors,leaveProfile;
 let staffActors,unmountStaff,staffProfile;
 let certificationActors,unmountCertifications,certificationProfile,selectedGuard;
-let analyticsActors,unmountAnalytics;
+let analyticsActors,analyticsWindow,unmountAnalytics;
 let notificationActors,unmountNotifications;
 let unmountOutbox,messagingProfile;
 let qrActors,unmountQr;
@@ -2073,7 +2073,7 @@ async function renderAnalytics() {
   try {
     if (!analyticsActors) throw new Error();
     const {mountAnalytics}=await import('./analytics.js');
-    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{actors:analyticsActors,org:location.hash.split('/')[1]});
+    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{actors:analyticsActors,org:location.hash.split('/')[1],analyticsWindow});
   } catch {
     root.innerHTML='<p role="alert">Analytics unavailable. Reload the local preview.</p>';
   }
@@ -2767,6 +2767,7 @@ function applyShift(shift) {
   document.querySelector('a[data-view="certifications"]').hidden=!certificationActors;
   document.querySelector('a[data-view="staff"]').hidden=!staffActors;
   analyticsActors = shift.analyticsActors;
+  analyticsWindow = shift.analyticsWindow;
   notificationActors = shift.notificationActors;
   document.querySelector('a[data-view="outbox"]').hidden = !notificationActors;
   qrActors = shift.qrActors;

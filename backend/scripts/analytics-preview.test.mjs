@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {fixture as patrolFixture} from './patrol-test-fixture.mjs';
 import {analyticsPreview,operationsArchive,operationsScope,reportPath} from './analytics-preview.mjs';
 import {portalExample,startClientPreview} from './client-portal-preview.mjs';
 import {startOperationsPreview} from './operations-preview.mjs';
@@ -131,6 +132,125 @@ async function browserApi(t,server,defaultActor) {
     return {status:res.status,...await res.json()};
   };
 }
+
+test('SEC-041 source days stay inside their period and pagination cannot cross day boundaries',()=>{
+  const {get,archive}=fixture();
+  const seed=archive.rows.find(r=>r.metric==='coverage' && r.date===filters.from && r.site===1);
+  for(let i=0;i<10;i++) archive.rows.push({...seed,ref:'Slot '+i});
+  const {snapshot,selected}=get();
+  const args={snapshot,metric:'coverage',period:'selected',date:filters.from};
+  const page=get('/rows',args);
+  assert.equal(page.total,selected.days[0].values.coverage.records);
+  assert.ok(page.rows.every(r=>r.date===filters.from));
+  const cursor=page.next;
+  assert.equal(get('/rows',{...args,cursor}).offset,8);
+  for(const diff of [{period:'previous'},{date:''},{date:'2026-12-14'},{cursor,date:'2026-12-08'}])
+    assert.equal(get('/rows',{...args,...diff}).status,400);
+  assert.equal(get('/export',{snapshot,date:filters.from}).status,400);
+});
+
+async function connected(t,now) {
+  const f=await patrolFixture(t,'A','site-analytics',undefined,now);
+  const {analyticsWindow}=await (await fetch(f.api)).json();
+  async function report(action='',params={},actor='manager-north') {
+    const res=await fetch(new URL(path(action,{...analyticsWindow,...params}),f.api),{headers:{'X-Demo-Actor':actor}});
+    return {status:res.status,...await res.json()};
+  }
+  return {...f,report};
+}
+
+test('SEC-041 compare publications, exclude drafts and future attendance, recheck revised sources',async t=>{
+  const {call,base,report}=await connected(t);
+  const current=await report();
+  assert.deepEqual(current.selected.totals.coverage,{actual:1,total:2,records:2});
+  assert.equal(current.previous.totals.coverage.actual,1);
+  assert.equal(current.selected.totals.attendance.actual,1);
+  const planner=b=>call(b,'ops-A','schedule');
+  let day=(await planner(null)).sites[0].days[1];
+  async function change(op,values) {
+    const response=await planner({...base,op,values,date:day.date,version:day.version});
+    assert.equal(response.status,200,response.code);
+    day=response.sites[0].days[1];
+  }
+  await change('assign',{requirement:day.requirements[0].id,guard:'A-0001'});
+  await change('propose',{});
+  assert.equal((await report()).snapshot,current.snapshot);
+  await change('publish',{reason:'One open position'});
+  const fresh=await report();
+  assert.equal(fresh.selected.totals.coverage.total,4);
+  assert.equal(fresh.selected.totals.attendance.total,1);
+  assert.equal((await report('/export',{snapshot:current.snapshot})).status,409);
+  await change('revise',{});
+  await change('remove',{assignment:day.assignments[0].id});
+  assert.equal((await report()).snapshot,fresh.snapshot);
+  await change('propose',{});
+  await change('publish',{reason:'Reopen the shift'});
+  const changed=await report();
+  assert.deepEqual(changed.selected.totals.coverage,{actual:1,total:4,records:4});
+  const dayRows=await report('/rows',{snapshot:changed.snapshot,metric:'coverage',period:'selected',date:day.date});
+  assert.equal(dayRows.total,2);
+  assert.ok(dayRows.rows.every(r=>r.revision===2 && r.actual===0));
+});
+
+test('SEC-041 scoped incident receipts count once, invalidate stale CSV and exclude narratives',async t=>{
+  const {report,call,base}=await connected(t);
+  const first=await report();
+  assert.deepEqual(first.sites.map(s=>s.site),[1]);
+  assert.equal((await report('',{site:2})).status,403);
+  assert.equal((await report('',{site:2},'owner-a')).records,0);
+  assert.equal((await report('',{site:1},'owner-b')).status,403);
+  assert.equal((await report('',{},'client-a')).status,403);
+  const west=await report('',{},'owner-b');
+  const commandId=randomUUID();
+  const input={...base,commandId,op:'report',id:'',version:0,category:'Door alarm',severity:'Medium',note:'PRIVATE_NOTE'};
+  for(let i=0;i<2;i++) assert.equal((await call(input,'operator-A','site-incidents',commandId)).status,200);
+  assert.equal((await report('',{},'owner-b')).snapshot,west.snapshot);
+  assert.equal((await report('/export',{snapshot:first.snapshot})).code,'STALE_REPORT');
+  const {snapshot,selected,records}=await report();
+  assert.equal(selected.totals.incidents.actual,1);
+  const {csv}=await report('/export',{snapshot});
+  assert.equal(csv.trim().split('\r\n').length,records+1);
+  assert.match(csv,/INC-1001/);
+  assert.doesNotMatch(csv,/Westgate|Alder|PRIVATE_NOTE|A-0001|guard-A|consentId|device/);
+});
+
+test('SEC-041 active patrol only contributes after finish and overnight check-ins keep their roster date',async t=>{
+  const {report,call,guard,scan}=await connected(t,Date.UTC(2026,11,20,1));
+  const {snapshot,selected}=await report();
+  assert.equal(selected.days[0].values.attendance.actual,1);
+  assert.equal(selected.days[1].values.patrols.total,1);
+  const run=b=>call(b,guard,'patrol-runs');
+  const command=({shiftId,org,site,device,patrol,route,version,session:{assignment,clockIn},execution},op)=>
+    ({shiftId,org,site,device,assignment,clockIn,patrol,route,version,revision:execution.revision,op,reason:''});
+  let m=await run(command(await run(null),'start'));
+  assert.equal((await report('/rows',{snapshot,period:'selected',metric:'patrols'})).status,409);
+  for(let i=0;i<m.total;i++) m=await call(scan(m));
+  assert.equal(m.completed,m.total);
+  assert.equal((await report()).selected.totals.patrols.actual,0);
+  assert.equal((await run(command(m,'finish'))).state,'Complete');
+  assert.equal((await report()).selected.totals.patrols.actual,1);
+});
+
+test('SEC-041 a correction changes the report snapshot even if the check-in count stays the same',async t=>{
+  const {report,call,base,advance,clock,supervisor}=await connected(t);
+  advance(7200000);
+  await clock('out');
+  const before=await report();
+  const review=async(b,actor=supervisor)=>(await call(b,actor,'attendance-exceptions')).rows[0];
+  const row=await review(null);
+  const pending=await review({...base,op:'propose',assignment:row.assignment,version:row.version,
+    reason:'PRIVATE_REASON',in:row.original.in,out:row.original.out-60000});
+  const interim=await report();
+  assert.notEqual(interim.snapshot,before.snapshot);
+  assert.match((await report('/export',{snapshot:interim.snapshot})).csv,/Under review/);
+  const done=await review({...base,op:'approve',assignment:row.assignment,version:pending.version,
+    proposal:pending.pending.id,reason:'PRIVATE_REASON'},'staff-A-hr');
+  assert.equal(done.status,'Applied');
+  const final=await report();
+  assert.notEqual(final.snapshot,before.snapshot);
+  assert.equal(final.selected.totals.attendance.actual,1);
+  assert.doesNotMatch((await report('/export',{snapshot:final.snapshot})).csv,/Under review|PRIVATE_REASON/);
+});
 
 test('SEC-041 operations preview serves the dashboard only for reporting actors',async t=>{
   const get=await browserApi(t,await startOperationsPreview(0),'manager-north');

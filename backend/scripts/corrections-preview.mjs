@@ -112,8 +112,9 @@ export function correctionsPreview({shift,readForm,clock,profiles,groups,events,
       groups.get(e.assignment).push(e);
     }
     return Array.from(groups.values(),raw=>{
-      const {assignment,site,member,date,number,start,end,version,pending,handoff}=project(raw,true,now);
-      return {assignment,site,member,date,number,start,end,version,pending:!!pending,handoff};
+      const {assignment,site,member,date,number,start,end,version,pending,handoff,effective}=project(raw,true,now);
+      return {assignment,site,member,date,number,start,end,version,pending:!!pending,handoff,
+        checkedIn:effective.in!==null};
     });
   }
   return {handle,applied,timesheetSources};

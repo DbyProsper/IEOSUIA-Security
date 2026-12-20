@@ -31,7 +31,7 @@ export function checkpointScansPreview({shift,readForm,clock,handsets,active,dut
   shift.scanActors=shift.attendanceActors.filter(a=>devices.some(g=>logs.has(g) &&
     a.org===g.org && a.site===g.site && a.device===g.device && [g.owner,g.guardian].includes(a.id)));
 
-  return async(req,json,runRequest=false)=>{
+  const handle=async(req,json,runRequest=false)=>{
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
     const deny=()=>fail(403,'UNAVAILABLE'),bad=()=>fail(400,'INVALID_COMMAND'),stop=code=>fail(409,code);
     if(!['GET','POST'].includes(req.method)) return fail(405,'METHOD_UNAVAILABLE');
@@ -131,4 +131,8 @@ export function checkpointScansPreview({shift,readForm,clock,handsets,active,dut
     commands.set(token,{fingerprint,receipt});
     return result(receipt);
   };
+  handle.analyticsRuns=org=>[...logs].filter(([g,log])=>g.org===org && log.execution)
+    .map(([g,{patrol,execution}])=>({site:g.site,id:patrol.id,dueAt:patrol.dueAt,
+      state:patrol.state,revision:1+execution.timeline().revision}));
+  return handle;
 }

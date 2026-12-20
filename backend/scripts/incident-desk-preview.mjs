@@ -153,5 +153,7 @@ export function incidentDesk(shift,readForm,clock,access) {
     receipts.set(key,{signature,receipt});
     return result(receipt);
   }
-  return {handle,outstanding,custody,investigations};
+  const analyticsCases=org=>[...rows.values()].filter(r=>r.org===org)
+    .map(({id,site,loggedAt,version})=>({id,site,loggedAt,version}));
+  return {handle,outstanding,custody,investigations,analyticsCases};
 }

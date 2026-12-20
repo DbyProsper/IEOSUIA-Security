@@ -73,7 +73,8 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
     // The leave exercise starts with two qualified patrol guards on one post.
     const paired=shift.siteLeaveDemo && org==='A' && site===1;
     const templates=row.posts.slice(0,paired?1:2).map((p,i)=>({
-      id:randomUUID(),postId:p.id,skill:skills[i],minimum:paired?2:1,from:initial,until:moveDate(initial,6),
+      id:randomUUID(),postId:p.id,skill:skills[i],minimum:paired?2:1,
+      from:shift.siteAnalyticsDemo?moveDate(initial,-3):initial,until:moveDate(initial,6),
       days:[0,1,2,3,4,5,6],slot:'day',state:'EFFECTIVE',replaces:null
     }));
     return {org,site,branch,row,templates,version:1,history:[]};

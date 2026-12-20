@@ -1,5 +1,6 @@
 // SEC-041. All data is local and synthetic. This module never serves the raw shift.
 import {randomBytes,randomUUID,createHmac,createHash} from 'node:crypto';
+import {serviceDate} from './contract-terms.mjs';
 
 const day=86400000, pageSize=8, maxRows=2000;
 const iso=ms=>new Date(ms).toISOString().slice(0,10);
@@ -39,12 +40,16 @@ export function weekRows(site,week,shifts,events,internal=false) {
   return rows;
 }
 
-export function operationsArchive(db) {
-  const actors=new Map([
+export function reportActors() {
+  return new Map([
     ['manager-north',{org:1,sites:[1,2],label:'Operations manager · North'}],
     ['owner-a',{org:1,sites:[1,2,5],label:'Company owner · A'}],
     ['owner-b',{org:2,sites:[4],label:'Company owner · B'}]
   ]);
+}
+
+export function operationsArchive(db) {
+  const actors=reportActors();
   const rows=[];
   for(const release of db.releases) {
     const events=db.events.filter(e=>e.org===release.org && e.site===release.site && e.week===release.week);
@@ -59,6 +64,59 @@ export function operationsScope(archive,actor) {
   if(!entry || entry.revoked) return;
   const sites=archive.sites.filter(s=>s.org===entry.org && entry.sites.includes(s.site));
   return {org:entry.org,sites,rows:archive.rows,metrics,canExport:true};
+}
+
+// Connected operations reports read the local ledgers together, without yielding between sources.
+// Never use the historical client release as a fallback for an unreported service day.
+export function siteAnalytics({actors,staffing,schedule,attendance,scans,desk,profiles,clock}) {
+  return actor=>{
+    const entry=actors.get(actor);
+    if(!entry || entry.revoked) return;
+    const {org}=entry,company=org===1?'A':org===2?'B':null,now=clock();
+    const ctx=company && staffing.context('ops-'+company,now);
+    if(!ctx?.manager || ctx.org!==company) return;
+    const sites=ctx.scope.filter(p=>p.row.state==='Active' && entry.sites.includes(p.site) &&
+      (actor!=='manager-north' || p.branch==='North')).map(p=>({org,site:p.site,name:ctx.project(p).name}));
+    const allowed=new Set(sites.map(s=>s.site)),rows=[];
+    const evidence=new Map();
+    for(const e of attendance.timesheetSources(company,now)) {
+      if(!allowed.has(e.site)) continue;
+      if(evidence.has(e.assignment)) throw new Error('Duplicate attendance');
+      evidence.set(e.assignment,e);
+    }
+    for(const r of schedule.analyticsRoster(company)) {
+      const {site,date,number,post,slot}=r;
+      if(!allowed.has(site)) continue;
+      const ref=post+' · '+slot;
+      rows.push({org,site,date,metric:'coverage',sourceId:[date,r.id],ref,
+        actual:r.assigned.length,total:r.required,revision:number});
+      for(const [i,a] of r.assigned.entries()) {
+        if(now<a.start) continue;
+        const e=evidence.get(a.assignment);
+        if(e && (e.site!==site || e.number!==number || e.date!==date || e.member!==a.member ||
+          e.start!==a.start || e.end!==a.end)) throw new Error('Mismatched attendance');
+        evidence.delete(a.assignment);
+        rows.push({org,site,date,metric:'attendance',sourceId:a.assignment,basis:e?.version,
+          ref:ref+' · '+(i+1)+(e?.pending?' · Under review':''),revision:number,
+          actual:e?.checkedIn?1:0,total:1});
+      }
+    }
+    if(evidence.size) throw new Error('Unmatched attendance');
+    for(const p of scans.analyticsRuns(company)) {
+      if(allowed.has(p.site)) rows.push({org,site:p.site,date:serviceDate(p.dueAt),metric:'patrols',
+        sourceId:p.id,ref:p.id+' · '+p.state,actual:Number(p.state==='Complete'),total:1,revision:p.revision});
+    }
+    for(const p of profiles) {
+      if(p.org===company && allowed.has(p.site) && p.role==='operator') {
+        rows.push({org,site:p.site,date:serviceDate(now),metric:'incidents',ref:'Daily register',actual:0,total:0,revision:1});
+      }
+    }
+    for(const r of desk.analyticsCases(company)) {
+      if(allowed.has(r.site)) rows.push({org,site:r.site,date:serviceDate(Date.parse(r.loggedAt)),metric:'incidents',
+        ref:r.id,actual:1,total:1,revision:r.version});
+    }
+    return {org,sites,rows,metrics,canExport:true};
+  };
 }
 
 function rollup(rows,keys,start,length) {
@@ -111,9 +169,9 @@ export function analyticsPreview(resolve) {
       const params=new URLSearchParams(query);
       const allowed=['site','from','to'];
       if(action) allowed.push('snapshot');
-      if(action==='/rows') allowed.push('metric','period','cursor');
+      if(action==='/rows') allowed.push('metric','period','cursor','date');
       for(const key of params.keys()) if(!allowed.includes(key) || params.getAll(key).length!==1) return invalid();
-      const {site,from,to,snapshot,metric,period,cursor}=Object.fromEntries(params);
+      const {site,from,to,snapshot,metric,period,cursor,date}=Object.fromEntries(params);
       if(!(site==='all'||/^[1-9]\d{0,7}$/.test(site)) || !valid(from) || !valid(to)) return invalid();
       const length=1+(Date.parse(to)-Date.parse(from))/day;
       if(length<1 || length>31) return invalid();
@@ -133,30 +191,35 @@ export function analyticsPreview(resolve) {
         if(!previous || previous.revision<r.revision) latest.set(key,r);
       }
       const first=iso(earlier);
-      const rows=[];
+      const rows=[],sources=[];
       for(const r of latest.values()) {
         if(r.reversed) continue;
         if(!valid(r.date)) throw new Error('Invalid date');
         if(r.date<first || r.date>to) continue;
         if(!Number.isSafeInteger(r.actual) || !Number.isSafeInteger(r.total) || r.actual<0 || r.actual>r.total) throw new Error('Invalid counts');
+        // Bind private source identities and corrections without sending them to the browser.
+        if(r.sourceId!==undefined) sources.push([r.site,r.metric,r.sourceId,r.basis]);
         rows.push({date:r.date,site:r.site,name:names.get(r.site),metric:r.metric,ref:r.ref,
           actual:r.actual,total:r.total,revision:r.revision});
       }
       rows.sort((a,b)=>b.date.localeCompare(a.date)||a.site-b.site||a.metric.localeCompare(b.metric)||a.ref.localeCompare(b.ref));
       const exportCap=Math.min(maxRows,scope.exportLimit??maxRows);
       const binding=sign([actor,scope.org,scope.client,sites.map(s=>[s.site,s.name]),site,from,to,scope.metrics,
-        scope.canExport,scope.policy,exportCap,rows]);
+        scope.canExport,scope.policy,exportCap,rows,sources]);
       if(action && snapshot!==binding) return error(409,'STALE_REPORT');
       const selected=rollup(rows,scope.metrics,start,length);
       const previous=rollup(rows,scope.metrics,earlier,length);
       const exportable=scope.canExport && rows.length>0 && rows.length<=exportCap;
       if(!action) return json(200,{selected,previous,snapshot:binding,records:rows.length,exportable,exportCap,expectedSiteDays:sites.length*length,
-        ...(scope.policy?{policy:scope.policy}:{}),
+        dayFilter:true,...(scope.policy?{policy:scope.policy}:{}),
         sites:scope.sites.filter(s=>s.org===scope.org).map(({site,name})=>({site,name})),requestId});
       if(action==='/rows') {
         if(!scope.metrics.includes(metric) || !['selected','previous'].includes(period)) return invalid();
-        const filtered=rows.filter(r=>r.metric===metric && (r.date>=from)===(period==='selected'));
-        const token=n=>n+'.'+sign([binding,metric,period,n]);
+        const range=period==='selected'?selected:previous;
+        if(date!==undefined && (!valid(date) || date<range.from || date>range.to)) return invalid();
+        const filtered=rows.filter(r=>r.metric===metric && (r.date>=from)===(period==='selected') &&
+          (date===undefined || r.date===date));
+        const token=n=>n+'.'+sign([binding,metric,period,date,n]);
         const offset=cursor===undefined?0:Number(cursor.split('.')[0]);
         if(cursor!==undefined && (!Number.isSafeInteger(offset) || cursor!==token(offset))) return invalid();
         return json(200,{rows:filtered.slice(offset,offset+pageSize),offset,total:filtered.length,
