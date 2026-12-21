@@ -235,9 +235,10 @@ async function save(ctx,path,name,button,notice) {
   } catch(err) {failed(ctx,err);}
   finally {if(current===ctx) button.removeAttribute('aria-disabled');}
 }
-function render(ctx,{report,contract,until,contact,client,analytics}) {
+function render(ctx,{report,contract,until,contact,client,analytics,record}) {
   const terms=report?' · SLA v'+esc(report.version)+' from '+date(report.effective):'';
   view.innerHTML='<div class="subhead"><h2>Contract SLA</h2><p>Client '+esc(client)+' · '+esc(contract)+terms+'</p></div>'+
+    (record?'<p title="'+esc(record.id)+'">MariaDB · '+(record.reused?'Verified saved report':'Report saved')+' · '+esc(record.id.slice(0,8))+'</p>':'')+
     (report?'<div class="metrics">'+report.metrics.map(metric).join('')+'</div><article id="evidence" hidden></article>'+
       '<div class="panels">'+schedule(report.shifts)+
       '<article><div class="row"><h2>Approved activity</h2><select id="filter" aria-label="Activity type"><option value="">All types</option>'+

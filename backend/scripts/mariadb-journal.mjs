@@ -68,7 +68,7 @@ export async function openJournal(mode,password) {
     const [lease]=await db.query('SELECT GET_LOCK(DATABASE(),0) acquired');
     requireValid(lease.acquired===1);
     const rows=await db.query(heads);
-    requireValid(rows.length===22);
+    requireValid(rows.length===32);
     for(const {org,module_id:module,scope_id:id,version,digest} of rows) {
       const site=/^\d+$/.test(id)?Number(id):id;
       const s={org,module,site,version:0,digest:null,size:0,events:[]};
@@ -123,9 +123,9 @@ export async function openJournal(mode,password) {
         error:'Database unavailable. Restart the preview and check the register.'});
       if(pending>=32 || failed) return unavailable();
       pending++;
-      request.setTimeout(10000,()=>request.destroy());
+      request?.setTimeout(10000,()=>request.destroy());
       tail=tail.then(async()=>{
-        if(request.socket.destroyed) return;
+        if(request?.socket.destroyed) return;
         try {
           await checkHeads();
           await handle();

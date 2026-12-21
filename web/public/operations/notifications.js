@@ -22,12 +22,12 @@ function savePending(id,record) {
     else sessionStorage.removeItem(storageKey(id));
   } catch { /* In-memory recovery still works when tab storage is unavailable. */ }
 }
-function restorePending(id,shiftId) {
+function restorePending(id,shiftId,persistent) {
   try {
     const saved=JSON.parse(sessionStorage.getItem(storageKey(id)));
-    if(saved?.shiftId===shiftId && typeof saved.key==='string') pending.set(id,saved);
+    if((persistent || saved?.shiftId===shiftId) && typeof saved?.key==='string') pending.set(id,saved);
   } catch { /* No stored confirmation. */ }
-  if(pending.get(id)?.shiftId!==shiftId) savePending(id,null);
+  if(!persistent && pending.get(id)?.shiftId!==shiftId) savePending(id,null);
 }
 
 function consentPanel(person,channel,admin) {
@@ -78,7 +78,7 @@ function historyItem(r,m) {
     '</ol></details></article>';
 }
 
-export function mountNotifications(root,actors,initial,remember=()=>{}) {
+export function mountNotifications(root,actors,initial,remember=()=>{},storageStatus) {
   if(!document.querySelector('#notifications-style')) {
     const link=document.createElement('link');
     link.rel='stylesheet';
@@ -191,7 +191,8 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
       if(data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || (request && !data.receipt)) throw new Error();
       if(data.contract!=='mock-v1') throw new Error('CONTRACT_UNAVAILABLE');
       if(request) savePending(id,null);
-      else restorePending(id,data.shiftId);
+      else restorePending(id,data.shiftId,!!storageStatus);
+      storageStatus?.(root,data.receipt?(data.replay?"Recovered":"Saved"):pending.has(id)?"Unconfirmed":"local demo",data.receipt?.requestId);
       model=data;
       draw();
       const r=data.receipt;
@@ -208,6 +209,7 @@ export function mountNotifications(root,actors,initial,remember=()=>{}) {
     } catch(err) {
       if(!active()) return;
       work.replaceChildren();
+      storageStatus?.(root,pending.has(id)?'Unconfirmed':'Unavailable');
       message(pending.has(id)?'Confirmation unavailable. Recover the same request to avoid a duplicate.':
         (errors[err.message]??'Could not load notifications. Check the local connection and refresh.'),true,true);
     } finally {

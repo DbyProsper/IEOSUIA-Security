@@ -2049,7 +2049,7 @@ async function renderQr() {
   try {
     if (!qrActors) throw new Error();
     const {mountQr}=await import('./qr.js');
-    if(root.isConnected) unmountQr=mountQr(root,qrActors);
+    if(root.isConnected) unmountQr=mountQr(root,qrActors,storageStatus);
   } catch {
     root.innerHTML='<p role="alert">Credentials unavailable. Reload the local preview.</p>';
   }
@@ -2061,7 +2061,7 @@ async function renderOutbox() {
   try {
     if (!notificationActors) throw new Error();
     const {mountOutbox}=await import('./outbox.js');
-    if(root.isConnected) unmountOutbox=mountOutbox(root,notificationActors,escapeText,messagingProfile,id=>{messagingProfile=id;});
+    if(root.isConnected) unmountOutbox=mountOutbox(root,notificationActors,escapeText,messagingProfile,id=>{messagingProfile=id;},databaseRegisters?.includes("outbox")?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Outbox unavailable. Reload the local preview.</p>';
   }
@@ -2073,7 +2073,7 @@ async function renderNotifications() {
   try {
     if (!notificationActors) throw new Error();
     const {mountNotifications}=await import('./notifications.js');
-    if(root.isConnected) unmountNotifications=mountNotifications(root,notificationActors,messagingProfile,id=>{messagingProfile=id;});
+    if(root.isConnected) unmountNotifications=mountNotifications(root,notificationActors,messagingProfile,id=>{messagingProfile=id;},databaseRegisters?.includes("notifications")?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Notifications unavailable. Reload the local preview.</p>';
   }
@@ -2085,7 +2085,7 @@ async function renderAnalytics() {
   try {
     if (!analyticsActors) throw new Error();
     const {mountAnalytics}=await import('./analytics.js');
-    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{actors:analyticsActors,org:location.hash.split('/')[1],analyticsWindow});
+    if(root.isConnected) unmountAnalytics=mountAnalytics(root,{storageStatus,actors:analyticsActors,org:location.hash.split('/')[1],analyticsWindow});
   } catch {
     root.innerHTML='<p role="alert">Analytics unavailable. Reload the local preview.</p>';
   }
@@ -2097,7 +2097,7 @@ async function renderLeave() {
   try {
     if (!leaveActors) throw new Error();
     const {mountLeave} = await import('./leave.js');
-    if (root.isConnected) mountLeave(root,{api,shiftId,escapeText,badge,icon,actors:leaveActors,initial:leaveProfile,
+    if (root.isConnected) mountLeave(root,{storageStatus,persistent:databaseRegisters?.includes('leave'),api,shiftId,escapeText,badge,icon,actors:leaveActors,initial:leaveProfile,
       remember:id=>{leaveProfile=id;},openRoster:actor=>{scheduleProfile='ops-'+actor.org;leaveProfile=actor.id;}});
   } catch {
     root.innerHTML = '<p role="alert">Leave unavailable. Reload the local preview.</p>';

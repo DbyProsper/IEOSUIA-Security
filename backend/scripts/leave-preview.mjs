@@ -21,7 +21,7 @@ function roster(shift,branch,dates) {
   return {guards,shifts,rows:[],revision:0};
 }
 
-export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
+export function leavePreview(shift,readForm,clock,staff,readRoster,groups,storage) {
   const teams=new Map(),receipts=new Map();
   const anchor=clock();
   const dates=Array.from({length:28},(_,i)=>sast(anchor+(i-7)*day));
@@ -50,8 +50,33 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
         label:guard+' · '+label,branch,company})));
   }
   const grants=new Map(shift.leaveActors.map(a=>[a.id,{...a}]));
+  const writers=new Map();
+  let planning=!!storage;
+  function publish({key,fingerprint,row,receipt}) {
+    const {org,branch,actor,kind,guard}=receipt;
+    const team=teams.get(org+'-'+branch),grant=grants.get(actor);
+    const previous=team?.rows.find(r=>r.id===row.id);
+    if(storage && (!team || !team.guards.includes(guard) || grant?.org!==org || grant.branch!==branch ||
+      row.company!==grant.company || row.branch!==branch || row.guard!==guard || row.id!==receipt.id ||
+      row.status!==receipt.after || receipts.has(org+'/'+key) ||
+      (kind==='request' ? previous || grant.guard!==guard || row.status!=='Requested' :
+        grant.role==='guard' || previous?.status!=='Requested' || previous.guard!==guard ||
+        previous.from!==row.from || previous.to!==row.to || row.status!==({approve:'Approved',deny:'Denied'})[kind])))
+      throw new Error('Invalid leave history');
+    team.revision++;
+    const next={...row,history:[...(previous?.history??[]),receipt]};
+    if(previous) team.rows[team.rows.indexOf(previous)]=next;
+    else team.rows.push(next);
+    receipts.set(org+'/'+key,{fingerprint,receipt});
+  }
+  if(storage) for(const org of ['A','B']) writers.set(org,storage.open(org,'company',e=>{
+    if(e.receipt.org!==org || e.receipt.at!==e.at) throw new Error('Leave scope mismatch');
+    publish(e);
+  },'leave'));
   // SEC-014 uses the original roster identity, even after an HR display name edit.
   function onLeave(member,from,to) {
+    // Rebuild the published fixture first, then overlay absences without deleting assignments.
+    if(planning) return false;
     if(groups) return !!teams.get(member.org+'-'+member.branch.toLowerCase())?.rows.some(r=>
       r.guard===member.id && r.status==='Approved' && overlap(r,{from,to}));
     const guard=staff?.rosterLabel(member);
@@ -60,6 +85,7 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
       r.status==='Approved' && overlap(r,{from,to})));
   }
   async function handle(request,branch,json) {
+    if(planning) return json(503,{error:'Preparing roster'});
     const requestId=randomUUID();
     const fail=(status,error)=>json(status,{error,requestId,code:({400:'INVALID_COMMAND',403:'UNAVAILABLE',
       405:'METHOD_UNAVAILABLE',409:'REVIEW_LATEST',413:'TOO_LARGE'})[status]});
@@ -87,9 +113,9 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
     const schedule=[...team.shifts.filter(s=>!published.dates.includes(s.from)),...published.rows]
       .filter(s=>!groups || overlap(s,{from:calendar[0],to:calendar.at(-1)}))
       .sort((a,b)=>a.from.localeCompare(b.from));
-    const revision=()=>groups?createHash('sha256').update(JSON.stringify([scope,team.revision,
+    const revision=(increment=0)=>groups?createHash('sha256').update(JSON.stringify([scope,team.revision+increment,
       team.members.map(g=>[g.id,g.version,g.state]),schedule])).digest('hex'):
-      team.revision+(staff?.branchRevision(branch)??0)+published.revision;
+      team.revision+increment+(staff?.branchRevision(branch)??0)+published.revision;
     const visible=r=>r.company===owner && r.branch===branch && (reviewer || r.guard===actor.guard);
     const affected=r=>schedule.filter(s=>s.assigned.includes(r.guard) && overlap(s,r));
     // Project from the current rows so a decision response includes its own staffing change.
@@ -119,15 +145,15 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
     if (submit===reviewer) return deny();
     const fields=['shiftId','revision','today','kind',...(groups?['org','branch']:[]),...(submit?['from','to']:['id','acknowledged'])];
     if (Object.keys(b).length!==fields.length || !fields.every(k=>Object.hasOwn(b,k))) return invalid();
-    if (b.shiftId!==shift.shiftId) return conflict();
     if(groups && (b.org!==org || b.branch!==branch)) return deny();
     let row=submit?null:team.rows.find(r=>r.id===b.id && visible(r));
     if (!submit && !row) return deny();
-    const fingerprint=JSON.stringify([owner,branch,actor.id,actor.role,actor.guard,...fields.map(k=>b[k])]);
-    const token=groups?scope+'/'+actor.id+'/'+key:key;
+    const fingerprint=JSON.stringify([owner,branch,actor.id,actor.role,actor.guard,...fields.filter(k=>!storage || k!=='shiftId').map(k=>b[k])]);
+    const token=storage?org+'/'+key:groups?scope+'/'+actor.id+'/'+key:key;
+    if (!storage && b.shiftId!==shift.shiftId) return conflict();
     const prior=receipts.get(token);
     if (prior) return prior.fingerprint===fingerprint?result(prior.receipt,true):conflict();
-    if (b.revision!==revision() || b.today!==today) return conflict();
+    if (b.shiftId!==shift.shiftId || b.revision!==revision() || b.today!==today) return conflict();
     const event={requestId,actor:actor.id,by:actor.label,at:new Date(now).toISOString(),before:row?.status??null};
     if (submit) {
       if (!calendar.includes(b.from) || !calendar.includes(b.to) || b.from>b.to)
@@ -137,7 +163,6 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
       if (team.rows.length>=100) return fail(409,'Training shift request limit reached.');
       row={id:'LV-'+(org?org+'-':'')+branch[0].toUpperCase()+String(team.rows.length+1).padStart(3,'0'),
         company:owner,branch,guard:actor.guard,from:b.from,to:b.to,status:'Requested',history:[]};
-      team.rows.push(row);
     } else {
       if (row.status!=='Requested') return conflict();
       const approve=b.kind==='approve';
@@ -150,15 +175,22 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups) {
         event.impact=changes;
         event.acknowledged=required;
       }
-      row.status=approve?'Approved':'Denied';
+      row={...row,status:approve?'Approved':'Denied'};
     }
-    // No awaits between revision check, decision and receipt. Published assignments stay intact.
-    team.revision++;
-    const receipt={...event,id:row.id,kind:b.kind,after:row.status,revision:revision(),retroactive:row.from<today};
+    const receipt={...event,id:row.id,kind:b.kind,after:row.status,revision:revision(1),retroactive:row.from<today};
     if(groups) Object.assign(receipt,{org,branch,guard:row.guard});
-    row.history.push(receipt);
-    receipts.set(token,{fingerprint,receipt});
+    if(storage) {
+      const {history,...details}=row;
+      if(!await writers.get(org)({key,fingerprint,row:details,receipt,at:event.at}))
+        return fail(503,'Leave storage unavailable. Check the register.');
+    } else {
+      team.revision++;
+      row.history.push(receipt);
+      if(submit) team.rows.push(row);
+      else team.rows[team.rows.findIndex(r=>r.id===row.id)]=row;
+      receipts.set(token,{fingerprint,receipt});
+    }
     result(receipt);
   }
-  return Object.assign(handle,{onLeave});
+  return Object.assign(handle,{onLeave,finishPlanning(){planning=false;}});
 }

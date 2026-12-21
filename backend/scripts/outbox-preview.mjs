@@ -11,8 +11,8 @@ const active=new Set(['PENDING','RETRY','CLAIMED']);
 const retryable=j=>j.state==='DEAD_LETTER' && j.reason==='EXHAUSTED' && !j.approvedBy;
 const system={id:'local-outbox',label:'Demo worker'};
 
-export function outboxPreview(shift,readForm,clock,db) {
-  const queues=new Map([...db.companies.keys()].map(org=>[org,{jobs:new Map(),commands:new Map()}]));
+export function outboxPreview(shift,readForm,clock,db,persistentQueues) {
+  const queues=persistentQueues??new Map([...db.companies.keys()].map(org=>[org,{jobs:new Map(),commands:new Map()}]));
   const actorFor=(id,org)=>db.actors.find(a=>a.id===id && !a.revoked && a.org===org);
   function transition(j,state,now,actor,reason,requestId=randomUUID()) {
     j.state=state;
@@ -108,7 +108,7 @@ export function outboxPreview(shift,readForm,clock,db) {
     }
     if(!exact(b,fields) || (!schedule && b.op!=='replay') || typeof b.id!=='string' ||
        !Number.isSafeInteger(b.version) || !keyPattern.test(key??'')) return invalid();
-    if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
+    if(!persistentQueues && b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     if(schedule && (!profiles.includes(b.scenario) || !delays.includes(b.delay) ||
         !['sms','push'].includes(b.channel) || typeof b.recipient!=='string')) return invalid();
     const template=company.templates.find(t=>t.id===b.id);
@@ -121,6 +121,9 @@ export function outboxPreview(shift,readForm,clock,db) {
       if(!visible(q.jobs.get(prior.receipt.id))) return deny();
       return prior.fingerprint===fingerprint?result(prior.receipt,true):fail(409,'KEY_CONFLICT');
     }
+    // An exact prior command may recover its receipt after restart. Only
+    // the current shift may create another job or authorise another replay.
+    if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     if(b.version!==(schedule?template:j).version) return fail(409,'STALE');
     if(schedule) {
       if(q.jobs.size>=50) return fail(409,'PREVIEW_FULL');

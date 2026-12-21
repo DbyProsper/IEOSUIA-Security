@@ -14,8 +14,9 @@ import { alertsPreview,siteAlerts,alertRoster } from './alerts-preview.mjs';
 import { responsePreview,siteResponses } from './response-preview.mjs';
 import { communicationsPreview,siteCommunications } from './communications-preview.mjs';
 import { notificationExample, notificationsPreview } from './notifications-preview.mjs';
+import {deliveryRegister} from './delivery-register.mjs';
 import { outboxPreview } from './outbox-preview.mjs';
-import { qrExample,qrPreview } from './qr-preview.mjs';
+import { qrExample,qrPreview,restoreQr } from './qr-preview.mjs';
 import { checkpointScansPreview } from './checkpoint-scans-preview.mjs';
 import { billingPreview,billingExample } from './billing-preview.mjs';
 import { timesheetsPreview } from './timesheets-preview.mjs';
@@ -387,7 +388,7 @@ function occurrenceBook(shift,clock,access) {
 }
 
 /** One local synthetic shift per server. No database, external services or credentials. */
-export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions, sosJournal, storage) {
+export async function startOperationsPreview(port = 53309, shift = createOperationsExample(), drillClock = Date.now, sessions, inspectionOptions, sosJournal, storage, planningKey) {
   const creations = new Map();
   shift.shiftId = randomUUID();
   shift.bookActors=legacyBookActors(shift);
@@ -426,15 +427,16 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     : !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
   const legacyCommunications = !shift.siteCommunicationDemo && communicationsPreview(shift,readForm);
   const messaging = notificationExample(shift);
-  const notifications = notificationsPreview(shift,readForm,drillClock,messaging);
-  const outbox = outboxPreview(shift,readForm,drillClock,messaging);
+  const outbox=storage?deliveryRegister(shift,readForm,drillClock,messaging,storage):
+    outboxPreview(shift,readForm,drillClock,messaging);
+  const notifications=outbox.notifications??notificationsPreview(shift,readForm,drillClock,messaging);
   const legacyVisitors = !shift.siteVisitorDemo && visitorsPreview(shift,readForm,drillClock);
   const legacyEquipment = !shift.siteEquipmentDemo && equipmentPreview(shift,readForm,drillClock);
   const staffGroups=staffExample(drillClock());
   const certifications=certificationsPreview(shift,readForm,drillClock,staffGroups);
   const staff = staffPreview(shift,readForm,drillClock,staffGroups,certifications.shiftCheck);
   const leave = leavePreview(shift,readForm,drillClock,staff,(...args)=>schedule.leaveRoster(...args),
-    shift.siteLeaveDemo?staffGroups:undefined);
+    shift.siteLeaveDemo?staffGroups:undefined,storage);
   const portal = portalExample();
   const directory = customerExample();
   const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory);
@@ -481,6 +483,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   });
   const routes = patrolRoutesPreview(shift,readForm,drillClock,register,postRows,managers);
   const credentials=qrExample(shift,drillClock);
+  if(storage) await restoreQr(credentials,storage,drillClock);
   const qr = qrPreview(shift,readForm,drillClock,credentials);
   const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol);
   function advance(patrol,checkpoint,scanId) {
@@ -513,7 +516,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const reportScope=archive?actor=>operationsScope(archive,actor):siteAnalytics({
     actors,staffing,schedule,attendance,scans,desk:access.desk,profiles:shift.deskProfiles,clock:drillClock
   });
-  const analytics=analyticsPreview(actor=>settings.reportScope(reportScope(actor)));
+  const analytics=analyticsPreview(actor=>settings.reportScope(reportScope(actor)),storage?.analytics);
   const readiness = readinessPreview(shift,readForm);
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
@@ -526,15 +529,19 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       response.end(JSON.stringify(value));
     }
     if (request.headers.host !== authority) return json(403, { error: 'Unexpected host' });
+    // Only the fixture builder may use the temporary roster clock.
+    if(planningKey && request.headers['x-demo-planning']!==planningKey)
+      return json(503,{code:'PREPARING_ROSTER',error:'Preparing the demo roster. Refresh shortly.'});
     if (request.method === 'POST' && request.headers.origin !== 'http://' + authority) {
       return json(403, { error: 'Same origin required' });
     }
-    if (request.url.startsWith(reportPath)) return analytics(request,json);
-    if (request.url === api+'/notifications') return notifications(request,json);
-    if (request.url === api+'/outbox') return outbox.handle(request,json);
-    if (request.url === api+'/qr-adapter') return qr(request,json);
-    if (scans && request.url === api+'/checkpoint-scans') return scans(request,json);
-    if (shift.runDemo && scans && request.url === api+'/patrol-runs') return scans(request,json,true);
+    const runRegister=handle=>storage?storage.run(request,json,handle):handle();
+    if (request.url.startsWith(reportPath)) return runRegister(()=>analytics(request,json));
+    if (request.url === api+'/notifications') return runRegister(()=>notifications(request,json));
+    if (request.url === api+'/outbox') return runRegister(()=>outbox.handle(request,json));
+    if (request.url === api+'/qr-adapter') return runRegister(()=>qr(request,json));
+    if (scans && request.url === api+'/checkpoint-scans') return runRegister(()=>scans(request,json));
+    if (shift.runDemo && scans && request.url === api+'/patrol-runs') return runRegister(()=>scans(request,json,true));
     if (request.url === api+'/billing-integration') return billing(request,json);
     if (request.url === api+'/subscriptions') return subscriptions(request,json);
     if (request.url === api+'/maps') return maps(request,json);
@@ -551,8 +558,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/posts') return posts(request,json);
     if (request.url === api+'/patrol-routes') return routes.handle(request,json);
     if (request.url === api+'/staffing') return staffing.handle(request,json);
-    if (request.url === api+'/schedule') return schedule.handle(request,json);
-    if (request.url === api+'/shift-swaps') return schedule.swaps(request,json);
+    if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
+    if (request.url === api+'/shift-swaps') return runRegister(()=>schedule.swaps(request,json));
     if (request.url === api+'/attendance') return attendance(request,json);
     if (request.url === api+'/attendance-exceptions') return attendance.corrections(request,json);
     if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
@@ -567,7 +574,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
     if (request.url === api + '/response-drill') return responses?responses.handle(request,json):json(404,{error:'Unavailable'});
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
-    const runRegister=handle=>storage?storage.run(request,json,handle):handle();
     if (inspectionSite) return runRegister(()=>inspections(request,Number(inspectionSite[1])-1,json));
     const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);
     if (visitorPost) return runRegister(()=>visitors(request,visitorPost[1],json));
@@ -578,7 +584,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const tripBranch = /^\/api\/preview\/operations\/trips\/([a-z]+)$/.exec(request.url);
     if (tripBranch) return runRegister(()=>trips(request,tripBranch[1],json));
     const leaveBranch = /^\/api\/preview\/operations\/leave\/([a-z]+)$/.exec(request.url);
-    if (leaveBranch) return leave(request,leaveBranch[1],json);
+    if (leaveBranch) return runRegister(()=>leave(request,leaveBranch[1],json));
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
     if (channel) return communications(request,Number(channel[1])-1,json);
     const evidenceRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/evidence(?:\/(EV-\d+)\/(preview|download))?$/.exec(request.url);
@@ -718,7 +724,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     try {
       let body = await readFile(new URL(key, root), 'utf8');
       if (key === 'index.html') {
-        if(storage) body=body.replace('</head>', '<meta name="mariadb-registers" content="inspections visitors equipment vehicles trips"></head>');
+        if(storage?.portalPort) body=body.replace('<a href="#analytics"', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/"><i data-icon="analytics"></i>Client portal ↗</a><a href="#analytics"');
+        if(storage) body=body.replace('</head>', '<meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
@@ -728,13 +735,18 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     }
   });
   server.once('close',sos.dispose);
+  if(storage) server.finishPlanning=()=>{leave.finishPlanning();planningKey=null;};
   server.once('close',sla.dispose);
   stream.attach(server);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
-  const timer=setInterval(()=>{outbox.tick();certifications.tick();},500).unref();
+  const timer=setInterval(()=>{
+    if(planningKey) return;
+    outbox.tick();
+    certifications.tick();
+  },500).unref();
   server.once('close',()=>clearInterval(timer));
   return server;
 }

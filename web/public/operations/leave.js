@@ -7,7 +7,7 @@ const range=r=>date(r.from)+(r.from===r.to?'':' – '+date(r.to));
 const includes=(r,d)=>r.from<=d && r.to>=d;
 const pending=r=>r.status==='Requested';
 
-export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors,openRoster,initial,remember}) {
+export function mountLeave(root,{storageStatus,persistent,api,shiftId,escapeText:e,icon,badge,actors,openRoster,initial,remember}) {
   let actor=actors[0],data,week=1,selected,command,busy=false;
   const scoped=!!actor.org;
   if(scoped && initial) actor=actors.find(a=>a.id===initial)??actor;
@@ -141,7 +141,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors,open
   function draw(focus,message='') {
     root.innerHTML=`<div class="lv-tools"><label>Demo role<select id="lv-role">${actors.map(a=>
       `<option value="${a.id}" ${a.id===actor.id?'selected':''}>${e(a.label)}</option>`).join('')}</select></label>
-      <button data-refresh>Refresh</button><span>${icon('calendar')} ${scoped?'Published demo rosters · SAST · Resets on restart':'Simulated roster · SAST'}</span></div>
+      <button data-refresh>Refresh</button><span>${icon('calendar')} ${scoped?'Published demo rosters · SAST · '+(persistent?'Leave saved locally':'Resets on restart'):'Simulated roster · SAST'}</span></div>
       <div role="status" tabindex="-1" id="lv-result">${e(message)}</div>
       <div class="lv-layout">${calendar()}${reviewer()?requests():requestForm()}${reviewer()?staffing():ownShifts()}
       ${reviewer()?'':requests()}</div>`;
@@ -159,6 +159,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors,open
       const fresh=await res.json();
       if (!root.isConnected) return;
       if (!res.ok && res.status<500) {
+        storageStatus?.(root,'Rejected');
         command=null;
         root.innerHTML=`<p role="alert" tabindex="-1">${e(fresh.error)}</p><button data-refresh>Refresh leave</button>
           <label>Demo role<select id="lv-role">${actors.map(a=>
@@ -171,6 +172,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors,open
           (scoped && (fresh.org!==actor.org || (command && (h?.org!==actor.org || h.branch!==actor.branch || h.actor!==actor.id)))) ||
           (command && (h?.kind!==command.body.kind || (command.body.id && h.id!==command.body.id)))) throw new Error();
       data=fresh;
+      storageStatus?.(root,h?(fresh.replay?'Recovered':'Saved'):'local demo',h?.requestId);
       command=null;
       if (h) selected=h.id;
       if (!current()) selected=(data.rows.find(pending)??data.rows[0])?.id;
@@ -181,6 +183,7 @@ export function mountLeave(root,{api,shiftId,escapeText:e,icon,badge,actors,open
       draw(focus,h?h.id+' · '+h.after+warning:'');
       if (uncovered) find('#lv-result').classList.add('lv-danger');
     } catch {
+      storageStatus?.(root,command?'Unconfirmed':'Unavailable');
       if (!root.isConnected) return;
       root.innerHTML=command?'<p role="alert">Save unconfirmed.</p><button data-retry>Check same receipt</button>':
         '<p role="alert">Calendar unavailable. Reload the local shift.</p><button data-refresh>Refresh leave</button>';

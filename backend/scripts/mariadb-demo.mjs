@@ -2,15 +2,24 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {startAttendanceDemo} from './attendance-demo.mjs';
 import {openJournal} from './mariadb-journal.mjs';
+import {siteClientExample} from './site-client-demo.mjs';
+import {startClientPreview} from './client-portal-preview.mjs';
+import {reportSnapshots} from './report-snapshots.mjs';
 
 export async function startDatabaseDemo(mode,password,port) {
   const store=await openJournal(mode,password);
   const path=fileURLToPath(new URL('../../.local/mariadb-preview/'+mode+'.jsonl',import.meta.url));
+  let portal;
   try {
+    store.analytics=reportSnapshots(store,'analytics');
+    portal=await startClientPreview(port?port+2:0,{db:await siteClientExample(),storage:store});
+    store.portalPort=portal.address().port;
     const server=await startAttendanceDemo(port,Date.now,'site-trips',path,store);
-    server.closed=new Promise(resolve=>server.once('close',()=>resolve(store.close())));
+    server.portalPort=store.portalPort;
+    server.closed=new Promise(resolve=>server.once('close',()=>portal.close(()=>resolve(store.close()))));
     return server;
   } catch(error) {
+    portal?.close();
     await store.close();
     throw error;
   }

@@ -64,7 +64,7 @@ function scanner(p,r,m) {
       '<button class="qr-primary" data-op="scan">Simulate scan</button>');
 }
 
-export function mountQr(root,actors) {
+export function mountQr(root,actors,storageStatus) {
   if (!document.querySelector('#qr-style')) {
     const style=document.createElement('link');
     style.id='qr-style';
@@ -145,6 +145,7 @@ export function mountQr(root,actors) {
       if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request && !data.receipt)) throw new Error();
       model=data;
       const e=data.receipt;
+      storageStatus?.(root,e?(data.replay?'Recovered':'Saved'):'local demo',e?.requestId);
       if (e) {
         point=e.point;
         selected=e.id;
@@ -156,6 +157,7 @@ export function mountQr(root,actors) {
       else if (e) status((data.replay?'Historical result only · ':'')+title(e)+' · '+short(e.id)+' · '+stamp(e.at),data.replay || (!!e.outcome && e.outcome!=='VALID'));
     } catch (error) {
       if (!active()) return;
+      storageStatus?.(root,pending.has(id)?'Unconfirmed':'Unavailable');
       work.replaceChildren();
       status(errors[error.message]??(pending.has(id)?'Result unavailable. Recover the same request.':'Cannot load credentials. Refresh to try again.'),true);
     } finally {

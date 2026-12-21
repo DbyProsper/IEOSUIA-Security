@@ -79,6 +79,69 @@ export function qrExample(shift, clock, provider = mockQrProvider()) {
   return {actors,points,commands,provider};
 }
 
+// The QR exercise has its own durable shift. The operations session and
+// signing key still rotate on boot. Recreate only mock signatures, never
+// extend credential lifetimes or grant a revoked credential a fresh ID.
+export async function restoreQr(db,storage,clock) {
+  const {actors,points,commands,provider}=db;
+  db.writers=new Map();
+  db.shifts=new Map();
+  const requireMatch=value=>{if(!value) throw new Error('Invalid QR register');};
+  for(const [org,log] of commands) {
+    const scoped=[...points.values()].filter(p=>p.binding.org===org);
+    const write=storage.open(org,'company',e=>{
+      if(e.seed) {
+        requireMatch(e.seq===1 && e.seed.length===scoped.length && keyFormat.test(e.shiftId));
+        db.shifts.set(org,e.shiftId);
+        for(const [i,p] of scoped.entries()) {
+          const seed=e.seed[i];
+          requireMatch(p.id===seed.id && p.binding.site===seed.site);
+          p.binding.shiftId=e.shiftId;
+          p.events=seed.events;
+          p.version=seed.events.length;
+          p.rows=seed.events.map(event=>{
+            requireMatch(event.op==='seed' && event.after==='ACTIVE');
+            const row={...p.binding,id:event.id,state:event.after,issued:event.at,expires:event.at+lifetime};
+            return {...row,signature:provider.issue(row)};
+          });
+        }
+        return;
+      }
+      const r=e.receipt,p=points.get(r.point),actor=actors.find(a=>a.id===r.actor && a.org===org);
+      const command=r.actor+'/'+e.key;
+      requireMatch(actor && p?.binding.org===org && !log.has(command) && e.at===new Date(r.at).toISOString() &&
+        r.shiftId===db.shifts.get(org) && actions.includes(r.op) &&
+        (actor.admin?r.op!=='scan':r.op==='scan' && actor.route===p.binding.route));
+      let row=p.rows.find(v=>v.id===r.id);
+      if(r.op==='issue') {
+        requireMatch(!row && (!p.rows.length || p.rows[0].state==='REVOKED') && r.before===null && r.after==='CANDIDATE');
+        row={...p.binding,id:r.id,issued:r.at,expires:r.at+lifetime,state:r.after};
+        row.signature=provider.issue(row);
+        p.rows.unshift(row);
+      } else {
+        requireMatch(row && row.state===r.before);
+        if(r.op==='scan') requireMatch(r.after===r.before && samples.includes(r.sample) &&
+          (r.outcome!=='VALID' || (r.before==='ACTIVE' && r.at<row.expires && r.sample==='current')));
+        else {
+          requireMatch(row===p.rows[0] && r.before!=='REVOKED');
+          if(r.op==='revoke') requireMatch(r.after==='REVOKED' && reasons.includes(r.reason));
+          else requireMatch(r.before===(r.op==='verify'?'CANDIDATE':'VERIFIED') &&
+            r.after===(r.outcome==='VALID'?(r.op==='verify'?'VERIFIED':'ACTIVE'):r.before));
+          row.state=r.after;
+        }
+      }
+      if(r.before!==r.after) p.version++;
+      requireMatch(p.version===r.version);
+      p.events.push(r);
+      log.set(command,{fingerprint:e.fingerprint,receipt:r});
+    },'qr');
+    if(!db.shifts.has(org)) requireMatch(await write({actor:'fixture',requestId:randomUUID(),key:randomUUID(),
+      at:new Date(clock()).toISOString(),shiftId:randomUUID(),
+      seed:scoped.map(p=>({id:p.id,site:p.binding.site,events:p.events}))}));
+    db.writers.set(org,write);
+  }
+}
+
 export function qrPreview(shift,readForm,clock,db = qrExample(shift,clock)) {
   const {actors,points,commands,provider} = db;
   shift.qrActors = actors.map(({id,label})=>({id,label}));
@@ -92,11 +155,12 @@ export function qrPreview(shift,readForm,clock,db = qrExample(shift,clock)) {
     if (form?.error) return fail(form.status,'INVALID_COMMAND');
     const actor = actors.find(a=>!a.revoked && a.id===req.headers['x-demo-actor']);
     if (!actor || (!actor.admin && (!actor.device || actor.deviceRevoked))) return deny();
+    const exercise=db.shifts?.get(actor.org)??shift.shiftId;
     const scoped = [...points.values()].filter(p=>p.binding.org===actor.org &&
       (actor.admin || p.binding.route===actor.route));
     const now = clock();
     const result = (receipt=null,replay=false)=>json(200,{
-      requestId,actor:actor.id,admin:actor.admin,device:actor.device,shiftId:shift.shiftId,
+      requestId,actor:actor.id,admin:actor.admin,device:actor.device,shiftId:exercise,
       provider:'BLOCKED_EXTERNAL',contract:provider.contract,receipt,replay,samples,reasons,
       checkedAt:now,
       points:scoped.map(p=>({
@@ -123,14 +187,18 @@ export function qrPreview(shift,readForm,clock,db = qrExample(shift,clock)) {
         typeof shiftId!=='string' || (op!=='issue' && typeof id!=='string') ||
         (op==='scan' && !samples.includes(sample)) || (op==='revoke' && !reasons.includes(reason)) ||
         Object.keys(body).length!==fields.length || fields.some(k=>!Object.hasOwn(body,k))) return invalid();
-    const item = scoped.find(p=>p.id===point);
+    let item = scoped.find(p=>p.id===point);
     if (!item || (op==='scan' ? actor.admin : !actor.admin)) return deny();
-    if (shiftId!==shift.shiftId || item.binding.shiftId!==shiftId) return stale();
+    if (shiftId!==exercise || item.binding.shiftId!==shiftId) return stale();
     const log = commands.get(actor.org);
     const command = actor.id+'/'+key;
     const prior = log.get(command);
     const fingerprint = JSON.stringify(fields.map(k=>body[k]));
     if (prior) return prior.fingerprint===fingerprint ? result(prior.receipt,true) : fail(409,'KEY_CONFLICT');
+    if(db.writers) {
+      if([...log.keys()].some(k=>k.endsWith('/'+key))) return fail(409,'KEY_CONFLICT');
+      item={...item,rows:item.rows.map(row=>({...row}))};
+    }
     if (version!==item.version) return stale();
     // At the storage limit the administrator can still revoke remaining credentials.
     if (log.size>=500 && op!=='revoke') return fail(409,'PREVIEW_FULL');
@@ -158,8 +226,13 @@ export function qrPreview(shift,readForm,clock,db = qrExample(shift,clock)) {
     if (before!==row.state) item.version++;
     const receipt = {requestId,at:now,actor:actor.id,by:actor.label,device:actor.device,op,id:row.id,
       before,after:row.state,version:item.version,outcome,reason,sample,point,shiftId};
-    item.events.push(receipt);
-    log.set(command,{fingerprint,receipt});
+    if(db.writers) {
+      if(!await db.writers.get(actor.org)({key,fingerprint,receipt,at:new Date(now).toISOString()}))
+        return fail(503,'STORAGE_UNAVAILABLE');
+    } else {
+      item.events.push(receipt);
+      log.set(command,{fingerprint,receipt});
+    }
     return result(receipt);
   };
 }

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import createOperationsExample from '../../web/public/operations/example.cjs';
 import {analyticsPreview,reportPath,weekRows} from './analytics-preview.mjs';
 import {serviceDate,termsOn} from './contract-terms.mjs';
+import {reportSnapshots} from './report-snapshots.mjs';
 
 const weeks = ['2026-12-07', '2026-11-30'];
 const day = 86400000;
@@ -163,8 +164,9 @@ const assets=new Map([['/',['index.html','text/html']],['/portal.js',['portal.js
   ['/analytics.css',['../operations/analytics.css','text/css']],
   ['/portal.css',['portal.css','text/css']]]);
 const root=new URL('../../web/public/client-portal/',import.meta.url);
-export async function startClientPreview(port=0,{db=portalExample(),clock=Date.now,beforeRead}={}) {
-  const analytics=analyticsPreview((actor,filters)=>clientAnalytics(db,actor,clock,filters));
+export async function startClientPreview(port=0,{db=portalExample(),clock=Date.now,beforeRead,storage}={}) {
+  const capture=reportSnapshots(storage,'portal');
+  const analytics=analyticsPreview((actor,filters)=>clientAnalytics(db,actor,clock,filters),storage?.analytics);
   const server=createServer(async(req,res)=>{
     const requestId=randomUUID();
     res.setHeader('Cache-Control','no-store');
@@ -183,7 +185,7 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       res.setHeader('Content-Disposition','attachment; filename="'+name+'.txt"');
       send(200,'text/plain',text);
     };
-    try {
+    async function serve() {
       if(req.headers.host!=='127.0.0.1:'+server.address().port) return denied();
       if(req.method!=='GET') return error(405,'READ_ONLY');
       const asset=assets.get(req.url);
@@ -203,9 +205,15 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       const [,id,week,operation,eventId,fileId,metric]=match;
       const c=sites.find(row=>String(row.site)===id);
       if(!c || !weeks.includes(week)) return denied();
-      const report=publication(db,c,week);
+      let report=publication(db,c,week),record;
+      if(capture && report && !operation) {
+        const saved=await capture(req.headers['x-demo-actor'],{org:c.org===1?'A':'B',client:user.client,
+          site:c.site,contract:c.number,week,report},requestId);
+        report=saved.data.report;
+        record=saved.record;
+      }
       if(!operation) return json({site:c.site,week,client:user.client,contract:c.number,until:c.until,analytics:user.role==='client',
-        contact:c.contact,report,checkedAt:new Date(now).toISOString(),expiresAt:midnight(termsOn(c,serviceDate(now)).end)+day});
+        contact:c.contact,report,record,checkedAt:new Date(now).toISOString(),expiresAt:midnight(termsOn(c,serviceDate(now)).end)+day});
       if(!report) return denied();
       if(metric) {
         const evidence=slaEvidence(report,metric,termsOn(c,week));
@@ -218,6 +226,10 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       if(!event.files.includes(fileId)) return denied();
       const attachment=db.files.find(f=>same(f,c) && f.week===week && f.event===eventId && f.approved===true && f.id===fileId);
       return attachment?file(eventId+'-'+week,c.name+' · '+week+' · '+event.title+'\n'+attachment.text):denied();
+    }
+    try {
+      if(storage && !assets.has(req.url)) return await storage.run(req,(status,value)=>error(status,value.code),serve);
+      await serve();
     } catch {error(503,'PREVIEW_UNAVAILABLE');}
   });
   await new Promise((resolve,reject)=>{

@@ -12,7 +12,8 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
   let planning=hour<6?midnight-1:start;
   const serviceDay=serviceDate(planning);
   const shift=createOperationsExample();
-  if(scanDemo==='site-analytics') shift.siteAnalyticsDemo=true;
+  if(storage) shift.siteLeaveDemo=true;
+  if(scanDemo==='site-analytics' || storage) shift.siteAnalyticsDemo=true;
   if(scanDemo) shift.scanDemo=true;
   if(scanDemo==='site-trips') shift.siteTripDemo=true;
   if(scanDemo==='site-vehicles' || shift.siteTripDemo) shift.siteVehicleDemo=true;
@@ -42,16 +43,19 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
       }
     }
   }
-  const server=await startOperationsPreview(port,shift,()=>planning??clock(),undefined,undefined,sosJournal,storage);
+  const planningKey=storage?randomUUID():null;
+  const server=await startOperationsPreview(port,shift,()=>planning??clock(),undefined,undefined,sosJournal,storage,planningKey);
   const origin='http://127.0.0.1:'+server.address().port;
   try {
     const dates=shift.siteAnalyticsDemo?[moveDate(serviceDay,-3),serviceDay]:[serviceDay];
+    if(storage) dates.push(moveDate(serviceDay,1));
     for(const date of dates) for(const org of ['A','B']) {
       planning=Date.parse(date+'T05:00:00+02:00');
       const plannedSlot=date===serviceDay?slot:'day';
       async function call(route,body) {
         const response=await fetch(origin+'/api/preview/operations/'+route,{
           method:body?'POST':'GET',headers:{origin,'Content-Type':'application/json',
+            ...(planningKey?{'X-Demo-Planning':planningKey}:{}),
             'X-Demo-Actor':'ops-'+org,'Idempotency-Key':randomUUID()},body:JSON.stringify(body)});
         const data=await response.json();
         if(!response.ok) throw new Error(route+' '+org+' '+data.code);
@@ -71,11 +75,14 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
       const apply=async(op,values)=>{
         day=(await call('schedule',{...base,date,op,values,version:day.version})).sites[0].days[0];
       };
-      await apply('assign',{requirement:day.requirements.find(r=>r.slot===plannedSlot && r.skill==='Patrol').id,guard:org+'-0001'});
+      const requirement=day.requirements.find(r=>r.slot===plannedSlot && r.skill==='Patrol');
+      await apply('assign',{requirement:requirement.id,guard:org+'-0001'});
+      if(storage && requirement.minimum===2) await apply('assign',{requirement:requirement.id,guard:'A-0003'});
       await apply('propose',{});
       await apply('publish',{reason:day.missing?'Attendance demo covers one guard only':''});
     }
     planning=null;
+    server.finishPlanning?.();
     return server;
   } catch(error) {
     server.close();

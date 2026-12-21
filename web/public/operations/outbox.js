@@ -12,7 +12,7 @@ const reasons={
   INVALID_JOB:'Invalid queued message',ACCESS_CHANGED:'Access changed',SOURCE_CHANGED:'Template or recipient changed',
   INTERRUPTED:'Worker stopped after acceptance',RECOVERED:'Acceptance recovered without resending',ACCEPTED:'Simulator accepted the message',
   LOW_CREDIT:'Insufficient demo credit. Try push.',QUOTA_EXCEEDED:'No demo quota remaining.',INVALID_RECIPIENT:'Invalid destination.',
-  NO_CONSENT:'Recipient opted out of this channel.',PREVIEW_FULL:'Preview full. Restart to reset.',
+  NO_CONSENT:'Recipient opted out of this channel.',PREVIEW_FULL:'Preview capacity reached.',
   CONSENT_CHANGED:'Consent changed. Review the current choice before scheduling a new message.',
   STALE:'Record changed. Refresh to review.',UNAVAILABLE:'Unavailable for this profile.',SHIFT_CHANGED:'Preview restarted. Reload the page.',
   REPLAY_BLOCKED:'Replay is unavailable. Refresh to review.',CONTRACT_UNAVAILABLE:'Simulation unavailable.',
@@ -21,7 +21,7 @@ const reasons={
 const filters={all:'All jobs',queue:'In queue',DEAD_LETTER:'Dead letters',SUCCEEDED:'Succeeded'};
 const matches=(j,k)=>k==='all' || (k==='queue'?j.due!==null:j.state===k);
 
-export function mountOutbox(root,actors,esc,initial,remember) {
+export function mountOutbox(root,actors,esc,initial,remember,storageStatus) {
   if(!document.querySelector('#outbox-style')) {
     const link=document.createElement('link');
     link.id='outbox-style';
@@ -49,7 +49,7 @@ export function mountOutbox(root,actors,esc,initial,remember) {
         <div class="ox-tabs" role="group" aria-label="Job filters">${Object.entries(filters).map(([k,v])=>
           `<button data-filter="${k}">${v} <b>0</b></button>`).join('')}</div>
         <div class="ox-jobs"></div>
-        <small>Times in SAST · Jobs expire after 5 minutes · Restart clears the queue</small>
+        <small>Times in SAST · Jobs expire after 5 minutes · ${storageStatus?'Queue saved locally':'Restart clears the queue'}</small>
       </section></div>`;
   const actor=$('#ox-actor'),panel=$('.ox-layout'),refresh=$('#ox-refresh'),recover=$('#ox-recover');
   const form=$('form'),template=$('#ox-template'),person=$('#ox-person'),channel=$('#ox-channel');
@@ -162,8 +162,9 @@ export function mountOutbox(root,actors,esc,initial,remember) {
         throw new Error(data.code);
       }
       if(data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || (request && !data.receipt)) throw new Error();
-      if(request || (pending.has(id) && JSON.parse(pending.get(id).body).shiftId!==data.shiftId)) pending.delete(id);
+      if(request || (!storageStatus && pending.has(id) && JSON.parse(pending.get(id).body).shiftId!==data.shiftId)) pending.delete(id);
       if(request) {filter='all';signature=null;}
+      if(request || mode==='read') storageStatus?.(root,request?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       draw(data);
       if(pending.has(id)) message('Recover the earlier request before continuing.',true);
       else if(request) {
@@ -182,6 +183,7 @@ export function mountOutbox(root,actors,esc,initial,remember) {
     } catch(err) {
       if(!current()) return;
       panel.hidden=true;
+      storageStatus?.(root,pending.has(id)?'Unconfirmed':'Unavailable');
       message(pending.has(id)?'Result unknown. Recover the original request to avoid duplicates.':
         (reasons[err.message]??'Outbox unavailable.')+' Select Refresh to reload.',true);
     } finally {

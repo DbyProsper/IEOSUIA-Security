@@ -1,6 +1,7 @@
 # Portable local server, no Windows service. Run from PowerShell 7 on DELL.
-param([switch]$Initialize,[switch]$Check,[switch]$Test,[switch]$StopDatabase)
+param([switch]$Initialize,[switch]$Check,[switch]$Test,[switch]$StopDatabase,[switch]$Migrate)
 $ErrorActionPreference='Stop'
+if ($Migrate -and ($Initialize -or $Test -or $StopDatabase)) { throw 'Use -Migrate alone or with -Check.' }
 $originalLocation=Get-Location
 try {
 Set-Location (Join-Path $PSScriptRoot '..\..')
@@ -64,6 +65,12 @@ if ($Initialize) {
   @{temporary=$temporary;root=Read-PreviewSecret root;check=Read-PreviewSecret check;dell=Read-PreviewSecret dell} |
     ConvertTo-Json -Compress | & $node backend/scripts/mariadb-admin.mjs init
   if ($LASTEXITCODE -ne 0) { throw 'Database setup stopped. Preserve this directory for review.' }
+  return
+}
+if ($Migrate) {
+  $target=if ($Check) { 'check' } else { 'dell' }
+  @{root=Read-PreviewSecret root} | ConvertTo-Json -Compress | & $node backend/scripts/mariadb-admin.mjs migrate $target
+  if ($LASTEXITCODE -ne 0) { throw 'Migration stopped. Close the selected preview and check its schema.' }
   return
 }
 if ($StopDatabase) {

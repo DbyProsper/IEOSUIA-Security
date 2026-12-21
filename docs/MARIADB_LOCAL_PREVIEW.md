@@ -1,6 +1,6 @@
 # DELL database checkpoint
 
-Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional data. The header on the five connected screens says **MariaDB · local demo**. **Saved** appears after the server commits and the page checks the receipt. Hover over the badge to see the receipt ID. **Recovered** means the same request returned its earlier receipt. For **Unconfirmed**, refresh and check the history before entering a new request.
+Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional data. Connected screens display **MariaDB**. **Saved** appears after the server commits and the page checks the receipt. Hover over the operations badge to see the receipt ID. **Recovered** means the same request returned its earlier receipt. For **Unconfirmed**, recover the original request or check the history before entering a new request.
 
 | Scope | First browser check | Follow-up check |
 | --- | --- | --- |
@@ -9,12 +9,19 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-036 Equipment](http://127.0.0.1:53400/#equipment) | Sign out the radio to Guard 11 | Switch to Guard 11 and sign for it |
 | [SEC-037 Vehicles](http://127.0.0.1:53400/#vehicles) | Record service for DEMO-101 with higher mileage and a future date | Renew its licence |
 | [SEC-038 Trips](http://127.0.0.1:53400/#trips) | Plan a manual depot trip for the serviced vehicle | Start the trip and check the reservation in Vehicles |
+| [SEC-039 Leave](http://127.0.0.1:53400/#leave) | As Guard 13 in A North, request leave for tomorrow | As the A North manager, review coverage, approve and refresh |
+| [SEC-040 Client portal](http://127.0.0.1:53402/) | Read Client A's Northbank SLA report | Reload to verify the same report ID, then switch to Client B and check site access |
+| [SEC-041 Analytics](http://127.0.0.1:53400/#analytics) | Generate a scoped operations report | Regenerate with the same filters and unchanged sources, compare receipt IDs and export CSV |
+| [SEC-042 SMS and push](http://127.0.0.1:53400/#notifications) | Choose the lost confirmation simulation and recover the original receipt | Check the single charge and try a retrying push in [Outbox](http://127.0.0.1:53400/#outbox) |
+| [SEC-043 QR credentials](http://127.0.0.1:53400/#qr) | Revoke a demo credential and reload | Issue, verify and activate a replacement and inspect the history |
 
 ## Running locally
 
 From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview.ps1`. The launcher starts MariaDB on 127.0.0.1 port 53406 if necessary and runs the web app on port 53400. Only one app can hold the writer lock per database. The server runs locally with no Windows service or automatic startup at login. Stop the foreground web process with Ctrl+C. Use `.\backend\scripts\mariadb-preview.ps1 -StopDatabase` after closing both web processes if the database should also stop. Reload open tabs after restarting because the synthetic shift ID changes.
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
+
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older 22-stream installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Each transaction adds missing company streams under the writer lock and verifies the total of 32. Both databases on DELL have already been upgraded. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -33,6 +40,13 @@ On startup, replay verifies sequence, metadata, SHA-256 links, head and domain t
 
 The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior, including staffing and site fixtures. Restoring a register does not restore changes made to those fixtures. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
 
+## SEC-039 through SEC-043 storage boundaries
+
+- Leave history retains requests and decisions by company, branch and guard. Startup rebuilds the sample roster before applying approved absences. The queue worker waits until the real clock resumes.
+- The portal saves published SLA reports for the existing demo contracts. Analytics saves scoped summaries, rows and a source digest. Opening a report can save a new snapshot. Reuse requires the current profile and matching data. Permissions are checked again for drill-down and export. After restart generate a fresh export binding. Underlying contract, publication and operational fixtures keep their existing lifetimes.
+- SMS and push save consent changes, template approvals, simulated charges, delivery history and queued jobs together. The journal uses a command ID derived from the channel, actor and request key. The outbox resumes pending jobs with their original expiry. Only the mock provider runs.
+- QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. Expired credentials need revocation and replacement. This does not preserve external proofs or patrol progress.
+
 ## Local evidence · 21 December 2026
 
 Codex implemented and tested the preview on DELL. The five first checks used separate application restarts, including one full database restart. The second five used reloads. The in-app browser showed the saved actions and the vehicle reservation. Tests used the separate check database. No real visitors, guards, provider calls or dispatches were involved.
@@ -40,5 +54,11 @@ Codex implemented and tested the preview on DELL. The five first checks used sep
 Setup first stopped on a hostname account ignored by the loopback server. Provisioning now selects local accounts. A background Windows PowerShell module import failed and PowerShell 7 worked. An initial inspection save was unconfirmed due to the idle connection timeout. No inspection event was written. The corrected connection uses a heartbeat and bounded queries. A repeat visitor test hit the existing open-guest conflict and now checks the prior receipt. An early probe during database restart saw connection refusal before the listener became ready. The subsequent browser and database readbacks succeeded.
 
 Node 22.20.0 passed 502 existing script tests and eight MariaDB integration checks. The checks covered the writer lease, web grants, tenant isolation, duplicate commands, rollback, concurrent edits, recovery of receipts, reservations, and loss of the database connection. On the 624 px in-app screen the SOS shortcut initially hid the storage badge. After adjusting the narrow layout, all five clean DELL screens showed their database label and original fixture state.
+
+For the second batch, Codex tested each module in the DELL in-app browser against the check database. Approved leave survived restart and showed coverage falling from two guards to one. A client report retained its ID after restart. An initially broken portal link referenced the wrong variable and was corrected. Analytics blocked an outdated export and regenerated ten rows after a simulated incident. Lost SMS confirmation recovered after restart with one simulated charge. A queued push succeeded on its second attempt. A revoked QR stayed revoked through restart and its verified replacement restored six ready checkpoints. The main workspace also passed a five-screen browser check. Those reads created demo report snapshots.
+
+The first new QR integration assertion incorrectly expected a rejected scan to advance the credential version. The corrected test checks unchanged state and one audit event after replay. All 14 database checks passed, including stale export rejection, outbox recovery, old-shift rejection and job processing across restarts.
+
+After the startup clock fix, all 502 script tests passed again. The DELL restart preserved the client report and QR credential IDs. Operations analytics reconciled nine rows and used a new snapshot ID. Rebuilt roster assignments can change the source digest even when the totals match. Historical snapshots remain in MariaDB. The UI only shows the current authorised projection.
 
 The live scoped Project Manager helper was unavailable here. Independent review and original runtime acceptance remain pending. This checkpoint integrates the existing local Node preview. It does not mark the production NestJS modules or source acceptance criteria complete.

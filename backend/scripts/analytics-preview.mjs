@@ -151,7 +151,7 @@ function csvCell(value) {
   return '"'+(/^\s*[=+@-]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
 }
 
-export function analyticsPreview(resolve) {
+export function analyticsPreview(resolve,capture) {
   const secret=randomBytes(32);
   const sign=value=>createHmac('sha256',secret).update(JSON.stringify(value)).digest('hex');
   return function handle(req,json) {
@@ -210,9 +210,17 @@ export function analyticsPreview(resolve) {
       const selected=rollup(rows,scope.metrics,start,length);
       const previous=rollup(rows,scope.metrics,earlier,length);
       const exportable=scope.canExport && rows.length>0 && rows.length<=exportCap;
-      if(!action) return json(200,{selected,previous,snapshot:binding,records:rows.length,exportable,exportCap,expectedSiteDays:sites.length*length,
-        dayFilter:true,...(scope.policy?{policy:scope.policy}:{}),
-        sites:scope.sites.filter(s=>s.org===scope.org).map(({site,name})=>({site,name})),requestId});
+      if(!action) {
+        const summary={selected,previous,records:rows.length,exportable,exportCap,expectedSiteDays:sites.length*length,
+          dayFilter:true,...(scope.policy?{policy:scope.policy}:{}),
+          sites:scope.sites.filter(s=>s.org===scope.org).map(({site,name})=>({site,name}))};
+        if(!capture) return json(200,{...summary,snapshot:binding,requestId});
+        // Keep private source identifiers and the per-process signing key out of the archive.
+        const basis=createHash('sha256').update(JSON.stringify(sources)).digest('hex');
+        return capture(actor,{org:scope.org===1?'A':scope.org===2?'B':null,client:scope.client,
+          site,from,to,summary,basis,rows},requestId).then(({data,record})=>
+          json(200,{...data.summary,snapshot:binding,requestId,record}),()=>error(503,'STORAGE_UNAVAILABLE'));
+      }
       if(action==='/rows') {
         if(!scope.metrics.includes(metric) || !['selected','previous'].includes(period)) return invalid();
         const range=period==='selected'?selected:previous;

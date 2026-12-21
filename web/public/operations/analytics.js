@@ -50,7 +50,7 @@ function companyHeading(data) {
     (p.csv?'':'<span>CSV exports off</span>')+'</div>';
 }
 
-export function mountAnalytics(root,{actors,client,org,analyticsWindow}) {
+export function mountAnalytics(root,{actors,client,org,analyticsWindow,storageStatus}) {
   if(!document.querySelector('#analytics-style')) {
     const link=document.createElement('link');
     link.id='analytics-style';
@@ -99,6 +99,7 @@ export function mountAnalytics(root,{actors,client,org,analyticsWindow}) {
   function fail(c,err) {
     if(!active(c)) return;
     clear();
+    storageStatus?.(root,err.message==='STORAGE_UNAVAILABLE'?'Unavailable':'Rejected');
     const errors={INVALID_FILTER:'Use a valid range of 1–31 days.',STALE_REPORT:'Records or settings changed. Generate a fresh report.',
       REPORT_UNAVAILABLE:'Access unavailable for this selection.',EXPORT_LIMIT:'Export is too large. Narrow your dates.',
       RECONCILIATION_FAILED:'Totals could not be verified. Refresh the report.'};
@@ -114,6 +115,7 @@ export function mountAnalytics(root,{actors,client,org,analyticsWindow}) {
       const data=await read(c);
       if(!active(c)) return;
       c.data=data;
+      if(data.record) storageStatus?.(root,data.record.reused?'Verified':'Saved',data.record.id);
       if(site) {
         site.replaceChildren(new Option('All assigned sites','all'));
         for(const s of data.sites) site.add(new Option(s.name,s.site));
@@ -124,6 +126,7 @@ export function mountAnalytics(root,{actors,client,org,analyticsWindow}) {
         return;
       }
       status.textContent='Reconciled · '+data.records+' source rows across both periods · SAST'+
+        (data.record?' · MariaDB report '+data.record.id.slice(0,8):'')+
         (data.selected.siteDays<data.expectedSiteDays || data.previous.siteDays<data.expectedSiteDays?
           ' · Site days reported this period '+data.selected.siteDays+' of '+data.expectedSiteDays+
           ', previous '+data.previous.siteDays+' of '+data.expectedSiteDays+'. Missing days excluded.':'')+

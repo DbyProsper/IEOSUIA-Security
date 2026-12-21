@@ -104,7 +104,7 @@ export function checkpointScansPreview({shift,readForm,clock,handsets,active,dut
         b.at>now+5000 || now-b.at>120000 || events.some(e=>e.status==='Recorded' && e.at>b.at)) return 'STALE';
       if(qr && row?.id!==ticket.qr) return 'QR_CHANGED';
       if(!qr && row.checkpoint!==point.id) return 'MISMATCH';
-      const expected={org,site:site-1,route:patrol.id,point:number,shiftId};
+      const expected={org,site:site-1,route:patrol.id,point:number,shiftId:qr?(credentials.shifts?.get(org)??shiftId):shiftId};
       // Simulate a valid tag from another context by presenting different signed claims.
       let presented=row;
       if(row && ['site','route','shift'].includes(b.sample)) {
