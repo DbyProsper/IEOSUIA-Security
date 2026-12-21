@@ -1,3 +1,4 @@
+import {inconsistentFixture} from './site-journal-test-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -105,7 +106,12 @@ test('SEC-036 damage, loss and later recovery retain signed dates and block issu
   await call(logistics,{...issue,version:4},{status:409});
   await call(logistics,{kind:'recover',version:4,condition:'Good'});
   await start();
-  const [r]=(await call(logistics,{...issue,version:5,guard:other})).rows;
+  const key=randomUUID();
+  const [r]=(await call(logistics,{...issue,version:5,guard:other},{key})).rows;
+  await start();
+  const replay=await call(logistics,{...issue,version:5,guard:other},{key:key.toUpperCase()});
+  assert.equal(replay.replay,true);
+  assert.deepEqual(replay.rows[0].history,r.history);
   assert.equal(r.loan,2);
   assert.deepEqual(r.history.map(e=>e.kind),['issue','accept','damage','loss','recover','issue']);
   assert.equal(r.history[2].reason,'Cracked casing');
@@ -155,5 +161,12 @@ test('SEC-036 damage to the journal stops new custody receipts and blocks restar
   appendFileSync(journal,'partial');
   await call(guard,accept,{status:503});
   assert.equal((await call(logistics)).rows[0].state,'Issued');
+  await assert.rejects(start,/Preserve the site equipment journal/);
+});
+
+test('SEC-036 rejects a holder from another company on restore',async t=>{
+  const {call,start,journal}=await fixture(t);
+  await call(logistics,issue);
+  inconsistentFixture(journal,event=>{ event.event.holder.id='roster-B-0001'; });
   await assert.rejects(start,/Preserve the site equipment journal/);
 });

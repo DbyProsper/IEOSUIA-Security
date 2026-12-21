@@ -170,7 +170,7 @@ export function mountVehicles(root,{storageStatus,api,shiftId,escapeText:e,badge
             h.branch!==branch || h.org!==actor.org || h.version!==save.body.version+1 ||
             h.destination!==save.body.destination))) throw new Error();
       data=response;
-      storageStatus?.(root,response.receipt?(response.replay?'Recovered':'Saved'):'local demo',response.receipt?.requestId);
+      storageStatus?.(root,response.receipt?(response.replay?'Recovered':'Saved'):'Ready',response.receipt?.requestId);
       pending=null;
       kind=null;
       if (save) {

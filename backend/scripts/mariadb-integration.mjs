@@ -71,6 +71,24 @@ try {
     assert(replay.replay);
     assert.deepEqual(replay.receipt,created.receipt);
     assert.equal(replay.rows[0].history.length,2);
+    const id=created.receipt.id;
+    const manage=(...args)=>call('inspections/4','ops-B',...args);
+    const step=(actor,kind,version,extra={},expected=200)=>actor({site:3,id,kind,version,...extra},randomUUID(),expected);
+    const pass={outcome:'Pass',finding:'',fix:''};
+    const answers=[{outcome:'Finding',finding:'Register incomplete',fix:'Record handover'},pass,pass];
+    await step(inspect,'submit',2,{checklist:body.checklist,answers,evidence:true});
+    const submitted=(await manage()).rows.find(r=>r.id===id);
+    assert.equal(submitted.score,67);
+    assert.equal(submitted.evidence.actor,'staffing-B-4');
+    await step(manage,'review',3,{due:submitted.planned,comment:'Check register'});
+    const fix={index:0,comment:'Entry confirmed'};
+    await step(manage,'verify',4,fix,409);
+    await step(inspect,'report',4,fix);
+    const complete=(await step(manage,'verify',5,fix)).rows.find(r=>r.id===id);
+    assert.equal(complete.state,'Remediated');
+    await restart();
+    assert.deepEqual((await inspect()).rows.find(r=>r.id===id),complete);
+    assert.deepEqual((await inspect(body,key.toUpperCase())).receipt,created.receipt);
     await inspect({...body,checklist:'office-v1'},key,409);
     await call('inspections/4','staffing-A-1',null,undefined,403);
   });
@@ -87,17 +105,57 @@ try {
     assert.deepEqual((await visit(guest,key)).receipt,saved.receipt);
     await visit({...guest,reason:'Meeting'},key,409);
     await call('visitors/4-main','guard-A',null,undefined,403);
+    const entry=await visit({...guest,alias:'Robin M'});
+    const id=entry.receipt.id;
+    const step=(kind,version,extra={},key=randomUUID(),status=200)=>
+      visit({kind,gateId:'4-main',id,version,...extra},key,status);
+    await step('arrive',1);
+    await step('verify',2,{identityChecked:true});
+    await step('admit',3,{entryConfirmed:true});
+    await restart();
+    const row=data=>data.rows.find(r=>r.id===id);
+    assert.equal(row(await visit()).state,'Admitted');
+    const exitKey=randomUUID();
+    const exit=await step('exit',4,{departureChecked:true},exitKey);
+    await restart();
+    const replay=await step('exit',4,{departureChecked:true},exitKey.toUpperCase());
+    assert.deepEqual(replay.receipt,exit.receipt);
+    assert.equal(row(replay).alias,'Guest hidden');
+    assert.equal(row(replay).vehicle,null);
+    const full=row(await call('visitors/4-main','staffing-B-4'));
+    assert.deepEqual([full.alias,full.reason,full.post,full.state],['Robin M','Maintenance','Main gate','Exited']);
+    assert.deepEqual(full.history.map(e=>e.kind),['expect','arrive','verify','admit','exit']);
+    assert.ok(full.history[2].identityChecked && full.history[3].entryConfirmed && full.history[4].departureChecked);
   });
   await check('SEC-036 custody replay and signed receipt',async()=>{
     const equipment=(...args)=>call('equipment/4','logistics-B',...args);
-    const row=(await equipment()).rows.find(r=>r.serial==='EQ-B-401');
-    if(row.state==='Available') {
-      const issue={kind:'issue',version:row.version,site:4,serial:row.serial,guard:'roster-B-0001',signed:true};
-      const saved=await equipment(issue);
-      assert(saved.receipt.signed);
-    }
+    const {rows}=await equipment();
+    const row=rows.find(r=>r.state==='Issued') ??
+      rows.find(r=>['Available','Returned'].includes(r.state) && r.version<=94);
+    const base={site:4,serial:row.serial,signed:true},guard='roster-B-0001';
+    const issue={...base,kind:'issue',guard,version:row.version};
+    if(row.state!=='Issued') assert.ok((await equipment(issue)).receipt.signed);
     await restart();
-    assert.equal((await equipment()).rows.find(r=>r.serial===row.serial).state,'Issued');
+    const item=data=>data.rows.find(r=>r.serial===row.serial);
+    const issued=item(await equipment());
+    assert.equal(issued.state,'Issued');
+    const version=issued.version;
+    await equipment({...issue,version},randomUUID(),409);
+    const sign=(body,status=200)=>call('equipment/4',guard,{...base,...body},randomUUID(),status);
+    await sign({version,kind:'accept'});
+    await sign({version:version+1,kind:'return',condition:'Good',signed:false},400);
+    await sign({version:version+1,kind:'return',condition:'Good'});
+    await restart();
+    assert.equal(item(await equipment()).state,'Return pending');
+    const receive={...base,kind:'receive',condition:'Good',version:version+2};
+    const key=randomUUID(),saved=await equipment(receive,key);
+    await restart();
+    const replay=await equipment(receive,key.toUpperCase());
+    assert.deepEqual(replay.receipt,saved.receipt);
+    assert.equal(item(replay).state,'Returned');
+    const history=item(replay).history.slice(-4);
+    assert.deepEqual(history.map(e=>e.kind),['issue','accept','return','receive']);
+    assert.ok(history.every(e=>e.loan===issued.loan && e.signed && Number.isFinite(Date.parse(e.at))));
     await call('equipment/4','logistics-A',null,undefined,403);
   });
   const fleet=(...args)=>call('vehicles/north','fleet-B-north',...args);
@@ -108,8 +166,23 @@ try {
       due:new Date(Date.now()+90*86400000).toISOString().slice(0,10),branch:'north'};
     const result=await fleet(service,key);
     await restart();
-    assert.deepEqual((await fleet(service,key)).receipt,result.receipt);
-    assert.equal((await vehicle()).km,service.km);
+    assert.deepEqual((await fleet(service,key.toUpperCase())).receipt,result.receipt);
+    const inspected={kind:'inspect',plate:row.plate,branch:'north',km:service.km,photo:true,
+      version:result.receipt.version,outcome:'Fail',expiry:null};
+    await fleet({...inspected,km:row.km},randomUUID(),400);
+    const failed=await fleet(inspected);
+    await restart();
+    const stopped=await vehicle();
+    assert.equal(stopped.state,'Off service');
+    assert.equal(stopped.history.at(-1).evidence,'SAMPLE-B-'+row.plate+'-'+failed.receipt.version);
+    await call('vehicles/north','fleet-02',null,undefined,403);
+    const passed=await fleet({...inspected,version:stopped.version,outcome:'Pass',expiry:service.due});
+    await restart();
+    const active=await vehicle();
+    assert.equal(active.state,'Active');
+    assert.deepEqual([active.km,active.due,active.dueKm,active.expiry],
+      [service.km,service.due,service.dueKm,service.due]);
+    assert.deepEqual(active.history.slice(-3),[result.receipt,failed.receipt,passed.receipt]);
   });
   await check('SEC-038 reservation survives restart and releases on cancellation',async()=>{
     const row=await vehicle(),trip=(...args)=>call('trips/north','fleet-B-north',...args);
@@ -120,6 +193,34 @@ try {
     await trip(plan,randomUUID(),409);
     await trip({kind:'cancel',id:saved.receipt.id,version:1,branch:'north'});
     await restart();
+    assert.equal((await vehicle()).reserved,false);
+
+    const started=await trip({...plan,consent:true});
+    const id=started.receipt.id;
+    const action=(kind,version,key)=>trip({kind,id,version,branch:'north'},key);
+    const telemetry=data=>data.rows.find(t=>t.id===id).telemetry;
+    await action('start',1);
+    const delayed=await action('timeout',2);
+    await restart();
+    assert.equal(telemetry(await trip()).health,'Timed out');
+    const key=randomUUID(),retry=await action('retry',3,key);
+    const point=telemetry(retry).latest;
+    assert.equal(retry.receipt.provider,'Atlas simulator');
+    assert.equal(point.id,delayed.receipt.eventId);
+    assert.equal(point.sourceAt,delayed.receipt.at);
+    assert.equal(point.receivedAt,retry.receipt.at);
+    await restart();
+    assert.deepEqual((await action('retry',3,key.toUpperCase())).receipt,retry.receipt);
+    const duplicate=await action('duplicate',4);
+    assert.equal(duplicate.receipt.outcome,'Duplicate ignored');
+    assert.equal(telemetry(duplicate).count,1);
+    await action('older',5);
+    await action('complete',6);
+    await restart();
+    const archive=telemetry(await trip());
+    assert.deepEqual(archive.latest,point);
+    assert.equal(archive.count,2);
+    assert.equal(archive.status,'Archived');
     assert.equal((await vehicle()).reserved,false);
   });
   async function request(url,actor,{body,key=randomUUID(),headers,expected=200}={}) {
@@ -995,7 +1096,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['inspections/4','staffing-B-4'],['visitors/4-main','guard-B'],['equipment/4','logistics-B'],['vehicles/north','fleet-B-north'],['trips/north','fleet-B-north'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

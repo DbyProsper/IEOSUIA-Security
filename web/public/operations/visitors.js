@@ -191,12 +191,12 @@ export function mountVisitors(root,{storageStatus,api,shiftId,sites,escapeText:e
         if(next.org!==actor.org || next.gate.site!==gate.site || !next.requestId ||
            next.rows.some(r=>r.company!==actor.org || r.site!==gate.site || r.gateId!==gateId) ||
            (command && (receipt.actor!==actor.id || receipt.org!==actor.org || receipt.gateId!==gateId ||
-             receipt.key!==pending.key || receipt.kind!==command.kind || (command.id && command.id!==receipt.id) ||
+             receipt.key?.toLowerCase()!==pending.key.toLowerCase() || receipt.kind!==command.kind || (command.id && command.id!==receipt.id) ||
              !next.rows.some(r=>r.id===receipt.id && r.history.some(h=>h.requestId===receipt.requestId &&
                h.version===receipt.version && h.kind===receipt.kind && h.actor===actor.id))))) throw new Error();
       }
       data=next;
-      storageStatus?.(root,next.receipt?(next.replay?'Recovered':'Saved'):'local demo',next.receipt?.requestId);
+      storageStatus?.(root,next.receipt?(next.replay?'Recovered':'Saved'):'Ready',next.receipt?.requestId);
       pending=null;
       if (command) {
         selected=data.receipt.id;

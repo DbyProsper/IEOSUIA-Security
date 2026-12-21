@@ -1,3 +1,4 @@
+import {inconsistentFixture} from './site-journal-test-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -44,7 +45,7 @@ async function fixture(t) {
     }
     return {...data,status:res.status};
   }
-  return {call,start,shift,rollover:()=>now+=1000,damage:()=>appendFileSync(path+'.fleet-A.jsonl','partial')};
+  return {call,start,shift,journal:path+'.fleet-A.jsonl',rollover:()=>now+=1000,damage:()=>appendFileSync(path+'.fleet-A.jsonl','partial')};
 }
 
 test('SEC-037 site fleet checks the organisation, branch and manager authority',async t=>{
@@ -91,7 +92,7 @@ test('SEC-037 failed inspection, evidence and workshop readings survive exact re
   await call(north,{...service,version:2,km:48999},{status:400});
   const posted=await call(north,{...service,version:2},{key});
   await start();
-  const retried=await call(north,{...service,version:2},{key});
+  const retried=await call(north,{...service,version:2},{key:key.toUpperCase()});
   assert.equal(retried.replay,true);
   assert.deepEqual(retried.receipt,posted.receipt);
   await call(north,{...service,version:2,km:49001},{key,status:409});
@@ -123,5 +124,12 @@ test('SEC-037 damaged journal blocks publication and restart',async t=>{
   damage();
   await call(north,service,{status:503});
   assert.equal((await call(north)).rows[0].version,1);
+  await assert.rejects(start,/Preserve the site vehicle journal/);
+});
+
+test('SEC-037 rejects a service limit below the recorded mileage',async t=>{
+  const {call,start,journal}=await fixture(t);
+  await call(north,service);
+  inconsistentFixture(journal,event=>{ event.receipt.dueKm=100; });
   await assert.rejects(start,/Preserve the site vehicle journal/);
 });

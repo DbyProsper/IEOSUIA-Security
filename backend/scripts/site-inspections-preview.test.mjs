@@ -1,3 +1,4 @@
+import {inconsistentFixture} from './site-journal-test-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -50,7 +51,8 @@ async function setup(t) {
     assert.equal(result.org,org);
     assert.equal(result.site,site);
     assert.equal(result.actor,actor);
-    if(body) assert.equal(result.receipt.key,key);
+    if(body && result.replay) assert.equal(result.receipt.key.toLowerCase(),key.toLowerCase());
+    else if(body) assert.equal(result.receipt.key,key);
     assert.ok(result.rows.every(r=>r.company===org && r.site===site));
     return result;
   }
@@ -106,12 +108,12 @@ test('SEC-034 saved draft and attributed evidence survive restart, stale shifts 
 
 test('SEC-034 concurrent duplicate submission restores one receipt and one score across restarts',async t=>{
   const {call,start,begin,journal}=await setup(t);
-  const id=await begin(),key=randomUUID(),body={kind:'submit',id,...checks,version:2};
+  const id=await begin(),key=randomUUID().toUpperCase(),body={kind:'submit',id,...checks,version:2};
   const [a,b]=await Promise.all([call(body,north,1,200,key),call(body,north,1,200,key)]);
   assert.deepEqual(a.receipt,b.receipt);
   assert.notEqual(a.replay,b.replay);
   await start();
-  const replay=await call(body,north,1,200,key);
+  const replay=await call(body,north,1,200,key.toLowerCase());
   assert.ok(replay.replay);
   assert.deepEqual(replay.receipt,a.receipt);
   await call({...body,answers:[pass,pass,pass]},north,1,409,key);
@@ -158,5 +160,13 @@ test('SEC-034 a changed journal prevents publication and incomplete history refu
   assert.equal(row.state,'In progress');
   assert.equal(row.score,null);
   assert.equal(row.history.length,2);
+  await assert.rejects(start,/Preserve the site inspections journal/);
+});
+
+test('SEC-034 rejects a score inconsistent with the original answers',async t=>{
+  const {call,start,begin,journal}=await setup(t);
+  const id=await begin();
+  await call({kind:'submit',id,...checks,version:2});
+  inconsistentFixture(journal,event=>{ event.record.score=100; });
   await assert.rejects(start,/Preserve the site inspections journal/);
 });

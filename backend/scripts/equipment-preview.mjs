@@ -82,7 +82,7 @@ export function equipmentPreview(shift,readForm,clock,scope) {
     if(event.kind==='issue') next.declared=null;
     if(event.kind==='return') next.declared=event.condition;
     ledger.set(row.serial,next);
-    receipts.set(key,{signature,receipt:event});
+    receipts.set(scope?key.toLowerCase():key,{signature,receipt:event});
   }
   for (const {site,org} of locations) {
     catalog.forEach((name,i)=>{
@@ -95,10 +95,15 @@ export function equipmentPreview(shift,readForm,clock,scope) {
       const {event:h,key,signature,at}=change,row=ledger.get(h.serial);
       const step=Object.hasOwn(commands,h.kind) && commands[h.kind];
       if(!step || !row || row.site!==site || row.company!==org || h.org!==org || h.site!==site ||
-          !uuid.test(key) || receipts.has(key) || !uuid.test(h.requestId) || !/^[a-f0-9]{64}$/.test(signature) ||
+          !uuid.test(key) || receipts.has(key.toLowerCase()) || !uuid.test(h.requestId) || !/^[a-f0-9]{64}$/.test(signature) ||
           h.at!==at || h.signed!==true || h.from!==row.state || !step.from.includes(h.from) ||
           h.version!==row.version+1 || h.version>100 || h.loan!==row.loan+Number(h.kind==='issue') ||
-          !h.holder?.id || (h.kind!=='issue' && h.holder.id!==row.holder?.id) ||
+          !scope.staffGroups.some(g=>g.org===org && g.rows.some(r=>'roster-'+r.id===h.holder?.id)) ||
+          (h.kind!=='issue' && (h.holder.id!==row.holder?.id || h.holder.label!==row.holder.label)) ||
+          (step.role==='logistics' && h.actor!=='logistics-'+org) ||
+          (step.role==='supervisor' && h.actor!=='staffing-'+org+'-'+(site+1)) ||
+          (step.field!=='condition' && h.condition!==undefined) ||
+          (step.field!=='reason' && h.reason!==undefined) ||
           (step.role==='guard' && h.actor!==h.holder.id) ||
           (step.field==='reason' && !step.choices.includes(h.reason)) ||
           (step.field==='condition' && !conditions.includes(h.condition)) ||
@@ -159,7 +164,7 @@ export function equipmentPreview(shift,readForm,clock,scope) {
     if (!visible(row) || command.role!==actor.role) return denied();
     const signature=createHash('sha256').update(JSON.stringify([org,actor.id,site,
       ...fields.slice(1).map(k=>b[k])])).digest('hex');
-    const prior=receipts.get(key);
+    const prior=receipts.get(scope?key.toLowerCase():key);
     if (prior) {
       if(prior.signature!==signature) return conflict();
       if(actor.role==='guard' && prior.receipt.loan!==row.loan) return denied();

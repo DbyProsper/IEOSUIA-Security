@@ -171,7 +171,7 @@ export function mountEquipment(root,{storageStatus,api,shiftId,sites,escapeText:
         asOf=data.asOf;
       }
       rows=data.rows;
-      storageStatus?.(root,data.receipt?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
+      storageStatus?.(root,data.receipt?(data.replay?'Recovered':'Saved'):'Ready',data.receipt?.requestId);
       pending=null;
       if (save && current() && !matches(current(),filter)) filter='All';
       const receipt=data.receipt;

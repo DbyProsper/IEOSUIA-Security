@@ -24,11 +24,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 
 | Scope | First browser check | Follow-up check |
 | --- | --- | --- |
-| [SEC-034 Inspections](http://127.0.0.1:53400/#inspections) | Schedule a Northbank visit for today | Start inspection |
-| [SEC-035 Visitor log](http://127.0.0.1:53400/#visitors) | Register a fictional guest for a meeting with demo consent | Record arrival |
-| [SEC-036 Equipment](http://127.0.0.1:53400/#equipment) | Sign out the radio to Guard 11 | Switch to Guard 11 and sign for it |
-| [SEC-037 Vehicles](http://127.0.0.1:53400/#vehicles) | Record service for DEMO-101 with higher mileage and a future date | Renew its licence |
-| [SEC-038 Trips](http://127.0.0.1:53400/#trips) | Plan a manual depot trip for the serviced vehicle | Start the trip and check the reservation in Vehicles |
+| [SEC-034 Inspections](http://127.0.0.1:53400/#inspections) | Open INS-A-1-001 at Northbank | Check 67%, the evidence references and the reported and verified fix |
+| [SEC-035 Visitor log](http://127.0.0.1:53400/#visitors) | Check the closed contractor record as Guard A | Switch to Supervisor A North and compare the guest, vehicle and five events at Main gate |
+| [SEC-036 Equipment](http://127.0.0.1:53400/#equipment) | Select the Northbank radio EQ-A-101 as Logistics A | Check Returned and the four signed steps for loan 1 |
+| [SEC-037 Vehicles](http://127.0.0.1:53400/#vehicles) | Open DEMO-101 as the A North fleet officer | Check both inspections, the workshop record and the next service at 56,700 km or 21 March 2027 |
+| [SEC-038 Trips](http://127.0.0.1:53400/#trips) | Select TR-A-001 in A North | Compare source and receipt times, the duplicate and the older point. Check the vehicle is released after completion |
 | [SEC-039 Leave](http://127.0.0.1:53400/#leave) | As Guard 13 in A North, request leave for tomorrow | As the A North manager, review coverage, approve and refresh |
 | [SEC-040 Client portal](http://127.0.0.1:53402/) | Read Client A's Northbank SLA report | Reload to verify the same report ID, then switch to Client B and check site access |
 | [SEC-041 Analytics](http://127.0.0.1:53400/#analytics) | Generate a scoped operations report | Regenerate with the same filters and unchanged sources, compare receipt IDs and export CSV |
@@ -94,6 +94,16 @@ A regular InnoDB transaction advances one company and register version with a co
 On startup, replay verifies sequence, metadata, SHA-256 links, head and domain transitions. The app serializes register operations, checks the database lock and heads before reads, and publishes changes after commit. An ambiguous failure stops further register access until restart. No write falls back to files. Hash links detect accidental damage within the local trust boundary. A database administrator could still rewrite history. Each stream is limited to 4 MiB. There is no production retention, failover or backup certification.
 
 The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+
+## SEC-034 through SEC-038 storage boundaries
+
+This batch extends the existing MariaDB registers. It needs no schema change. **Ready** indicates that a read succeeded. A write gets its own receipt. These five registers recognize upper and lower case versions of a UUID as the same command key. A different command using the same key is rejected.
+
+- Inspection recovery checks the score against the answers, the simulated evidence against the inspection and the corrective actions against the findings. A supervisor reports the fix before a manager can verify it.
+- The visitor log stores guest details once per visit. New identity, admission and departure events retain explicit confirmations. Earlier events keep their original fields. Expired invitations cannot progress to admission. An overdue departure can still be recorded.
+- Equipment recovery checks the holder against the company roster and preserves the named holder throughout each loan. The guard signs the return before logistics records the inspected condition. A dispute requires a supervisor decision.
+- Vehicle recovery checks the original service and inspection dates against the day of the event in SAST. Current warnings are calculated when the register is read. Photo references are simulated.
+- Trips restore the original simulated source time and provider ID, including readings waiting for retry. An open trip reserves the vehicle. A point at least five minutes old is stale. Completed trips show historical readings and release the reservation.
 
 ## SEC-029 through SEC-033 storage boundaries
 
@@ -256,3 +266,19 @@ Codex implemented and tested each checkpoint in sequence in the DELL in-app brow
 5. While disconnected, the feed stayed frozen. Reconnect recovered one event. After restart, DEMO-1-1 remained event 12 and older history loaded back to event 1. Switching companies showed only Westgate records.
 
 All 510 existing script tests passed. Two new deadline and failed-commit tests passed separately. All 49 isolated MariaDB checks passed, including connection loss. Codex operated the demo roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.
+
+## SEC-034 through SEC-038 verification on 21 December 2026
+
+Codex extended the existing MariaDB implementation on DELL and used the in-app browser in sequence. Each checkpoint included a preview restart and a new simulated sign-in. Only fictional records were used.
+
+1. INS-A-1-001 scored 67%. A manager could verify the finding only after the supervisor reported the fix. Evidence references and six history entries survived restart. Company B could not see the inspection.
+2. VIS-A-1-main-001 retained five steps through exit. The closed contractor alias and vehicle were hidden from Guard A. The North supervisor saw the authorized details, Maintenance and Main gate.
+3. EQ-A-101 was issued to Guard 11, accepted, signed back and inspected by Logistics A. The recovered radio showed Returned and four dated simulated signatures.
+4. DEMO-101 moved from Service due to Active, then Off service on failure and Active on reinspection. Both photo references and the service limits survived restart. The South officer saw only South vehicles.
+5. TR-A-001 recovered a pending Atlas simulator delivery. Reading 3dafa3fb retained source time 18:12:54 SAST and first receipt time 18:13:56. The duplicate and older point left the latest position unchanged. The map switched to Stale at five minutes. After completion and restart, the map showed Archived and DEMO-101 was available again.
+
+All 49 isolated MariaDB checks passed, including refusal of reads on loss of the writer. The full script run passed 512 tests before the final receipt adjustment and new fixture tests. The final focused run passed 73 tests across these five modules, including five new cases for inconsistent recovery data.
+
+The initial equipment test stalled when the holder comparison omitted the roster prefix. Correcting the mapping restored the signed workflow. An inspection test then exposed an exact-case comparison on replay. New receipts retain the original UUID spelling and comparisons accept either case. The first focused run passed 72 of 73 before that comparison was fixed. A browser reload during preview startup showed Trips unavailable. Signing in again after startup recovered the saved trip.
+
+Codex operated the simulated roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.

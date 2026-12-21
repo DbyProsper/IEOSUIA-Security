@@ -52,15 +52,23 @@ function visitStore({postRows,path},visits,receipts) {
     const apply=({at,key,signature,id,registration,event})=>{
       const prior=visits.get(id),step=transitions[event.kind];
       const gate=posts.find(p=>p.link && site+'-'+p.link===event.gateId);
-      if(!gate || !uuid.test(key) || receipts.has(key) || !uuid.test(event.requestId) ||
+      const fields=['requestId','by','actor','gateId','post','at','version','state','kind'];
+      if(event.kind==='deny') fields.push('denial');
+      // Older records have only the transition. Preserve them without inventing confirmations.
+      if(step?.confirmation && event[step.confirmation]===true) fields.push(step.confirmation);
+      if(Object.keys(event).some(k=>!fields.includes(k)) ||
+         !gate || !uuid.test(key) || receipts.has(key.toLowerCase()) || !uuid.test(event.requestId) ||
          !/^[a-f0-9]{64}$/.test(signature) || event.at!==at || event.post!==gate.name ||
          !id.startsWith('VIS-'+org+'-'+event.gateId+'-') || event.version!==(prior?.version??0)+1)
         throw new Error('Invalid visit event');
       if(prior) {
-        if(registration || prior.gateId!==event.gateId || !step?.from.includes(prior.state) ||
+        const expired=Date.parse(at)>=Date.parse(prior.until);
+        if((expired && !['deny','exit'].includes(event.kind)) || (!expired && event.denial==='Visit expired') ||
+           registration || prior.gateId!==event.gateId || !step?.from.includes(prior.state) ||
            event.state!==step.to || (event.kind==='deny' && !choices.denials.includes(event.denial)))
           throw new Error('Invalid visit transition');
       } else if(event.kind!=='expect' || event.state!=='Expected' || registration?.consent!==true ||
+          Object.keys(registration).some(k=>!['type','alias','reason','vehicle','consent','until'].includes(k)) ||
           !choices.aliases.includes(registration.alias) || !choices.types.includes(registration.type) ||
           !choices.vehicles.includes(registration.vehicle) || !choices.reasons.includes(registration.reason) ||
           !choices.durations.includes((Date.parse(registration.until)-Date.parse(at))/3600000))
@@ -69,7 +77,7 @@ function visitStore({postRows,path},visits,receipts) {
       const {actor,gateId,kind,state,requestId,version}=event;
       visits.set(id,{...record,version,state,history:[...record.history,event],
         ...(kind==='deny'?{denial:event.denial}:{})});
-      receipts.set(key,{signature,receipt:{id,key,actor,gateId,org,kind,state,requestId,version}});
+      receipts.set(key.toLowerCase(),{signature,receipt:{id,key,actor,gateId,org,kind,state,requestId,version}});
     };
     stores.set(org+'/'+(site-1),siteJournal(journalTarget(path,'.visitors-'+org+'-'+site+'.jsonl'),org,site,apply,'visitors'));
   }
@@ -138,7 +146,7 @@ export function visitorsPreview(shift,readForm,clock,scope) {
     if (kind!=='expect' && !scoped(row)) return deny();
     const signature=createHash('sha256').update(JSON.stringify([company,actor.id,gateId,
       Object.keys(body).filter(k=>k!=='shiftId').sort().map(k=>[k,body[k]])])).digest('hex');
-    const prior=receipts.get(key);
+    const prior=receipts.get(scope?key.toLowerCase():key);
     if (prior) return prior.signature===signature ? result(prior.receipt,true) : conflict();
     let next;
     if (kind==='expect') {
@@ -168,10 +176,12 @@ export function visitorsPreview(shift,readForm,clock,scope) {
       version:next.version,state:next.state,kind};
     if (kind==='deny') event.denial=denial;
     if(store) {
+      const confirmation=transitions[kind]?.confirmation;
+      if(confirmation) event[confirmation]=true;
       const registration=kind==='expect'?{type,alias,reason,vehicle,consent,until:next.until}:undefined;
       if(!await store({at,key,signature,id:next.id,event,registration}))
         return fail(503,'Save unconfirmed. Check the post register.');
-      return result(receipts.get(key).receipt);
+      return result(receipts.get(key.toLowerCase()).receipt);
     }
     next.history=[...next.history,event];
     const receipt={requestId,id:next.id,version:next.version,state:next.state};

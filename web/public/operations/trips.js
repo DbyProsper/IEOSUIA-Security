@@ -180,7 +180,7 @@ export function mountTrips(root,{storageStatus,api,shiftId,sites,escapeText:e,ba
       received=Date.now();
       elapsed=performance.now();
       latency=Math.max(elapsed-start,received-wall);
-      storageStatus?.(root,response.receipt?(response.replay?'Recovered':'Saved'):'local demo',response.receipt?.requestId);
+      storageStatus?.(root,response.receipt?(response.replay?'Recovered':'Saved'):'Ready',response.receipt?.requestId);
       pending=null;
       planning=false;
       if (h) selected=h.id;

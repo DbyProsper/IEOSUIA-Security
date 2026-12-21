@@ -22,6 +22,23 @@ function routeSites(site,org,branch,now) {
   return stops;
 }
 
+// Replay depends on the original trip state. Fleet availability can change later.
+function tripActions(t) {
+  if(t.state==='Planned') return ['start','cancel'];
+  if(t.state!=='Started') return [];
+  const choices=['complete','cancel'];
+  if (t.consent && t.history.length<98) {
+    if (t.revoked) choices.push('import');
+    else if (t.pending) choices.push('retry','revoke');
+    else {
+      choices.push('import',...(t.latest?['duplicate','older']:[]));
+      if (t.history.length<97) choices.push('timeout'); // Reserve room to retry.
+      choices.push('invalid','revoke');
+    }
+  }
+  return choices;
+}
+
 // Replay only local exercise inputs. Recreate simulated packets with a fresh
 // process key, preserving source IDs and time without storing signing material.
 function tripStore(site,org,owner,reservations) {
@@ -32,12 +49,14 @@ function tripStore(site,org,owner,reservations) {
     let trip,outcome=past[b.kind];
     if(b.kind==='plan') {
       const id='TR-'+(site?org+'-':'')+String(trips.size+1).padStart(3,'0');
-      if(reservations.has(reservation(b.plate))) throw new Error('Reservation conflict');
+      if(typeof b.consent!=='boolean' || b.from===b.to || ![b.from,b.to].every(Number.isSafeInteger) ||
+         reservations.has(reservation(b.plate))) throw new Error('Reservation conflict');
       trip={company:owner,branch,id,plate:b.plate,from:b.from,to:b.to,state:'Planned',version:0,history:[],
         consent:b.consent,device:'sim-'+id,events:[],nextSequence:2,health:'Awaiting feed'};
     } else {
       const prior=trips.get(b.id);
       if(!prior || prior.version!==b.version || prior.branch!==branch ||
+          !tripActions(prior).includes(b.kind) || now<Date.parse(prior.history.at(-1).at) ||
           reservations.get(reservation(prior.plate))!==prior.id) throw new Error('Invalid trip sequence');
       trip={...prior,events:[...prior.events],history:[...prior.history]};
       if(Object.hasOwn(transitions,b.kind)) {
@@ -64,13 +83,13 @@ function tripStore(site,org,owner,reservations) {
     return {trip,event};
   }
   function publish(change,{trip,event}) {
-    if(receipts.has(change.key) || !uuid.test(change.key) || !uuid.test(change.sampleId) ||
+    if(receipts.has(change.key.toLowerCase()) || !uuid.test(change.requestId) || !uuid.test(change.key) || !uuid.test(change.sampleId) ||
        !commands.includes(change.body.kind) || (site && (change.body.org!==org || change.body.branch!==change.branch)))
       throw new Error('Invalid trip entry');
     trips.set(trip.id,trip);
     if(trip.state==='Completed' || trip.state==='Cancelled') reservations.delete(reservation(trip.plate));
     else reservations.set(reservation(trip.plate),trip.id);
-    receipts.set(change.key,{signature:change.signature,receipt:event});
+    receipts.set(change.key.toLowerCase(),{signature:change.signature,receipt:event});
   }
   const append=site && siteJournal(journalTarget(site.path,'.trips-'+org+'.jsonl'),org,'trips',
     change=>publish(change,project(change)),'trip');
@@ -78,7 +97,7 @@ function tripStore(site,org,owner,reservations) {
     if(append) {
       if(!await append(change)) return null;
     } else publish(change,project(change));
-    return receipts.get(change.key).receipt;
+    return receipts.get(change.key.toLowerCase()).receipt;
   }
   return {trips,receipts,save,reservation};
 }
@@ -125,19 +144,8 @@ export function tripsPreview(shift,readForm,clock,fleet,reservations,site) {
     const available=v=>v.state==='Active' && !reservations.has(reservation(v.plate));
     function actions(t) {
       if (!officer) return [];
-      if (t.state==='Planned') return vehicle(t.plate)?.state==='Active'?['start','cancel']:['cancel'];
-      if (t.state!=='Started') return [];
-      const choices=['complete','cancel'];
-      if (t.consent && t.history.length<98) {
-        if (t.revoked) choices.push('import');
-        else if (t.pending) choices.push('retry','revoke');
-        else {
-          choices.push('import',...(t.latest?['duplicate','older']:[]));
-          if (t.history.length<97) choices.push('timeout'); // Reserve room to retry.
-          choices.push('invalid','revoke');
-        }
-      }
-      return choices;
+      if (t.state==='Planned' && vehicle(t.plate)?.state!=='Active') return ['cancel'];
+      return tripActions(t);
     }
     function result(receipt=null,replay=false) {
       const rows=[...trips.values()].filter(visible).reverse().map(t=>({
@@ -163,7 +171,7 @@ export function tripsPreview(shift,readForm,clock,fleet,reservations,site) {
       if (b.from===b.to || typeof b.consent!=='boolean') return invalid();
     } else if (!visible(trip)) return deny();
     const signature=JSON.stringify([actor.company,actor.id,branch,...fields.slice(1).map(k=>b[k])]);
-    const prior=receipts.get(key);
+    const prior=receipts.get(key.toLowerCase());
     if (prior) return signature===prior.signature?result(prior.receipt,true):conflict();
 
     if (plan) {

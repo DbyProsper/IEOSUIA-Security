@@ -28,6 +28,28 @@ function profile(staffing,id,now) {
   return {id,label:actor.label,company:org,manager,sites:scope.map(p=>p.site-1)};
 }
 
+// Check the saved result against the frozen checklist, even if the catalog has since changed.
+function validInspection(record,prior,event) {
+  const {answers,checklist,evidence,actions,state,inspector,site,company,id}=record;
+  if(!answers.length || answers.length!==checklist.items.length ||
+     (prior && (prior.planned!==record.planned || prior.supervisor!==record.supervisor)) ||
+     (prior?.evidence && JSON.stringify(prior.evidence)!==JSON.stringify(evidence))) return false;
+  if(evidence && (evidence.company!==company || evidence.site!==site || evidence.actor!==inspector ||
+     evidence.simulated!==true || evidence.photo!=='DEMO-PHOTO-'+id || evidence.gps!=='DEMO-GPS-'+id)) return false;
+  const manager=['review','verify'].includes(event.kind);
+  if(manager===(event.actor===inspector)) return false;
+  if(['Scheduled','In progress'].includes(state)) return record.score===null && !actions.length;
+  const findings=answers.flatMap((a,i)=>a.outcome==='Finding'?[i]:[]);
+  if(!evidence || answers.some(a=>!['Pass','Finding'].includes(a.outcome)) ||
+     record.score!==Math.round(100*(answers.length-findings.length)/answers.length)) return false;
+  if(state==='Submitted') return !actions.length && !record.review;
+  if(!record.review || !['Reviewed','Remediated'].includes(state) || actions.length!==findings.length) return false;
+  return actions.every((a,i)=>a.index===findings[i] && a.fix===answers[a.index].fix &&
+    a.owner===record.supervisor && date(a.due) && (!a.report || a.report.actor===inspector) &&
+    (!a.resolution || (a.report && a.resolution.actor!==inspector))) &&
+    (state==='Remediated')===(actions.length>0 && actions.every(a=>a.resolution));
+}
+
 function inspectionStore(path,actors,inspections,commands) {
   if (!path) throw new Error('Local inspection journal path required');
   const writers=new Map();
@@ -35,17 +57,17 @@ function inspectionStore(path,actors,inspections,commands) {
     const number=site+1;
     const apply=({at,key,signature,record,event})=>{
       const prior=inspections.get(record.id);
-      if(!uuid.test(key) || commands.has(key) || record.company!==org || record.site!==site ||
+      if(!uuid.test(key) || commands.has(key.toLowerCase()) || record.company!==org || record.site!==site ||
           !record.id.startsWith('INS-'+org+'-'+number+'-') || event.at!==at ||
           event.version!==(prior?.version??0)+1 || event.version!==record.version ||
-          event.state!==record.state || !uuid.test(event.requestId) ||
+          event.state!==record.state || !validInspection(record,prior,event) || !uuid.test(event.requestId) ||
           (prior && (prior.inspector!==record.inspector ||
             JSON.stringify(prior.checklist)!==JSON.stringify(record.checklist))))
         throw new Error('Invalid inspection history');
       const receipt={id:record.id,version:event.version,requestId:event.requestId,
         org,site,actor:event.actor,kind:event.kind,key};
       inspections.set(record.id,{...record,history:[...(prior?.history??[]),event]});
-      commands.set(key,{signature,receipt});
+      commands.set(key.toLowerCase(),{signature,receipt});
     };
     const file=journalTarget(path,'.inspections-'+org+'-'+number+'.jsonl');
     writers.set(org+'/'+site,siteJournal(file,org,number,apply,'inspections'));
@@ -107,7 +129,7 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
     if (kind !== 'schedule' && !scoped(row)) return deny();
     const signature = createHash('sha256').update(JSON.stringify([actor.company,site,actor.id,
       Object.entries(input).sort(([a],[b]) => a.localeCompare(b))])).digest('hex');
-    const prior = commands.get(key);
+    const prior = commands.get(staffing?key.toLowerCase():key);
     if (prior) return signature === prior.signature ? result(prior.receipt,true) : conflict();
     if (commands.size >= 2000) return fail(409,'Demo shift full.');
     const fields = (...names) => exact(input,['kind','id','version',...names]);
@@ -172,7 +194,7 @@ export function inspectionsPreview(shift,readForm,{clock = Date.now,catalog = ap
       // Append the full new version before publishing it. Rebuild history and receipts on restart.
       const {history,...record}=next;
       if(!await writer({at,key,signature,record,event})) return fail(503,'Inspection save unconfirmed. Check the register.');
-      return result(commands.get(key).receipt);
+      return result(commands.get(key.toLowerCase()).receipt);
     }
     next.history = [...next.history,event];
     const receipt = {id:next.id,version:next.version,requestId};

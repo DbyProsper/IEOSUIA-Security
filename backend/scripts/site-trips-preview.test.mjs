@@ -1,3 +1,4 @@
+import {inconsistentFixture} from './site-journal-test-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -47,7 +48,7 @@ async function fixture(t) {
     await call(north,{...plan,consent});
     return (await call(north,action('start',1))).rows[0];
   }
-  return {call,start,begin,tick:ms=>now+=ms,damage:()=>appendFileSync(path+'.trips-A.jsonl','partial')};
+  return {call,start,begin,journal:path+'.trips-A.jsonl',tick:ms=>now+=ms,damage:()=>appendFileSync(path+'.trips-A.jsonl','partial')};
 }
 
 test('SEC-038 branch depots pair only with current scoped site records',async t=>{
@@ -82,7 +83,7 @@ test('SEC-038 delayed delivery retains source identity through two restarts, dup
   assert.equal(first.latest.receivedAt,posted.receipt.at);
   assert.equal(posted.receipt.provider,'Atlas simulator');
   await start();
-  const replay=await call(north,action('retry',3),{key});
+  const replay=await call(north,action('retry',3),{key:key.toUpperCase()});
   assert.equal(replay.replay,true);
   assert.deepEqual(replay.receipt,posted.receipt);
   await call(north,action('import',4),{key,status:409});
@@ -154,5 +155,12 @@ test('SEC-038 damaged trip journal prevents publication and startup',async t=>{
   assert.equal(state.rows[0].telemetry.count,0);
   assert.equal(state.rows[0].version,2);
   assert.ok(state.vehicles.find(v=>v.plate===plan.plate).reserved);
+  await assert.rejects(start,/Preserve the site trip journal/);
+});
+
+test('SEC-038 rejects a telemetry command before trip start',async t=>{
+  const {begin,start,journal}=await fixture(t);
+  await begin();
+  inconsistentFixture(journal,event=>{ event.body.kind='import'; });
   await assert.rejects(start,/Preserve the site trip journal/);
 });

@@ -211,11 +211,11 @@ export function mountInspections(root,{storageStatus,api,shiftId,sites,actors,es
       if (local && (result.org!==actor.company || !result.requestId ||
           result.rows.some(r=>r.company!==actor.company || r.site!==site || (!actor.manager && r.inspector!==actor.id)) ||
           (command && (result.receipt.actor!==actor.id || result.receipt.org!==actor.company ||
-            result.receipt.site!==site || result.receipt.key!==pending.key || result.receipt.kind!==command.kind ||
+            result.receipt.site!==site || result.receipt.key?.toLowerCase()!==pending.key.toLowerCase() || result.receipt.kind!==command.kind ||
             (command.id && result.receipt.id!==command.id) ||
             !result.rows.some(r=>r.id===result.receipt.id && r.version>=result.receipt.version))))) throw new Error();
       snapshot=result;
-      storageStatus?.(root,result.receipt?(result.replay?'Recovered':'Saved'):'local demo',result.receipt?.requestId);
+      storageStatus?.(root,result.receipt?(result.replay?'Recovered':'Saved'):'Ready',result.receipt?.requestId);
       pending=null;
       if (command) {
         selected=result.receipt.id;

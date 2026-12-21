@@ -1,3 +1,4 @@
+import {inconsistentFixture} from './site-journal-test-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -140,6 +141,9 @@ test('SEC-035 concurrent admission and lost exit response recover once, even acr
   const [closed]=retry.rows;
   assert.equal(closed.state,'Exited');
   assert.equal(closed.exitDue,false);
+  assert.equal(closed.history[2].identityChecked,true);
+  assert.equal(closed.history[3].entryConfirmed,true);
+  assert.equal(closed.history[4].departureChecked,true);
   assert.equal(closed.reason,'Maintenance');
   assert.equal(closed.post,'Main gate');
   assert.deepEqual(closed.history.map(e=>e.kind),['expect','arrive','verify','admit','exit']);
@@ -156,5 +160,12 @@ test('SEC-035 controlled fields only, corrupt journal stops publication and rest
   appendFileSync(journal,'incomplete');
   await call({...arrive,id},{status:503});
   assert.equal((await call()).rows[0].state,'Expected');
+  await assert.rejects(start,/Preserve the site visitors journal/);
+});
+
+test('SEC-035 rejects additional guest fields on restore',async t=>{
+  const {prepare,start,journal}=await fixture(t);
+  await prepare();
+  inconsistentFixture(journal,event=>{ event.registration.phone='dummy'; });
   await assert.rejects(start,/Preserve the site visitors journal/);
 });

@@ -54,6 +54,21 @@ function seed(now,org) {
   return ledger;
 }
 
+// Check dates against the original SAST day, even when replaying an older service.
+function validDetails(row,b,today) {
+  const {kind}=b;
+  if(!fields[kind].every(k=>Object.hasOwn(b,k))) return false;
+  if(Object.values(fields).flat().some(k=>Object.hasOwn(b,k) && !fields[kind].includes(k))) return false;
+  if(kind==='register' && !types.includes(b.model)) return false;
+  if ('km' in b && (!mileage(b.km) || b.km<(row?.km??0))) return false;
+  if ('due' in b && (!date(b.due) || b.due<=today || !mileage(b.dueKm) || b.dueKm<=b.km)) return false;
+  if ('licence' in b && (!date(b.licence) || b.licence<=today || b.licence<=(row?.licence??''))) return false;
+  if (kind==='inspect' && (!['Pass','Fail'].includes(b.outcome) || typeof b.photo!=='boolean' ||
+      (b.outcome==='Pass'?(!date(b.expiry) || b.expiry<=today):b.expiry!==null))) return false;
+  if (kind==='hold' && !['Workshop repair','Awaiting parts','Inspection required'].includes(b.reason)) return false;
+  return true;
+}
+
 function project(row,b,branch,owner) {
   const next=row?{...row}:{plate:b.plate,model:b.model,company:owner,branch,expiry:null,outcome:null,hold:null,retired:false,history:[]};
   if ('licence' in b) next.licence=b.licence;
@@ -78,13 +93,17 @@ function fleetStore(org,path,now) {
       return;
     }
     const row=ledger.get(h.plate);
-    if(kind!=='change' || h.at!==at || h.org!==org || !uuid.test(key) || receipts.has(key) ||
+    if(kind!=='change' || h.at!==at || h.org!==org || !uuid.test(key) || receipts.has(key.toLowerCase()) ||
         !Object.hasOwn(fields,h.kind) || (h.kind==='register')!==!row || row?.retired ||
+        !uuid.test(h.requestId) || !validDetails(row,h,sastDay(Date.parse(at))) ||
         (row && row.branch!==h.branch) || h.version!==(row?.version??0)+1) throw new Error('Invalid fleet entry');
     const next=project(row,h,h.branch,org==='B'?'demo-company-b':company);
+    const evidence=h.photo?'SAMPLE-'+(org?org+'-':'')+h.plate+'-'+h.version:undefined;
+    if(h.evidence!==evidence || h.state!==condition(next,sastDay(Date.parse(at))).state)
+      throw new Error('Inconsistent fleet receipt');
     next.history=[...next.history,h];
     ledger.set(h.plate,next);
-    receipts.set(key,{signature,receipt:h});
+    receipts.set(key.toLowerCase(),{signature,receipt:h});
   }
   const save=path?siteJournal(journalTarget(path,'.fleet-'+org+'.jsonl'),org,'fleet',apply,'vehicle'):
     change=>{apply(change);return true;};
@@ -184,23 +203,18 @@ export function vehiclesPreview(shift,readForm,clock,reservations=new Map(),site
     if (manager!==managerial || (kind==='transfer' && !destinations.includes(b.destination))) return denied();
     if (kind!=='register' && !visible(row)) return denied();
     const signature=JSON.stringify([actor.id,branch,...keys.slice(1).map(k=>b[k])]);
-    const prior=receipts.get(key);
+    const prior=receipts.get(key.toLowerCase());
     if (prior) return visible(row) && signature===prior.signature?result(prior.receipt,true):conflict();
 
     if (kind==='register') {
       if (row) return fail(409,'Registration unavailable. Choose another demo number.');
       if (ledger.size>=100) return fail(409,'Training register is full.');
-      if (b.version!==0 || !types.includes(b.model)) return invalid();
+      if (b.version!==0) return invalid();
     } else {
       if (row.branch!==branch) return denied();
       if (row.version!==b.version || !actions(row).includes(kind) || row.version>=100) return conflict();
     }
-    if ('km' in b && (!mileage(b.km) || b.km<(row?.km??0))) return invalid();
-    if ('due' in b && (!date(b.due) || b.due<=today || !mileage(b.dueKm) || b.dueKm<=b.km)) return invalid();
-    if ('licence' in b && (!date(b.licence) || b.licence<=today || b.licence<=(row?.licence??''))) return invalid();
-    if (kind==='inspect' && (!['Pass','Fail'].includes(b.outcome) || typeof b.photo!=='boolean' ||
-        (b.outcome==='Pass'?(!date(b.expiry) || b.expiry<=today):b.expiry!==null))) return invalid();
-    if (kind==='hold' && !['Workshop repair','Awaiting parts','Inspection required'].includes(b.reason)) return invalid();
+    if(!validDetails(row,b,today)) return invalid();
 
     const next=project(row,b,branch,actor.company);
     const source={register:'Fleet record',inspect:'Odometer · inspection',service:'Workshop record',
