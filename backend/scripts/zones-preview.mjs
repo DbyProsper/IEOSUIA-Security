@@ -31,7 +31,7 @@ export function checkZone(zone,reading,now) {
     outcome:outside?'Outside zone':reasons.length?'Uncertain':'Inside zone'};
 }
 
-export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
+export function zonesPreview(shift,readForm,clock,register,managers,atlas,storage) {
   const actors=[...managers,...managers.map(a=>({id:'zone-supervisor-'+a.org,label:'Supervisor · '+a.org,
     org:a.org,role:'supervisor',sites:[...a.sites]}))];
   shift.zoneActors=actors.map(({id,label})=>({id,label}));
@@ -40,7 +40,25 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
     return {site:r.site,org:r.org,anchor,revision:1,version:1,draft:null,
       active:{...anchor,radius:100,version:1,state:'Effective',author:'Demo fixture'},history:[]};
   });
-  const commands=new Map();
+  const commands=new Map(),writers=new Map();
+  const readingFor=(anchor,sample,at)=>{
+    const [north,accuracy,age]=samples[sample];
+    return {lat:anchor.lat+north/(earth*radians),lng:anchor.lng,at:at-age*1000,accuracy};
+  };
+  function apply(org,{receipt,token,fingerprint,version}) {
+    const row=rows.find(s=>s.org===org && s.site===receipt.site);
+    if(!row || receipt.org!==org || receipt.revision!==row.revision+1 || commands.has(token))
+      throw new Error('Invalid geofence history');
+    // Only a fixture name and result are journalled. Rebuild the demo plot on read.
+    const check=receipt.check;
+    if(check) receipt={...receipt,check:{...check,reading:readingFor(row.anchor,check.sample,receipt.at)}};
+    Object.assign(row,receipt.after,{revision:receipt.revision,version});
+    row.history.push(receipt);
+    commands.set(token,{fingerprint,receipt});
+    return receipt;
+  }
+  if(storage) for(const org of ['A','B'])
+    writers.set(org,storage.open(org,'company',e=>apply(org,e),'zones'));
   const handle=async (req,json)=>{
     const requestId=randomUUID();
     const fail=(status,code)=>json(status,{code,requestId});
@@ -68,11 +86,11 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
     if(!exact(body,['op','org','site','revision','shiftId','values']) || !keyPattern.test(key??'') ||
        !Number.isSafeInteger(body.site) || !Number.isSafeInteger(body.revision)) return invalid();
     const {op,values:v,revision}=body;
-    const r=scope.find(s=>s.site===body.site);
+    const row=scope.find(s=>s.site===body.site),r=row && {...row};
     if(body.org!==org || !r || !provider(r).consent) return deny();
     if(!['save','verify','publish','discard','retire','check'].includes(op)) return invalid();
     if(op!=='check' && (op==='verify')!==(role==='supervisor')) return deny();
-    if(body.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
+    if(!storage && body.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     if(op==='save') {
       if(!exact(v,['lat','lng','radius']) || !point(v) || distance(r.anchor,v)>200 ||
          !Number.isInteger(v.radius) || v.radius<10 || v.radius>300) return fail(400,'GEOMETRY');
@@ -80,9 +98,10 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
       if(!exact(v,['sample']) || typeof v.sample!=='string' || !Object.hasOwn(samples,v.sample)) return invalid();
     } else if(v!==null) return invalid();
     const token=[org,id,key].join('/');
-    const fingerprint=JSON.stringify([r.site,revision,op,v?.lat,v?.lng,v?.radius,v?.sample]);
+    const fingerprint=JSON.stringify([body.shiftId,r.site,revision,op,v?.lat,v?.lng,v?.radius,v?.sample]);
     const previous=commands.get(token);
     if(previous) return previous.fingerprint===fingerprint?result(previous.receipt,true):conflict('KEY_CONFLICT');
+    if(body.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     if(r.revision!==revision) return conflict('STALE');
     if(r.history.length>=150) return conflict('FULL');
     const snapshot=()=>({active:r.active,draft:r.draft});
@@ -90,11 +109,10 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
     let check=null,retired=null;
     if(op==='check') {
       if(!r.active) return conflict('NO_ZONE');
-      const [north,accuracy,age]=samples[v.sample];
-      const reading={lat:r.anchor.lat+north/(earth*radians),lng:r.anchor.lng,at:now-age*1000,accuracy};
+      const reading=readingFor(r.anchor,v.sample,now);
       const decision=checkZone(r.active,reading,now);
       if(!decision) return invalid();
-      check={...decision,sample:v.sample,reading,version:r.active.version};
+      check={...decision,sample:v.sample,version:r.active.version};
     } else if(op==='save') {
       if(r.draft?.state==='Verified') return conflict('TRANSITION');
       r.draft={...v,state:'Draft',version:++r.version,author:id};
@@ -112,9 +130,10 @@ export function zonesPreview(shift,readForm,clock,register,managers,atlas) {
     }
     const receipt={requestId,op,actor:id,by:actor.label,at:now,org,site:r.site,revision:++r.revision,
       before,after:snapshot(),retired,check};
-    r.history.push(receipt);
-    commands.set(token,{fingerprint,receipt});
-    return result(receipt);
+    const change={key:requestId,at:now,receipt,token,fingerprint,version:r.version};
+    if(!storage) return result(apply(org,change));
+    if(!await writers.get(org)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    return result(commands.get(token).receipt);
   };
   handle.effective=(org,site)=>{
     if(!register.some(s=>s.org===org && s.site===site && !s.archived) ||

@@ -434,6 +434,126 @@ try {
     assert.equal(current.versions.at(-1).minutes,8);
     assert(!JSON.stringify(await terms({},'client-b')).includes('guardRate'));
   });
+  await check('SEC-009 post links, assignment protection and site scope survive restart',async()=>{
+    const posts=(opts,actor='ops-B')=>request(api+'/posts',actor,opts);
+    const site=(await posts()).sites.find(s=>s.site===4);
+    const common={org:'B',site:4,shiftId,version:site.version};
+    const move={...common,op:'move',values:{postId:site.posts[0].id,buildingId:site.buildings[1].id}};
+    assert.equal((await posts({body:move,expected:409})).code,'IN_USE');
+    const key=randomUUID(),body={...common,op:'post',values:{name:'Test entrance',code:'T-'+site.version,
+      buildingId:site.buildings[0].id,instructions:'Demo only'}};
+    await posts({body,expected:403},'ops-A');
+    const saved=await posts({body,key});
+    const admin='crm-B-company_admin',directory=await posts({},admin);
+    const owner=directory.customers[0],name='Demo annex '+directory.sites.length;
+    const created=await posts({body:{op:'site',org:'B',site:0,shiftId,version:0,
+      values:{name,area:'East',customerId:owner.id,customerVersion:owner.version}}},admin);
+    await restart();
+    const restored=await posts({},admin);
+    assert.equal(restored.sites.find(s=>s.site===created.receipt.site).name,name);
+    const recovered=await posts({body,key});
+    assert(recovered.replay);
+    assert(!recovered.sites.some(s=>s.site===created.receipt.site));
+    assert.deepEqual(recovered.receipt,saved.receipt);
+    assert.deepEqual(recovered.sites[0].posts,saved.sites[0].posts);
+    await posts({body:{...body,shiftId},expected:409});
+  });
+  await check('SEC-010 geofence geometry and outside flags persist across restart',async()=>{
+    const zones=opts=>request(api+'/zones','ops-B',opts);
+    const r=(await zones()).sites[0],key=randomUUID();
+    const base={site:r.site,org:'B',revision:r.revision,shiftId};
+    await zones({body:{...base,op:'save',values:{...r.anchor,radius:0}},expected:400});
+    const body={...base,op:'check',values:{sample:'far'}};
+    const saved=await zones({body,key});
+    assert.equal(saved.receipt.check.outside,true);
+    await restart();
+    const recovered=await zones({body,key});
+    assert(recovered.replay);
+    assert.deepEqual(recovered.receipt,saved.receipt);
+    assert.deepEqual(recovered.sites[0].history[0],saved.receipt);
+    await zones({body,expected:409});
+  });
+  await check('SEC-011 unique staff identity and termination deny new access after restart',async()=>{
+    const staff=opts=>request(api+'/staff','staff-B-hr',opts);
+    const values={person:'DEMO-'+(400+(await staff()).rows.length),name:'Test guard',branch:'North',
+      contract:'Relief',qualification:'Patrol',documents:true};
+    const create={op:'create',org:'B',shiftId,id:null,version:0,values};
+    const {id}=(await staff({body:create})).receipt;
+    const base={org:'B',id,values:{reason:'Demo transition'},shiftId};
+    await staff({body:{...base,op:'activate',version:1}});
+    const key=randomUUID(),body={...base,op:'terminate',version:2};
+    const saved=await staff({body,key});
+    await restart();
+    const restored=await staff({body,key});
+    assert(restored.replay);
+    assert.deepEqual(restored.receipt,saved.receipt);
+    assert.equal((await staff({body:{...create,shiftId},expected:409})).code,'DUPLICATE_PERSON');
+    for(const op of ['device','shift']) {
+      const decision=await staff({body:{...base,shiftId,version:3,op,values:null}});
+      assert.equal(decision.receipt.decision,'Blocked');
+    }
+  });
+  await check('SEC-012 expiry alerts, evidence reviews and dates survive restart',async()=>{
+    const certs=(opts,actor='staff-B-hr')=>request(api+'/certifications',actor,opts);
+    const m=await certs(),r=m.rows[0],training=r.items.find(i=>i.type==='training');
+    assert.equal(training.state,'Expired');
+    assert(training.alert);
+    const item=r.items.find(i=>i.type==='licence');
+    const base={id:r.id,org:'B',shiftId,staffVersion:r.staffVersion,version:r.version,today:m.today};
+    const submit={...base,op:'submit',values:{type:item.type,...item.sample}};
+    await certs({body:submit});
+    await restart();
+    const next=(await certs()).rows[0];
+    assert.deepEqual(next.items.find(i=>i.type==='training').alert,training.alert);
+    const key=randomUUID(),reviewer='review-B-North';
+    const body={...base,shiftId,version:next.version,op:'verify',
+      values:{type:item.type,source:item.sample.source,reason:'Synthetic review'}};
+    await certs({body,expected:403});
+    const verified=await certs({body,key},reviewer);
+    await restart();
+    const restored=await certs({body,key},reviewer);
+    assert(restored.replay);
+    assert.deepEqual(restored.receipt,verified.receipt);
+    assert.equal(restored.rows[0].items.find(i=>i.type==='licence').current.source,item.sample.source);
+  });
+  await check('SEC-013 handset owner, expiry and revocation survive restart and prevent uploads',async()=>{
+    const read=(options,id='supervisor-B')=>request(api+'/devices',id,options);
+    const model=await read(),device='Spare handset B',site=4;
+    const spare=m=>m.rows.find(d=>d.device===device);
+    const primary=m=>m.rows.find(d=>d.device==='Demo handset B');
+    const initial=spare(model);
+    const actor={org:'B',site,device,id:'guard-B'};
+    const command=(d,op)=>({op,device,site,org:'B',version:d.version,shiftId,staffVersion:model.owner.version});
+    if(initial.state==='AVAILABLE') {
+      const pair=await createAppKey(),key=randomUUID();
+      const body={...command(initial,'request'),attestation:'pass'};
+      const headers=await appProof(shiftId,actor,body,key,pair);
+      const requested=spare(await read({body,key,headers},actor.id));
+      const approve={...command(requested,'approve'),guardian:'supervisor-B',days:7};
+      const enrolled=spare(await read({body:approve}));
+      await restart();
+      const restored=spare(await read());
+      assert.equal(restored.expires,enrolled.expires);
+      assert.equal(restored.state,'ENROLLED');
+      const guarded=spare(await read({},actor.id)),activateKey=randomUUID();
+      const activate={...command(guarded,'activate'),challenge:guarded.challenge};
+      const proof=await appProof(shiftId,actor,activate,activateKey,pair);
+      const active=spare(await read({body:activate,key:activateKey,headers:proof},actor.id));
+      assert.equal(active.state,'ACTIVE');
+      await read({body:{...command(active,'revoke'),reason:'Demo withdrawal'}});
+    }
+    const revoked=spare(await read());
+    await restart();
+    const after=await read();
+    assert.equal(primary(after).expires,primary(model).expires);
+    assert.equal(revoked.state,'REVOKED');
+    assert.deepEqual(spare(after),revoked);
+    assert(revoked.history.length>=4 && revoked.history.every(e=>e.owner===model.owner.id && e.expires));
+    const event={id:randomUUID(),seq:1,at:Date.now(),kind:'clock'};
+    const denied=await request(api+'/offline-sync','guard-spare-B',{expected:403,
+      body:{op:'sync',event,site,device,shiftId},key:event.id});
+    assert.equal(denied.code,'DEVICE_REVOKED');
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -445,7 +565,8 @@ try {
     for(const [route,actor] of [['billing-integration','owner-B'],['subscriptions','owner-B'],
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
-      ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager']])
+      ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

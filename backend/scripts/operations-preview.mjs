@@ -25,7 +25,7 @@ import { subscriptionsPreview, subscriptionExample, subscriptionSummary } from '
 import { settingsPreview } from './settings-preview.mjs';
 import { customerExample,customersPreview } from './customers-preview.mjs';
 import { contractsPreview,contractRegister } from './contracts-preview.mjs';
-import { postsPreview,postRegister,operationsManagers } from './posts-preview.mjs';
+import { postsPreview,bindPosts,postRegister,operationsManagers } from './posts-preview.mjs';
 import { staffingPreview } from './staffing-preview.mjs';
 import { schedulePreview } from './schedule-preview.mjs';
 import { mapsPreview,mapsExample } from './maps-preview.mjs';
@@ -436,16 +436,23 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const legacyVisitors = !shift.siteVisitorDemo && visitorsPreview(shift,readForm,drillClock);
   const legacyEquipment = !shift.siteEquipmentDemo && equipmentPreview(shift,readForm,drillClock);
   const staffGroups=staffExample(drillClock());
-  const certifications=certificationsPreview(shift,readForm,drillClock,staffGroups);
-  const staff = staffPreview(shift,readForm,drillClock,staffGroups,certifications.shiftCheck);
+  const certifications=certificationsPreview(shift,readForm,drillClock,staffGroups,undefined,storage);
+  const staff = staffPreview(shift,readForm,drillClock,staffGroups,certifications.shiftCheck,storage);
+  await staff.ready;
+  await certifications.restore();
   const leave = leavePreview(shift,readForm,drillClock,staff,(...args)=>schedule.leaveRoster(...args),
     shift.siteLeaveDemo?staffGroups:undefined,storage);
   const portal = portalExample();
   const directory = customerExample();
   const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory,storage);
   const register = contractRegister(shift,portal,directory);
-  const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register,storage);
   const postRows=postRegister(register);
+  // Visitor and equipment journals belong only to the provisioned shift sites.
+  // Retain their row references while planning sites are restored separately.
+  const shiftPosts=postRows.slice();
+  const postStore=await bindPosts(storage,register,postRows,directory);
+  const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register,storage);
+  postStore.restoreArchives();
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
   const reservations = new Map();
   const registerStore=storage??sosJournal;
@@ -456,7 +463,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const inspections = inspectionsPreview(shift,readForm,shift.siteInspectionDemo
     ? {clock:drillClock,staffing,path:registerStore} : inspectionOptions);
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);
-  const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references);
+  const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references,postStore);
   const billingData=billingExample(portal.contracts);
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts,billingData,storage);
   const accounts = subscriptionExample();
@@ -464,11 +471,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()),undefined,storage);
   const atlas=mapsExample(shift.sites,drillClock());
   const maps = mapsPreview(shift,readForm,drillClock,atlas,storage);
-  const zones=zonesPreview(shift,readForm,drillClock,register,managers,atlas);
+  const zones=zonesPreview(shift,readForm,drillClock,register,managers,atlas,storage);
   const handsets=offlineExample(drillClock());
   const deviceCommands=new Map();
   const devices=devicesPreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive,deviceCommands);
-  bindHandsets(storage,handsets,deviceCommands);
+  await bindHandsets(storage,handsets,deviceCommands,staffGroups);
   const offline = offlinePreview(shift,readForm,drillClock,handsets,staff.handsetActive);
   const policies=privacyExample(drillClock());
   const policyStore=privacyRegister(storage,policies,shift,drillClock);
@@ -509,10 +516,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     sosPreview(shift,readForm,drillClock,alerts.escalated);
   const handleBook=occurrenceBook(shift,drillClock,access);
   const visitors = legacyVisitors || visitorsPreview(shift,readForm,drillClock,{
-    path:registerStore,postRows,staffing,active:staff.handsetActive
+    path:registerStore,postRows:shiftPosts,staffing,active:staff.handsetActive
   });
   const equipment = legacyEquipment || equipmentPreview(shift,readForm,drillClock,{
-    path:registerStore,postRows,staffing,staffGroups
+    path:registerStore,postRows:shiftPosts,staffing,staffGroups
   });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
@@ -557,8 +564,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/billing-integration') return runRegister(()=>billing(request,json));
     if (request.url === api+'/subscriptions') return runRegister(()=>subscriptions(request,json));
     if (request.url === api+'/maps') return runRegister(()=>maps(request,json));
-    if (request.url === api+'/staff') return staff.handle(request,json);
-    if (request.url === api+'/certifications') return certifications.handle(request,json);
+    if (request.url === api+'/staff') return runRegister(()=>staff.handle(request,json));
+    if (request.url === api+'/certifications') return runRegister(()=>certifications.handle(request,json));
     if (request.url === api+'/offline-sync') return runRegister(()=>offline(request,json));
     if (request.url === api+'/devices') return runRegister(()=>devices(request,json));
     if (request.url === api+'/location-policy') return runRegister(()=>privacy(request,json));
@@ -569,7 +576,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/contracts') return runRegister(()=>contracts(request,json));
     if (request.url === api+'/posts') return runRegister(()=>posts(request,json));
     if (request.url === api+'/patrol-routes') return routes.handle(request,json);
-    if (request.url === api+'/staffing') return staffing.handle(request,json);
+    if (request.url === api+'/staffing') return runRegister(()=>staffing.handle(request,json));
     if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
     if (request.url === api+'/shift-swaps') return runRegister(()=>schedule.swaps(request,json));
     if (request.url === api+'/attendance') return runRegister(()=>clockAttendance(request,json));
@@ -738,7 +745,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

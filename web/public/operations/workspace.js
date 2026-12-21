@@ -3,7 +3,8 @@ const databaseRegisters=document.querySelector('meta[name="mariadb-registers"]')
 function storageStatus(root,state,requestId) {
   if(!databaseRegisters || (root && !root.isConnected)) return;
   const badge=document.querySelector('.preview');
-  const persistent=databaseRegisters.includes(document.body.dataset.view);
+  const view=document.body.dataset.view;
+  const persistent=databaseRegisters.includes(view==='devices'?'offline':view);
   badge.classList.toggle('database-register',persistent);
   badge.lastChild.textContent=persistent?'MariaDB · '+state:'Local API · demo';
   badge.classList.toggle('storage-warning',persistent && ['Unconfirmed','Unavailable','Rejected'].includes(state));
@@ -1782,7 +1783,7 @@ async function renderCertifications() {
         certificationProfile=actor;
         selectedGuard=id;
         if(openProfile) staffProfile=actor;
-      });
+      },databaseRegisters?.includes('certifications')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Certification register unavailable. Reload the preview.</p>';
   }
@@ -1798,7 +1799,7 @@ async function renderStaff() {
         const guard=offlineActors.find(a=>a.device===handset && a.role==='guard');
         selectedDevice=handset;
         deviceProfile=queueProfile=guard.id;
-      });
+      },databaseRegisters?.includes('staff')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Guard profiles unavailable. Reload the preview.</p>';
   }
@@ -1814,7 +1815,7 @@ async function renderZones() {
       id=>{
         zoneProfile=id;
         if(postActors?.some(a=>a.id===id)) postProfile=id;
-      },Number(location.hash.split('/')[1]));
+      },Number(location.hash.split('/')[1]),databaseRegisters?.includes('zones')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Geofences unavailable. Reload the preview.</p>';
   }
@@ -1967,7 +1968,7 @@ async function renderPosts() {
         postProfile=id;
         if(staffingActors?.some(a=>a.id===id)) staffingProfile=id;
         if(zoneActors?.some(a=>a.id===id)) zoneProfile=id;
-      },id=>{customerProfile=id;},Number(location.hash.split('/')[1]));
+      },id=>{customerProfile=id;},Number(location.hash.split('/')[1]),databaseRegisters?.includes('posts')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Guard posts unavailable. Reload the preview.</p>';
   }
@@ -2060,7 +2061,7 @@ async function renderDevices() {
         deviceProfile=id;
         selectedDevice=device;
         queueProfile=queue;
-      });
+      },databaseRegisters?.includes('offline')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Register unavailable. Reload the local preview.</p>';
   }

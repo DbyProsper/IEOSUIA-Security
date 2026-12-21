@@ -69,7 +69,7 @@ export function siteDetails(s,admin,esc) {
       ${s.history.map(event).join('')||'<p>No changes recorded.</p>'}</details>`;
 }
 
-export function mountPosts(root,actors,shiftId,esc,initial,remember,selectCustomer,requestedSite) {
+export function mountPosts(root,actors,shiftId,esc,initial,remember,selectCustomer,requestedSite,storageStatus) {
   if(!document.querySelector('#posts-style')) {
     const link=document.createElement('link');
     link.id='posts-style';
@@ -79,7 +79,7 @@ export function mountPosts(root,actors,shiftId,esc,initial,remember,selectCustom
   }
   root.innerHTML=`<div class="gp-row gp-profiles"><label>Demo profile<select id="gp-profile">
       ${actors.map(a=>option(esc(a.id),esc(a.label))).join('')}</select></label>
-      <button id="gp-refresh">Refresh</button><small>Fictional data · Resets on restart</small></div>
+      <button id="gp-refresh">Refresh</button><small>Fictional data · ${storageStatus?'Saved by company':'Resets on restart'}</small></div>
     <p role="status" tabindex="-1"></p><div id="gp-body"></div>`;
   const $=q=>root.querySelector(q);
   const profile=$('#gp-profile'),refresh=$('#gp-refresh'),status=$('[role=status]'),body=$('#gp-body');
@@ -161,10 +161,13 @@ export function mountPosts(root,actors,shiftId,esc,initial,remember,selectCustom
       const out=await res.json();
       if(signal.aborted) return;
       if(!res.ok) {
+        storageStatus?.(root,data?'Unconfirmed':'Unavailable');
         if(!['DUPLICATE','INVALID_COMMAND'].includes(out.code)) body.replaceChildren();
         return message(errors[out.code]??'Change unavailable. Refresh and check the site.',true);
       }
       if(out.actor!==actor || out.shiftId!==shiftId) return message(errors.SHIFT_CHANGED,true);
+      if(data && (out.receipt?.version!==data.version+1 || out.receipt.actor!==actor)) throw Error();
+      storageStatus?.(root,data?(out.replay?'Recovered':'Saved'):'local demo',out.receipt?.requestId);
       model=out;
       remember(actor);
       if(data) selected=out.receipt.site;
@@ -172,6 +175,7 @@ export function mountPosts(root,actors,shiftId,esc,initial,remember,selectCustom
       message(data?'Saved · '+current.name+' · v'+current.version:'');
     } catch {
       if(!signal.aborted) {
+        storageStatus?.(root,data?'Unconfirmed':'Unavailable');
         body.replaceChildren();
         message('Refresh to check the latest state before continuing.',true);
       }

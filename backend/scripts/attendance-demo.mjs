@@ -62,10 +62,13 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
         return data;
       }
       const initial=await call('staffing'),s=initial.sites[0];
+      if(storage && (!s || !s.posts.length)) continue;
       const base={shiftId:initial.shiftId,org,site:s.site};
       if(plannedSlot!=='day') {
+        const post=s.posts[plannedSlot==='evening'?1:0];
+        if(storage && !post) continue;
         const saved=await call('staffing',{...base,version:s.version,op:'save',values:{
-          postId:s.posts[plannedSlot==='evening'?1:0].id,from:date,until:date,slot:plannedSlot,skill:'Patrol',minimum:1,
+          postId:post.id,from:date,until:date,slot:plannedSlot,skill:'Patrol',minimum:1,
           days:[0,1,2,3,4,5,6],replaces:null}});
         const draft=saved.sites[0];
         await call('staffing',{...base,version:draft.version,op:'activate',
@@ -76,8 +79,17 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
         day=(await call('schedule',{...base,date,op,values,version:day.version})).sites[0].days[0];
       };
       const requirement=day.requirements.find(r=>r.slot===plannedSlot && r.skill==='Patrol');
-      await apply('assign',{requirement:requirement.id,guard:org+'-0001'});
-      if(storage && requirement.minimum===2) await apply('assign',{requirement:requirement.id,guard:'A-0003'});
+      // A restored termination or licence with a later start date can rule
+      // out a demo guard, especially on the historical analytics day.
+      // Keep those gaps instead of inventing cover or failing startup.
+      if(storage && !requirement) continue;
+      const fixtures=[org+'-0001'];
+      if(storage && org==='A' && requirement.minimum===2) fixtures.push('A-0003');
+      for(const guard of fixtures) {
+        if(storage && !requirement.guards.some(g=>g.id===guard && !g.reason)) continue;
+        await apply('assign',{requirement:requirement.id,guard});
+      }
+      if(storage && !day.assignments.length) continue;
       await apply('propose',{});
       await apply('publish',{reason:day.missing?'Attendance demo covers one guard only':''});
     }

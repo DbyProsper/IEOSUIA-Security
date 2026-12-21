@@ -42,6 +42,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-005 Company settings](http://127.0.0.1:53400/#settings) | Change the report heading as Company owner · A | Check change history, then switch to Company B and compare |
 | [SEC-007 Customers](http://127.0.0.1:53400/#customers) | Edit a fictional contact and save the consent selection | Refresh and compare the contact, eligibility and change history |
 | [SEC-008 Contracts](http://127.0.0.1:53400/#contracts) | Amend SVC-201 as Account manager · A, save and submit | As Company admin · A approve the demo version. Compare the effective dates and acknowledgement targets |
+| [SEC-009 Guard posts](http://127.0.0.1:53400/#posts) | Add a building at Northbank and save a draft post in it | Refresh and check the building, instructions and post code together |
+| [SEC-010 Geofences](http://127.0.0.1:53400/#zones) | Check the far sample and save a 125 m draft | Check that the active 100 m boundary still flags the 160 m sample |
+| [SEC-011 Guard profiles](http://127.0.0.1:53400/#staff) | Add a fictional applicant with a unique DEMO reference | Refresh and compare the staff ID and history. Termination is permanent in this demo |
+| [SEC-012 Licences & training](http://127.0.0.1:53400/#certifications) | As HR · A submit Guard 12's licence renewal | As Supervisor · A · North verify the sample and compare shift eligibility |
+| [SEC-013 Device enrollment](http://127.0.0.1:53400/#devices) | As Guard · A request the spare handset, then approve as Supervisor · A | Activate as the guard in this browser. Revocation blocks this handset across restarts |
 
 ## Running locally
 
@@ -49,7 +54,7 @@ From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
 
-Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 52. Both databases on DELL have already been upgraded. Keep the existing data directory.
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 60. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -66,7 +71,15 @@ Each InnoDB transaction advances one company and register version with a compare
 
 On startup, replay verifies sequence, metadata, SHA-256 links, head and domain transitions. The app serializes register operations, checks the database lock and heads before reads, and publishes changes after commit. An ambiguous failure stops further register access until restart. No write falls back to files. Hash links detect accidental damage within the local trust boundary. A database administrator could still rewrite history. Each stream is limited to 4 MiB. There is no production retention, failover or backup certification.
 
-The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior, including staffing and site fixtures. Restoring a register does not restore changes made to those fixtures. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior, including staffing templates and schedules. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+
+## SEC-009 through SEC-013 storage boundaries
+
+- The first database launch records the demo buildings, post IDs, guard identities and document dates. Earlier unsaved in-memory edits cannot be recovered. New sites load before their contracts. The preview applies final archive flags after replaying the contracts.
+- Geofences store boundary versions, reviews, decisions and fictional sample names. The plot reconstructs the sample reading. Current site access and map consent still gate the history.
+- Employment transitions and eligibility checks retain their original receipts. A new assignment uses the current employment and credential rules. The startup planner leaves gaps when a demo guard is ineligible for the date.
+- The licence register saves submissions, decisions, shift checks and expiry reminders. The daily check uses SAST and retains the same reminder per credential and state. New staff do not receive fixture credentials on restart.
+- Device enrollment and SEC-047 share the same company history. The first upgrade pins previously unsaved demo handset expiries and preserves existing recorded dates. The app restores owners, guardians, public keys, state and receipts. Browser private keys stay local to the browser. A pending activation gets a fresh challenge after restart.
 
 ## SEC-039 through SEC-043 storage boundaries
 
@@ -120,3 +133,21 @@ Codex implemented and tested each checkpoint in order on DELL. Each in-app brows
 The first regression run passed 504 of 506 tests. Profile key reuse incorrectly masked a duplicate reference and an incorrect shift returned a key conflict. After correcting both and extending the database checks, all 506 script tests and all 24 MariaDB checks passed. The latter include simulated restore failure, exact retries, version boundaries and loss of the writer connection. The main database migration verified 52 streams. All five screens showed MariaDB in the main workspace with the original demo records.
 
 The live scoped Project Manager helper was unavailable here. Independent review and original runtime acceptance remain pending. This checkpoint integrates the existing local Node preview. It does not mark the production NestJS modules or source acceptance criteria complete.
+
+## SEC-009 through SEC-013 verification on 21 December 2026
+
+Codex implemented and tested these changes locally on DELL. Each in-app browser check used the isolated check database and a web server restart before work moved to the next module.
+
+1. SEC-009 restored post AX09 under DELL Annex with its original instructions.
+2. SEC-010 restored the 125 m draft alongside the effective 100 m radius and retained the outside flag on the 160 m sample.
+3. SEC-011 retained A-0008 and its termination history. Both the new shift and device checks returned blocked.
+4. SEC-012 kept Guard 12 blocked during renewal. The supervisor demo profile verified the sample. The licence dates, review history and eligibility survived restart.
+5. SEC-013 restored a pending enrollment, then retained the owner, seven-day expiry and four transitions after activation and revocation. Uploads remained blocked.
+
+The first device screen showed Local API despite a successful save. Mapping it to the shared offline register corrected the badge. Some browser assertions timed out on hidden options and collapsed text. The visible directory buttons and receipts confirmed the changes without repeating the submissions.
+
+Integration tests exposed a startup assignment before the renewed licence became valid, a writer lock unavailable on rapid restart and an attempt to open operational visitor storage for a new planning site. The planner now respects date-specific eligibility, clean shutdown explicitly releases the writer lock and visitor and equipment storage stays scoped to the original shift sites. The final MariaDB run passed all 29 checks, including a rejected protected upload after revocation and unavailable reads on all five registers after connection loss.
+
+All 506 script tests passed. The main DELL migration verified 60 streams. All five pages displayed their own records and the MariaDB badge in the in-app browser.
+
+Codex used both guard and supervisor demo roles for workflow testing. The private Project Manager helper was unavailable on DELL. Distinct independent review and original runtime acceptance remain pending.

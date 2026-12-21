@@ -17,7 +17,7 @@ const time=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'
 const stamp=ms=>ms?time.format(ms):'—';
 const tag=s=>`<span class="dv-tag" data-state="${s}">${states[s]}</span>`;
 
-export function mountDevices(root,actors,shiftId,sites,esc,initial,selected,remember) {
+export function mountDevices(root,actors,shiftId,sites,esc,initial,selected,remember,storageStatus) {
   if(!document.querySelector('#dv-style')) {
     const link=document.createElement('link');
     link.id='dv-style';
@@ -51,7 +51,7 @@ export function mountDevices(root,actors,shiftId,sites,esc,initial,selected,reme
       ENROLLED:can('activate')?'Activate in the browser that made this request.':'The guard must activate this handset in the original browser.',
       ACTIVE:'Use the offline queue to capture and sync a sample event.',
       LOST:'Access is blocked. A supervisor or company admin can complete revocation.',
-      REVOKED:'Access is permanently blocked for this demo shift. Earlier receipts remain with the supervisor.',
+      REVOKED:'Access is blocked for this handset. Earlier receipts remain with the supervisor.',
       EXPIRED:'The access window has closed. Uploads are blocked.'})[row.state];
     return `<h3>${row.blocked?'Uploads blocked':'Uploads enabled'}</h3><p>${hint}</p>
       <div class="dv-actions">${can('activate')?button('activate'):''}
@@ -114,11 +114,13 @@ export function mountDevices(root,actors,shiftId,sites,esc,initial,selected,reme
       if(data.shiftId!==shiftId || data.org!==actor.org || data.actor!==actor.id || (op && !data.receipt))
         throw new Error('SHIFT_CHANGED');
       if(!root.isConnected) return;
+      storageStatus?.(root,op?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       model=data;
       draw();
       if(op) status(messages[op]);
     } catch(error) {
       if(!root.isConnected) return;
+      storageStatus?.(root,op?'Unconfirmed':'Unavailable');
       status(errors[error.message]??'Unable to confirm. Refresh and check device history before retrying.',true);
       if(error.message!=='ATTESTATION') main.replaceChildren();
     } finally {
@@ -139,7 +141,7 @@ export function mountDevices(root,actors,shiftId,sites,esc,initial,selected,reme
     if(!['lost','reject','revoke'].includes(op)) return;
     const controls=find('#dv-controls');
     controls.innerHTML=`<form><h3>${verbs[op]}</h3><p>${op==='reject'?'The guard will need to submit another request.':
-      'Uploads stop immediately for the rest of this demo shift.'}</p>
+      storageStatus?'Uploads stop immediately and stay blocked after a restart.':'Uploads stop immediately for the rest of this demo shift.'}</p>
       <label>Demo reason<input required maxlength="120" pattern=".*\\S.*" autocomplete="off"></label>
       <div class="dv-actions"><button type="submit" class="dv-danger">${op==='lost'?'Confirm loss':op==='reject'?'Confirm rejection':'Confirm revocation'}</button>
       <button type="button" data-op="cancel">Cancel</button></div></form>`;

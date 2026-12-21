@@ -11,7 +11,7 @@ const fmt=d=>date.format(new Date(d));
 const tag=state=>`<span class="ct-tag" data-state="${state}">${state}</span>`;
 const decision=c=>tag(c.allowed?'Eligible':'Blocked');
 
-export function mountCertifications(root,actors,shiftId,esc,initial,selected,remember) {
+export function mountCertifications(root,actors,shiftId,esc,initial,selected,remember,storageStatus) {
   if(!document.querySelector('#ct-style')) {
     const css=document.createElement('link');
     css.id='ct-style';
@@ -41,7 +41,7 @@ export function mountCertifications(root,actors,shiftId,esc,initial,selected,rem
         ${h.check?`<p>${fmt(h.check.date)} · ${model.shifts[h.check.slot]} · ${esc(h.check.reasons.join(', ')||'Requirements met')}</p>`:
           evidence(source)}
         ${h.reason?`<p>${esc(h.reason)}</p>`:''}<small>${h.requestId}</small></details>`;
-    }).join('')||'<p>No changes in this session.</p>'}</section>`;
+    }).join('')||'<p>No changes recorded.</p>'}</section>`;
   }
   function item(i) {
     const {type,label,required,current:c,pending:p,state,alert}=i;
@@ -134,6 +134,7 @@ export function mountCertifications(root,actors,shiftId,esc,initial,selected,rem
       if(!root.isConnected) return;
       if(!res.ok || data.shiftId!==shiftId || data.actor!==actor || (command && data.receipt?.op!==command.op))
         throw new Error(data.code);
+      storageStatus?.(root,command?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       model=data;
       selected=undefined;
       lastCheck=data.receipt?.check;
@@ -148,6 +149,7 @@ export function mountCertifications(root,actors,shiftId,esc,initial,selected,rem
       }
     } catch(e) {
       if(!root.isConnected) return;
+      storageStatus?.(root,command?'Unconfirmed':'Unavailable');
       work.replaceChildren();
       status.className='ct-error';
       status.textContent=errors[e.message]??'Refresh the register and check history before trying again.';

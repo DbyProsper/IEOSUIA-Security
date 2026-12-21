@@ -66,7 +66,7 @@ function history(s,esc) {
     }).join('')||'<p>Checks and boundary changes will appear here.</p>'}</section>`;
 }
 
-export function mountZones(root,actors,shiftId,esc,initial,remember,requested) {
+export function mountZones(root,actors,shiftId,esc,initial,remember,requested,storageStatus) {
   if(!document.querySelector('#zones-style')) {
     const link=document.createElement('link');
     link.id='zones-style';
@@ -182,18 +182,21 @@ export function mountZones(root,actors,shiftId,esc,initial,remember,requested) {
       const out=await res.json();
       if(signal.aborted) return;
       if(!res.ok) {
+        storageStatus?.(root,op?'Unconfirmed':'Unavailable');
         if(out.code!=='GEOMETRY') {body.replaceChildren();site.replaceChildren();model=null;}
         notice(errors[out.code]??'Change unavailable. Refresh the zone.',true);
         status.focus();
         return;
       }
       if(out.actor!==actor || out.shiftId!==shiftId) throw new Error();
+      storageStatus?.(root,op?(out.replay?'Recovered':'Saved'):'local demo',out.receipt?.requestId);
       model=out;
       remember(actor);
       render();
       notice(op && op!=='check'?titles[op]+' · '+s.name:'');
     } catch {
       if(!signal.aborted) {
+        storageStatus?.(root,op?'Unconfirmed':'Unavailable');
         body.replaceChildren();site.replaceChildren();model=null;
         notice('Refresh to check the latest zone and history.',true);
       }

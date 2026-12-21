@@ -34,9 +34,58 @@ export function operationsManagers() {
 
 export const postRegister=register=>register.map(seed);
 
+// Restore created sites before contract replay. Archive revisions follow all contract edits.
+export async function bindPosts(storage,register,rows,directory) {
+  const commands=new Map(),writers=new Map(),archives=[];
+  const archive=r=>{ r.archived=true; r.revision++; };
+  let replaying=true;
+  function apply(org,{kind,initial,token,hash,receipt}) {
+    if(kind==='seed') {
+      for(const row of initial) {
+        const base=rows.find(r=>r.org===org && r.site===row.site);
+        if(!base || row.org!==org) throw Error('Invalid initial site');
+        Object.assign(base,row);
+      }
+      return;
+    }
+    const {op,site,version,after}=receipt;
+    let s=rows.find(r=>r.org===org && r.site===site);
+    if(receipt.org!==org || commands.has(token) || version!==(s?.version??0)+1 ||
+       (!s)!==(op==='site')) throw Error('Invalid site history');
+    if(op==='site') {
+      const {name,area,customerId,number}=after;
+      if(!directory.find(g=>g.org===org).rows.some(c=>c.id===customerId)) throw Error('Site owner missing');
+      register.push({site,org,name,number,customerId,contract:null,revision:1,draft:null,history:[]});
+      s={site,org,area,state:'Draft',buildings:[],posts:[],history:[]};
+      rows.push(s);
+    } else if(op==='building') s.buildings.push(after);
+    else if(op==='siteState') {
+      s.state=after.state;
+      if(s.state==='Archived') {
+        const r=register.find(r=>r.org===org && r.site===site);
+        if(replaying) archives.push(r);
+        else archive(r);
+      }
+    } else {
+      const index=s.posts.findIndex(p=>p.id===after.id);
+      if(!s.buildings.some(b=>b.id===after.buildingId) || (index<0)!==(op==='post'))
+        throw Error('Invalid post link');
+      if(index<0) s.posts.push(after);
+      else s.posts[index]=after;
+    }
+    s.version=version;
+    s.history.push(receipt);
+    commands.set(token,{hash,receipt});
+  }
+  if(storage) for(const {org} of directory)
+    writers.set(org,await storage.openSeeded(org,'posts',rows.filter(r=>r.org===org),e=>apply(org,e)));
+  replaying=false;
+  return {commands,apply,writers,restoreArchives:()=>archives.forEach(archive)};
+}
+
 export function postsPreview(shift,readForm,clock,register,directory,managers=operationsManagers(),
-    rows=postRegister(register),staffingReference=()=>false) {
-  const commands=new Map();
+    rows=postRegister(register),staffingReference=()=>false,store) {
+  const ready=store??bindPosts(null,register,rows,directory);
   const actors=directory.flatMap(g=>[
     ...g.actors.filter(a=>a.role==='company_admin'),
     ...managers.filter(a=>a.org===g.org)
@@ -49,6 +98,7 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
     if(!['GET','POST'].includes(req.method)) return fail(405,'METHOD_UNAVAILABLE');
     const form=req.method==='POST' && await readForm(req,2048);
     if(form?.error) return fail(form.status,'INVALID_COMMAND');
+    const {commands,apply,writers}=await ready;
     const actor=actors.find(a=>a.id===req.headers['x-demo-actor']);
     if(!actor || actor.revoked) return deny();
     const {id,org,role}=actor,admin=role==='company_admin';
@@ -100,14 +150,15 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
       !Number.isSafeInteger(b.version) || !Number.isSafeInteger(b.site)) return invalid();
     const {op,values:v}=b,create=op==='site';
     if(org!==b.org || (!admin && (create || op==='siteState'))) return deny();
-    if(b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     if(create && (b.site!==0 || b.version!==0)) return invalid();
     let s=rows.find(x=>x.site===b.site && visible(x));
     if(!create && !s) return deny();
-    const token=[org,id,key].join('/');
-    const hash=JSON.stringify([op,b.site,b.version,...keys[op].map(k=>v[k])]);
+    const token=[org,id,key.toLowerCase()].join('/');
+    const hash=JSON.stringify([b.shiftId,op,b.site,b.version,...keys[op].map(k=>v[k])]);
     const prior=commands.get(token);
-    if(prior) return hash===prior.hash?result(prior.receipt,true):conflict('KEY_CONFLICT');
+    if(prior?.hash===hash) return result(prior.receipt,true);
+    if(b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
+    if(prior) return conflict('KEY_CONFLICT');
     if(!create && b.version!==s.version) return conflict('STALE');
     if(s?.state==='Archived') return conflict('ARCHIVED');
     if(s?.history.length>=100) return conflict('FULL');
@@ -123,15 +174,12 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
       if(local.some(x=>sameName(record(x).name,v.name))) return conflict('DUPLICATE');
       const site=(org==='A'?100:200)+local.length+1;
       const number='SVC-'+(200+site);
-      register.push({site,org,name:v.name,number,customerId:owner.id,contract:null,revision:1,draft:null,history:[]});
-      s={site,org,area:v.area,state:'Draft',buildings:[],posts:[],version:0,history:[]};
-      rows.push(s);
+      s={site,version:0,state:'Draft'};
       after={name:v.name,area:v.area,customerId:owner.id,number,state:s.state};
     } else if(op==='building') {
       if(s.buildings.length>=20) return conflict('FULL');
       if(s.buildings.some(x=>sameName(x.name,v.name))) return conflict('DUPLICATE');
       after=building(v.name);
-      s.buildings.push(after);
     } else if(op==='post') {
       if(!s.buildings.some(x=>x.id===v.buildingId)) return deny();
       if(typeof v.code!=='string' || !/^[a-zA-Z0-9][a-zA-Z0-9-]{1,15}$/.test(v.code) ||
@@ -140,7 +188,6 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
       if(s.posts.length>=40) return conflict('FULL');
       if(s.posts.some(p=>sameName(p.code,v.code))) return conflict('DUPLICATE');
       after=newPost(v.buildingId,v.code.toUpperCase(),v.name,v.instructions.trim());
-      s.posts.push(after);
     } else if(op==='siteState') {
       if(!transitions[s.state].includes(v.state)) return conflict('TRANSITION');
       const r=record(s);
@@ -149,12 +196,9 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
       if(v.state==='Archived') {
         if(s.posts.some(p=>p.state!=='Archived') || r.draft || (r.contract && r.contract.until>=today))
           return conflict('IN_USE');
-        r.archived=true;
-        r.revision++;
       }
       before={state:s.state};
-      s.state=v.state;
-      after={state:s.state};
+      after={state:v.state};
     } else {
       const i=s.posts.findIndex(p=>p.id===v.postId);
       if(i<0) return deny();
@@ -170,11 +214,12 @@ export function postsPreview(shift,readForm,clock,register,directory,managers=op
         after={...before,state:v.state};
       }
       if(links(s,before).length) return conflict('IN_USE');
-      s.posts[i]=after;
     }
-    const receipt={requestId,op,org,actor:id,by:actor.label,site:s.site,at:now,version:++s.version,before,after};
-    s.history.push(receipt);
-    commands.set(token,{hash,receipt});
+    const receipt={requestId,op,org,actor:id,by:actor.label,site:s.site,at:now,version:s.version+1,before,after};
+    const change={kind:'post-change',key:randomUUID(),at:now,receipt,token,hash};
+    if(writers.has(org)) {
+      if(!await writers.get(org)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    } else apply(org,change);
     return result(receipt);
   };
 }

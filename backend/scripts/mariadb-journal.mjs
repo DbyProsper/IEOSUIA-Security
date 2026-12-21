@@ -133,6 +133,17 @@ export async function openJournal(mode,password) {
         requireValid(unstaffed ? s.events?.length===0 : s.events===null);
       }
     },
+    async openSeeded(org,module,initial,apply) {
+      let seeded=false;
+      const write=this.open(org,'company',event=>{
+        requireValid((event.kind==='seed')===!seeded);
+        apply(event);
+        seeded=true;
+      },module);
+      if(!seeded) requireValid(await write({kind:'seed',actor:'fixture',key:randomUUID(),
+        requestId:randomUUID(),at:Date.now(),initial:structuredClone(initial)}));
+      return write;
+    },
     open(org,site,apply,module) {
       const s=streams.get([org,module,site].join('/'));
       requireValid(s && s.events && s.site===site);
@@ -158,6 +169,18 @@ export async function openJournal(mode,password) {
       }).finally(()=>{pending--;});
       return tail;
     },
-    async close() { clearInterval(heartbeat); await tail; await db.end(); }
+    async close() {
+      clearInterval(heartbeat);
+      await tail;
+      // Wait for the server to release our writer lock before a rapid restart.
+      // A lost connection already releases its session locks.
+      const healthy=!failed;
+      failed=true;
+      try {
+        if(healthy) await db.query('SELECT RELEASE_LOCK(DATABASE())');
+      } finally {
+        await db.end();
+      }
+    }
   };
 }

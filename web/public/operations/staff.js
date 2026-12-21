@@ -12,7 +12,7 @@ const button=(op,title,style='')=>`<button type="button" data-op="${op}" class="
 const tag=state=>`<span class="gs-tag" data-state="${state}">${state}</span>`;
 const options=(items,value)=>items.map(x=>`<option ${value===x?'selected':''}>${x}</option>`).join('');
 
-export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuard,openCertifications,openHandset) {
+export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuard,openCertifications,openHandset,storageStatus) {
   if(!document.querySelector('#staff-style')) {
     const link=document.createElement('link');
     link.id='staff-style';
@@ -68,7 +68,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuar
         ${h.policy?`<p>${h.policy.date} · Day shift · ${esc(h.policy.reasons.join(', ')||'Requirements met')}</p>`:''}
         ${h.reason?`<p>${esc(h.reason)}</p>`:''}<small>${h.requestId}</small></details>`;
     }).join('');
-    return `<div class="gs-section"><h3>Profile history (${r.history.length})</h3>${history||'<p>No changes in this session.</p>'}</div>`;
+    return `<div class="gs-section"><h3>Profile history (${r.history.length})</h3>${history||'<p>No changes recorded.</p>'}</div>`;
   }
   function detail() {
     const r=current,panel=find('#gs-detail');
@@ -138,6 +138,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuar
       const data=await res.json();
       if(!root.isConnected) return;
       if(!res.ok) {
+        storageStatus?.(root,op?'Unconfirmed':'Unavailable');
         if(!['DUPLICATE_PERSON','INVALID_COMMAND','DOCUMENTS'].includes(data.code)) {
           model=current=null;
           work.replaceChildren();
@@ -147,6 +148,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuar
         return;
       }
       if(data.actor!==actor || data.shiftId!==shiftId || (op && data.receipt?.op!==op)) throw new Error();
+      storageStatus?.(root,op?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       model=data;
       remember(actor);
       notice();
@@ -165,6 +167,7 @@ export function mountStaff(root,actors,shiftId,esc,initial,remember,selectedGuar
       }
     } catch {
       if(!root.isConnected) return;
+      storageStatus?.(root,op?'Unconfirmed':'Unavailable');
       model=current=null;
       work.replaceChildren();
       notice('Refresh to check the latest record and history before trying again.',true);

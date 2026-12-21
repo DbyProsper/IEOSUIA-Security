@@ -26,7 +26,7 @@ export function certificationActors() {
   ]);
 }
 
-export function certificationsPreview(shift,readForm,clock,groups,actors=certificationActors()) {
+export function certificationsPreview(shift,readForm,clock,groups,actors=certificationActors(),storage) {
   shift.certificationActors=actors.map(({id,label})=>({id,label}));
   const files=new Map(),commands=new Map(),alerts=new Map();
   const start=sast(clock());
@@ -65,23 +65,65 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
 
   // Keep workforce alerts private to this register, separate from SMS and incident dispatch.
   let lastDay;
-  function scan(r,today) {
-    if(r.state==='Terminated') return;
-    for(const [type,{current}] of Object.entries(fileFor(r).items)) {
+  const writers=new Map();
+  function scan(r,today,items=fileFor(r).items) {
+    const found=[];
+    if(r.state==='Terminated') return found;
+    for(const [type,{current}] of Object.entries(items)) {
       const state=status(current,today);
       if(!['Expired','Expiring'].includes(state)) continue;
       const due=state==='Expired'?plus(current.until,1):[current.from,plus(current.until,-reminderDays)].sort()[1];
       const key=[r.org,r.id,type,current.source,state].join('/');
-      if(!alerts.has(key)) alerts.set(key,{id:randomUUID(),org:r.org,guard:r.id,type,state,due,at:clock(),source:current.source});
+      if(!alerts.has(key)) found.push([key,{id:randomUUID(),org:r.org,guard:r.id,type,state,due,at:clock(),source:current.source}]);
     }
+    return found;
+  }
+  function apply(group,{kind,initial,receipt,token,fingerprint,found=[]}) {
+    if(kind==='seed') {
+      for(const [id,file] of initial) files.set(id,file);
+      return;
+    }
+    if(receipt) {
+      const row=group.rows.find(r=>r.id===receipt.id);
+      if(!row || receipt.org!==group.org || commands.has(token)) throw new Error('Invalid certification owner');
+      const file=fileFor(row);
+      if(receipt.version!==file.version+(receipt.check?0:1)) throw new Error('Invalid certification revision');
+      if(!receipt.check) file.items[receipt.type]=receipt.after;
+      file.version=receipt.version;
+      file.history.push(receipt);
+      commands.set(token,{fingerprint,receipt});
+    }
+    for(const [key,alert] of found) {
+      if(alert.org!==group.org || alerts.has(key)) throw new Error('Invalid expiry alert');
+      alerts.set(key,alert);
+    }
+  }
+  async function refresh(today) {
+    if(today===lastDay) return;
+    for(const group of groups) {
+      const found=group.rows.flatMap(r=>scan(r,today));
+      if(!found.length) continue;
+      if(!storage) apply(group,{found});
+      else if(!await writers.get(group.org)({kind:'expiry',actor:'expiry',key:randomUUID(),
+        requestId:randomUUID(),at:clock(),found})) throw new Error('Expiry storage unavailable');
+    }
+    lastDay=today;
+  }
+  async function restore() {
+    if(!storage) return;
+    for(const group of groups) {
+      const initial=group.rows.map(r=>[r.id,fileFor(r)]);
+      writers.set(group.org,await storage.openSeeded(group.org,'certifications',initial,e=>apply(group,e)));
+    }
+    await refresh(sast(clock()));
   }
   function tick() {
     const today=sast(clock());
     if(today===lastDay) return;
-    for(const g of groups) for(const r of g.rows) scan(r,today);
-    lastDay=today;
+    if(storage) return storage.run(null,()=>{},()=>refresh(sast(clock())));
+    return refresh(today);
   }
-  tick();
+  if(!storage) tick();
   function project(r,today,hr) {
     const file=fileFor(r);
     const items=Object.entries(types).map(([type,label])=>{
@@ -112,7 +154,7 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
     if(hr && !group.actors.some(a=>a.id===actor.id && a.org===org && a.role===role && !a.revoked)) return deny();
     const rows=group.rows.filter(r=>r.org===org && (hr || r.branch===actor.branch));
     const today=sast(clock());
-    tick();
+    await refresh(today);
     const result=(receipt=null,replay=false)=>json(200,{requestId,shiftId:shift.shiftId,actor:actor.id,
       org,role,today,reminderDays,shifts,required:policies[org].map(t=>types[t]),
       rows:rows.map(r=>project(r,today,hr)),receipt,replay});
@@ -125,7 +167,7 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
     if(!r || b.org!==org) return deny();
     const {op,values:v}=b,check=op==='check';
     if(!check && hr!==['submit','revoke'].includes(op)) return deny();
-    if(b.shiftId!==shift.shiftId || b.today!==today) return stale();
+    if((!storage && b.shiftId!==shift.shiftId) || b.today!==today) return stale();
     const file=fileFor(r);
     if(check) {
       if(!exact(v,['date','slot']) || !validDate(v.date) || v.date<today || v.date>plus(today,365) ||
@@ -138,14 +180,14 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
           /[\x00-\x1f\x7f]/.test(v.reason)))) return invalid();
     }
     const token=[org,actor.id,role,key].join('/');
-    const fingerprint=JSON.stringify([r.id,b.staffVersion,b.version,today,op,...Object.keys(v).sort().map(k=>[k,v[k]])]);
+    const fingerprint=JSON.stringify([b.shiftId,r.id,b.staffVersion,b.version,today,op,...Object.keys(v).sort().map(k=>[k,v[k]])]);
     const prior=commands.get(token);
     if(prior) {
       if(prior.fingerprint!==fingerprint) return fail(409,'KEY_CONFLICT');
       if(check && (b.version!==file.version || b.staffVersion!==r.version)) return stale();
       return result(prior.receipt,true);
     }
-    if(b.version!==file.version || b.staffVersion!==r.version) return stale();
+    if(b.shiftId!==shift.shiftId || b.version!==file.version || b.staffVersion!==r.version) return stale();
     if(file.history.length>=100 && op!=='revoke') return fail(409,'FULL');
     const receipt={requestId,op,org,id:r.id,staffVersion:r.version,by:actor.label,actor:actor.id,at:clock()};
     if(check) receipt.check=assess(r,v.date,v.slot);
@@ -168,15 +210,14 @@ export function certificationsPreview(shift,readForm,clock,groups,actors=certifi
         }
         delete after.pending;
       }
-      file.items[v.type]=after;
-      file.version++;
       Object.assign(receipt,{type:v.type,before,after,reason:v.reason?.trim()});
-      scan(r,today);
     }
-    receipt.version=file.version;
-    file.history.push(receipt);
-    commands.set(token,{fingerprint,receipt});
+    receipt.version=file.version+(check?0:1);
+    const found=check?[]:scan(r,today,{[v.type]:receipt.after});
+    const change={key:requestId,at:receipt.at,receipt,token,fingerprint,found};
+    if(!storage) apply(group,change);
+    else if(!await writers.get(org)(change)) return fail(503,'STORAGE_UNAVAILABLE');
     return result(receipt);
   }
-  return {handle,shiftCheck,tick,assess};
+  return {handle,shiftCheck,tick,assess,restore};
 }

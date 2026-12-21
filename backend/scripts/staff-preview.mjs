@@ -31,7 +31,7 @@ export function staffExample(now) {
   });
 }
 
-export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),shiftCheck) {
+export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),shiftCheck,storage) {
   shift.staffActors=groups.flatMap(g=>g.actors.map(({id,label})=>({id,label})));
   const member=(org,person)=>groups.find(g=>g.org===org)?.rows.find(r=>r.person===person);
   // These aliases connect the original fixed roster and handset fixtures to demo people only.
@@ -42,6 +42,33 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
   const revisions={north:0,south:0};
   const branchRevision=branch=>revisions[branch];
   const rosterLabel=r=>r.org==='A'?[...roster].find(([,person])=>person===r.person)?.[0]??null:null;
+
+  const writers=new Map();
+  function apply(group,{kind,initial,receipt,token,fingerprint}) {
+    const {rows,commands,org}=group;
+    if(kind==='seed') {
+      rows.splice(0,rows.length,...initial);
+      return;
+    }
+    const {before,after,op}=receipt;
+    let row=rows.find(r=>r.id===after.id);
+    if(after.org!==org || commands.has(token) || (before?row?.version!==before.version:
+      row || member(org,after.person) || after.id!==localId(org,rows.length+1)))
+      throw new Error('Invalid staff history');
+    if(!row) {
+      row={history:[]};
+      rows.push(row);
+    }
+    Object.assign(row,after);
+    if(rosterLabel(row) && ['activate','reinstate','suspend','terminate'].includes(op))
+      revisions[row.branch.toLowerCase()]++;
+    row.history.push(receipt);
+    commands.set(token,{receipt,fingerprint});
+  }
+  const ready=(async()=>{
+    if(storage) for(const group of groups)
+      writers.set(group.org,await storage.openSeeded(group.org,'staff',group.rows,e=>apply(group,e)));
+  })();
 
   async function handle(req,json) {
     const requestId=randomUUID();
@@ -68,7 +95,7 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
        !Number.isSafeInteger(b.version) ||
        !['create','edit','activate','suspend','reinstate','terminate','shift','device'].includes(b.op)) return invalid();
     if(b.org!==org) return deny();
-    if(b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
+    if(!storage && b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     const {op,values:v}=b;
     const create=op==='create',check=op==='shift'||op==='device';
     let row=rows.find(r=>r.id===b.id);
@@ -94,7 +121,7 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
       v.reason.length>120 || /[\x00-\x1f\x7f]/.test(v.reason)) return invalid();
 
     const token=[actorId,actor.role,key].join('/');
-    const fingerprint=JSON.stringify([op,b.id,b.version,...Object.keys(v??{}).sort().map(k=>[k,v[k]])]);
+    const fingerprint=JSON.stringify([b.shiftId,op,b.id,b.version,...Object.keys(v??{}).sort().map(k=>[k,v[k]])]);
     const prior=commands.get(token);
     if(prior) {
       if(prior.fingerprint!==fingerprint) return conflict('KEY_CONFLICT');
@@ -103,15 +130,16 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
       if(op==='shift' && shiftCheck && shiftCheck(row).stamp!==prior.receipt.policy.stamp) return conflict('STALE');
       return result(prior.receipt,true);
     }
+    if(b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     if(!create && row.version!==b.version) return conflict('STALE');
     if(!create && row.history.length>=100 && !['terminate','suspend'].includes(op)) return conflict('FULL');
     const before=create?null:snapshot(row);
+    if(!create) row={...row};
     const at=clock();
     if(create) {
       if(member(org,fields.person)) return conflict('DUPLICATE_PERSON');
       if(rows.length>=50) return conflict('FULL');
       row={...fields,org,id:localId(org,rows.length+1),state:'Applicant',version:0,started:null,ended:null,history:[]};
-      rows.push(row);
     } else if(op==='edit') {
       if(row.state==='Terminated') return conflict('TRANSITION');
       if(row.state==='Active' && !eligible({...row,...fields})) return conflict('DOCUMENTS');
@@ -121,7 +149,6 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
       const state=transitions[row.state][op];
       if(state==='Active' && !eligible({...row,state})) return conflict('DOCUMENTS');
       row.state=state;
-      if(rosterLabel(row)) revisions[row.branch.toLowerCase()]++;
       if(op==='activate') row.started=day(at);
       if(op==='terminate') row.ended=day(at);
     }
@@ -129,9 +156,10 @@ export function staffPreview(shift,readForm,clock,groups=staffExample(clock()),s
     const policy=op==='shift'?shiftCheck?.(row):undefined;
     const receipt={requestId,org,id:row.id,actor:actorId,by:actor.label,at,op,before,after:snapshot(row),policy,
       reason:v?.reason?.trim()??null,decision:check?((policy?.allowed??eligible(row))?'Eligible':'Blocked'):null};
-    row.history.push(receipt);
-    commands.set(token,{receipt,fingerprint});
+    const change={key:requestId,at,receipt,token,fingerprint};
+    if(!storage) apply(group,change);
+    else if(!await writers.get(org)(change)) return fail(503,'STORAGE_UNAVAILABLE');
     return result(receipt);
   }
-  return {handle,rosterActive,branchRevision,handsetActive,rosterLabel};
+  return {handle,ready,rosterActive,branchRevision,handsetActive,rosterLabel};
 }
