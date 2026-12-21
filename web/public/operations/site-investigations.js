@@ -8,7 +8,7 @@ const status=r=>r.state==='Actioned'?'Awaiting review':r.state==='Open'?'Unassig
 const pending=r=>r.tasks.filter(t=>!t.evidence).sort(byDue);
 const byDue=(a,b)=>a.due.localeCompare(b.due);
 
-export function mountSiteInvestigations(root,{api,shiftId,requested,profiles,escapeText:esc,badge,snapshotDate,formatDue}) {
+export function mountSiteInvestigations(root,{api,storageStatus,persistent,shiftId,requested,profiles,escapeText:esc,badge,snapshotDate,formatDue}) {
   const report=requested==='follow-ups' || requested==='investigations/report';
   const storage='investigation-'+shiftId;
   const person=id=>profiles.find(p=>p.id===id);
@@ -44,15 +44,27 @@ export function mountSiteInvestigations(root,{api,shiftId,requested,profiles,esc
   };
   root.querySelector('[data-refresh]').onclick=load;
   async function request(user,body) {
-    const headers={'X-Demo-Actor':user.id};
-    if(body) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':body.commandId});
-    const res=await fetch(api+'/site-investigations',{method:body?'POST':'GET',cache:'no-store',headers,
-      signal:AbortSignal.timeout(8000),body:body?JSON.stringify(body):undefined});
-    const data=await res.json();
-    if(!res.ok) throw Object.assign(new Error(),{status:res.status,code:data.code});
-    if(data.actor!==user.id || data.site!==user.site || data.org!==user.org || data.shiftId!==shiftId ||
-       (body && data.receipt?.commandId!==body.commandId)) throw new Error();
-    return data;
+    const saving=Boolean(body);
+    storageStatus?.(root,saving?'Saving':'Loading');
+    try {
+      const data=await perform();
+      if(actor===user) storageStatus?.(root,saving?'Saved':'Ready',data.receipt?.requestId);
+      return data;
+    } catch(err) {
+      if(actor===user) storageStatus?.(root,err.status<500?'Rejected':saving?'Unconfirmed':'Unavailable');
+      throw err;
+    }
+    async function perform() {
+      const headers={'X-Demo-Actor':user.id};
+      if(body) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':body.commandId});
+      const res=await fetch(api+'/site-investigations',{method:body?'POST':'GET',cache:'no-store',headers,
+        signal:AbortSignal.timeout(8000),body:body?JSON.stringify(body):undefined});
+      const data=await res.json();
+      if(!res.ok) throw Object.assign(new Error(),{status:res.status,code:data.code});
+      if(data.actor!==user.id || data.site!==user.site || data.org!==user.org || data.shiftId!==shiftId ||
+         (body && data.receipt?.commandId!==body.commandId)) throw new Error();
+      return data;
+    }
   }
   async function load() {
     const seq=++sequence;
@@ -156,7 +168,7 @@ export function mountSiteInvestigations(root,{api,shiftId,requested,profiles,esc
           <span class="ic-line"><span class="ic-id">${c.id}</span>${due?deadline(due):badge(status(c))}</span>
           <strong>${esc(c.category)}</strong><small>${due?pending(c).length+' open · '+formatDue(due.due):c.lead?label(c.lead):'Incident · '+c.incidentState}</small></button>`;
       }).join('')||'<p class="ic-blank">No assigned investigations.</p>'}</div></div>
-      <p class="ic-caption">Fictional records only. Deadlines use SAST. Demo resets on restart.</p></aside>
+      <p class="ic-caption">Fictional records only. Deadlines use SAST. ${persistent?'Findings and action history are saved in MariaDB.':'Demo resets on restart.'}</p></aside>
       <div>${r?detail(r):`<section class="panel ic-blank">No matching investigation for this user. ${manager()?'':switchTo('manager-'+actor.org)}</section>`}</div></div>`;
     for(const el of view.querySelectorAll('[data-case]')) el.onclick=()=>{choose(el.dataset.case);draw();view.querySelector('article').focus();};
     for(const el of view.querySelectorAll('[data-switch]')) el.onclick=()=>{if(r) choose(r.id);profile.value=el.dataset.switch;profile.onchange();};

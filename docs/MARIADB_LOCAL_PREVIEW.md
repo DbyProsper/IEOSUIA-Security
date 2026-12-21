@@ -59,6 +59,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-021 Checkpoint scans](http://127.0.0.1:53400/#scans) | Use the next QR or NFC example on an active run | Compare accepted and rejected receipts with the number credited |
 | [SEC-022 Patrol execution](http://127.0.0.1:53400/#runs) | Check the next stop or close an unfinished patrol with a reason | Compare recorded and missed checkpoints after reload |
 | [SEC-023 Patrol escalations](http://127.0.0.1:53400/#escalations) | Acknowledge a case and offer a handover | Confirm ownership changes only when the recipient accepts |
+| [SEC-024 Occurrence book](http://127.0.0.1:53400/#occurrence-book) | Append a correction as Supervisor A | Check that both entries retain their author and time after reload |
+| [SEC-025 Shift handover](http://127.0.0.1:53400/#handover) | Review the open items during a scheduled duty and sign for a relief supervisor | Switch to the recipient and check the two signatures after acknowledgement |
+| [SEC-026 Incident desk](http://127.0.0.1:53400/#incidents) | Report a fictional issue, triage it and assign it | Find the same timeline after restart and check the other company cannot see it |
+| [SEC-027 Evidence and custody](http://127.0.0.1:53400/#incidents) | Open a case and add an incident summary and a quarantine sample | Verify the summary checksum, hold and access log. The quarantine sample has no preview |
+| [SEC-028 Investigations](http://127.0.0.1:53400/#investigations) | Assign a supervisor and complete a dated action with accepted evidence | Submit for manager verification. Check the [follow-up report](http://127.0.0.1:53400/#investigations/report) and the original custody link |
 
 ## Running locally
 
@@ -66,7 +71,7 @@ From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
 
-Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 74. Keep the existing data directory.
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 76. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -83,7 +88,14 @@ A regular InnoDB transaction advances one company and register version with a co
 
 On startup, replay verifies sequence, metadata, SHA-256 links, head and domain transitions. The app serializes register operations, checks the database lock and heads before reads, and publishes changes after commit. An ambiguous failure stops further register access until restart. No write falls back to files. Hash links detect accidental damage within the local trust boundary. A database administrator could still rewrite history. Each stream is limited to 4 MiB. There is no production retention, failover or backup certification.
 
-The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior for modules such as the occurrence book and incident desk. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+
+## SEC-024 through SEC-028 storage boundaries
+
+- A company response stream preserves each site's initial book entries, subsequent entries, corrections and changes to open items. Corrections leave earlier text intact. Signed handover packages preserve the checklist, roster assignment, outgoing note, recipient changes and acknowledgements. A changed checklist or assignment requires a fresh review.
+- The site incident desk restores assignments, severity, state and actor history. Earlier all-site exercises and the live alert queue remain shift-specific. Rebuilding a critical incident never dispatches a new alert.
+- Only generated evidence samples are supported. Scanning and quarantine are simulated. The journal stores encrypted sample bytes, metadata, checksums and custody events. Each database uses its own Windows-protected vault key. Preserve the original keys and data under the same Windows account. Restart invalidates download tickets. The 30-day access limit after incident closure respects holds and does not purge the journal.
+- Action completion and its custody link share a single commit. Reopening an action preserves its former completion and evidence in history. Manager verification closes the investigation. Incident resolution and closure are separate.
 
 ## SEC-019 through SEC-023 storage boundaries
 
@@ -205,3 +217,15 @@ Codex implemented and tested these checkpoints locally with synthetic records. E
 Both databases reached 74 streams. The full script suite passed 507 tests before final changes to cancellation and polling. All 39 MariaDB checks and the final 52 focused tests passed, including three new tests for commit failure, downtime and incomplete-run replay.
 
 Codex used the separate demo roles. The scoped Project Manager helper was unavailable on DELL. Distinct independent review and original runtime acceptance remain pending.
+
+## SEC-024 through SEC-028 verification on 21 December 2026
+
+Codex used fictional records and tested each checkpoint in the DELL in-app browser before moving on.
+
+1. Supervisor A corrected OB-01-0002 with OB-01-0004. Client A retained read-only access to both entries. Company B saw its own site.
+2. Supervisor A and Relief supervisor A signed the three-item handover. Restart preserved both signatures and the corrected open occurrence.
+3. Operator A reported, triaged and assigned INC-1001. Version 3 survived restart and Operator B could not see the case.
+4. The first attachment write failed because the custody receipt lacked the actor ID. The screen incorrectly reported capacity. After fixing the receipt and database error handling, a restart showed an empty gallery. EV-1001 then saved, passed checksum verification and retained its hold. Quarantined EV-1002 had no preview.
+5. The manager assigned Supervisor A, who completed INC-1001-A1 with EV-1001 and submitted the conclusion. Manager verification, the deadline and the linked custody event survived restart. The report showed the action as completed. The incident remained assigned.
+
+The script suite passed 510 tests. All 44 MariaDB checks passed, including audited reopening, expired download access after restart and loss of the writer connection. Codex operated both demo roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.

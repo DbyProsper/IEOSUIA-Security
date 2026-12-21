@@ -4,7 +4,9 @@ function storageStatus(root,state,requestId) {
   if(!databaseRegisters || (root && !root.isConnected)) return;
   const badge=document.querySelector('.preview');
   const view=document.body.dataset.view;
-  const persistent=databaseRegisters.includes(view==='escalations'?'sla':view==='patrols'?'runs':view==='devices'?'offline':view==='swaps'?'schedule':view==='corrections'?'attendance':view);
+  const section=custodyProfiles && /^#incidents\/INC-\d{4,}\/evidence$/.test(location.hash)?'custody':
+    view==='incidents' && !/^#incidents(?:\/(?:new|INC-\d{4,}))?$/.test(location.hash)?'examples':view;
+  const persistent=databaseRegisters.includes(view==='escalations'?'sla':view==='patrols'?'runs':view==='devices'?'offline':view==='swaps'?'schedule':view==='corrections'?'attendance':section);
   badge.classList.toggle('database-register',persistent);
   badge.lastChild.textContent=persistent?'MariaDB · '+state:'Local API · demo';
   badge.classList.toggle('storage-warning',persistent && ['Unconfirmed','Unavailable','Rejected'].includes(state));
@@ -321,7 +323,7 @@ async function renderSiteInvestigations(requested) {
   content.replaceChildren(root);
   try {
     const {mountSiteInvestigations}=await import('./site-investigations.js');
-    if(root.isConnected) mountSiteInvestigations(root,{api,shiftId,requested,profiles:investigationProfiles,
+    if(root.isConnected) mountSiteInvestigations(root,{api,shiftId,storageStatus,persistent:databaseRegisters?.includes('investigations'),requested,profiles:investigationProfiles,
       escapeText,badge,snapshotDate,formatDue});
   } catch {
     root.innerHTML='<p role="alert">Investigations unavailable. Refresh the page to try again.</p>';
@@ -334,7 +336,7 @@ async function renderSiteCustody(id) {
   document.title=id+' · Evidence & custody · IEOSUIA Security';
   try {
     const {mountCustody}=await import('./site-evidence.js');
-    if(root.isConnected) mountCustody(root,{api,shiftId,id,profiles:custodyProfiles,investigationProfiles,escapeText,badge,
+    if(root.isConnected) mountCustody(root,{api,shiftId,id,storageStatus,persistent:databaseRegisters?.includes('custody'),profiles:custodyProfiles,investigationProfiles,escapeText,badge,
       bookProof,showBookDenial,snapshotDate});
   } catch {
     root.innerHTML='<p role="alert">Evidence unavailable. Refresh the page to try again.</p>';
@@ -345,7 +347,7 @@ async function renderSiteIncidents(requested) {
   content.replaceChildren(root);
   try {
     const {mountDesk}=await import('./incident-desk.js');
-    if(root.isConnected) mountDesk(root,{api,shiftId,profiles:deskProfiles,requested,escapeText,badge,
+    if(root.isConnected) mountDesk(root,{api,shiftId,storageStatus,persistent:databaseRegisters?.includes('incidents'),profiles:deskProfiles,requested,escapeText,badge,
       bookProof,showBookDenial,snapshotDate,selectBook:actor=>{
         bookActorId=actor.role==='operator'?'supervisor-'+actor.org:actor.id;
         briefingScope=actor.site-1;
@@ -730,7 +732,19 @@ function showBookDenial(view,actor,code) {
     (duty?'<a class="case-link" href="#attendance">Open attendance →</a>':'')+'</div>';
   if(duty) view.querySelector('a').onclick=()=>{attendanceProfile=actor.id;};
 }
-async function fetchBriefing(site, actor, command) {
+async function fetchBriefing(site,actor,command) {
+  const panel=content.querySelector('#briefing-panel');
+  storageStatus(panel,command?'Saving':'Loading');
+  try {
+    const data=await readBriefing(site,actor,command);
+    storageStatus(panel,command?'Saved':'Ready',data.receipt?.requestId);
+    return data;
+  } catch(error) {
+    storageStatus(panel,error.status<500?'Rejected':command?'Unconfirmed':'Unavailable');
+    throw error;
+  }
+}
+async function readBriefing(site, actor, command) {
   const options = {headers:{'X-Demo-Actor':actor.id}, cache:'no-store', signal:AbortSignal.timeout(8000)};
   if (command) {
     options.method = 'POST';
@@ -801,7 +815,7 @@ function setupBriefings() {
       });
       if(handover.relief) {
         const {mountHandover}=await import('./shift-handovers.js');
-        if(view.isConnected) mountHandover(view,scope,actor,{
+        if(view.isConnected) mountHandover(view,scope,actor,{persistent:databaseRegisters?.includes("handover"),
           escapeText,briefingList,occurrenceItem,badge,snapshotDate,siteName:sites[site].name,
           submit:command=>fetchBriefing(site,actor,command),
           switchUser:id=>{profile.value=id;selectProfile();},
@@ -1238,7 +1252,18 @@ async function showBook(view, add, actor, site, period) {
   const headers = {'X-Demo-Actor':actor.id};
   const currentShift = shiftId;
   const siteName = sites[site].name;
-  async function requestBook(command, key) {
+  async function requestBook(command,key) {
+    storageStatus(view,command?'Saving':'Loading');
+    try {
+      const data=await fetchBook(command,key);
+      storageStatus(view,command?'Saved':'Ready',data.requestId);
+      return data;
+    } catch(error) {
+      storageStatus(view,error.status<500?'Rejected':command?'Unconfirmed':'Unavailable');
+      throw error;
+    }
+  }
+  async function fetchBook(command, key) {
     const options = command ? {method:'POST', body:JSON.stringify(command),
       headers:{...headers, 'Content-Type':'application/json', 'Idempotency-Key':key}} : {headers:{...headers}};
     Object.assign(options.headers,await bookProof(actor,command,key));
@@ -1294,7 +1319,9 @@ async function showBook(view, add, actor, site, period) {
       }).join('') + '</ol>' : '<div class="book-empty">' + icon('book') + '<h3>No entries for ' +
         escapeText(siteName) + '</h3><p>' + (actor.canWrite ? 'Add the first entry to start this shift’s record.' :
           'Entries will appear here once a guard or supervisor records them.') + '</p></div>') +
-      '<p class="book-foot">Demo entries stay in this local session until the preview server restarts.</p>';
+      (databaseRegisters?.includes('occurrence-book') ?
+        '<p class="book-foot">Entries are saved in MariaDB. Corrections keep the original entry.</p>' :
+        '<p class="book-foot">Demo entries stay in this local session until the preview server restarts.</p>');
     add.hidden = !actor.canWrite;
     add.textContent=period?.value==='previous'?'Add to current shift':'Add entry';
     add.onclick = actor.canWrite ? () => edit() : null;

@@ -1,6 +1,6 @@
 // Explicit opt-in. Only the synthetic check account and schema are used.
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {connectPreview,openJournal} from './mariadb-journal.mjs';
 import {startDatabaseDemo} from './mariadb-demo.mjs';
@@ -8,7 +8,7 @@ import {timesheetsPreview} from './timesheets-preview.mjs';
 import {signInPreview} from './preview-login-helper.mjs';
 import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
-const password=readFileSync(0,'utf8').trim();
+const {password,vault}=JSON.parse(readFileSync(0,'utf8'));
 const db=await connectPreview('check',password);
 let server,origin,api,shiftId,cookie;
 function authenticated(url,options={}) {
@@ -19,7 +19,7 @@ async function restart() {
     server.close();
     await server.closed;
   }
-  server=await startDatabaseDemo('check',password,0);
+  server=await startDatabaseDemo('check',password,0,vault);
   origin='http://127.0.0.1:'+server.address().port;
   api=origin+'/api/preview/operations';
   assert.equal((await fetch(api)).status,401);
@@ -779,6 +779,118 @@ try {
     assert.deepEqual(current(restored),accepted);
     assert.deepEqual(restored.patrolHistory,m.patrolHistory);
   });
+  const response=(route,actor,body,expected=200,key=body?.commandId)=>
+    request(api+'/'+route,actor,{body,key,expected});
+  const siteBook='occurrence-book/1',supervisor='supervisor-A';
+  await check('SEC-024 corrections keep the original, author, site and time',async()=>{
+    const body={shiftId,text:'Check demo loading bay',handoverState:'Open'},key=randomUUID();
+    const first=await response(siteBook,supervisor,body,201,key);
+    const last=await response(siteBook,supervisor,{shiftId,text:'Demo bay two',correctionOf:first.saved},201);
+    assert.equal((await response(siteBook,supervisor,body,200,key)).saved,first.saved);
+    await restart();
+    assert.deepEqual((await response(siteBook,'client-A')).entries,last.entries);
+    await response(siteBook,'supervisor-B',null,403);
+    await response(siteBook,'client-A',{shiftId,text:'Not allowed'},403);
+    await response(siteBook,supervisor,body,409,key);
+  });
+  await check('SEC-025 signed delay and open occurrence survive restart',async()=>{
+    const route=siteBook+'/briefing';
+    const model=await response(route,supervisor);
+    const {version,digest,people,site}=model;
+    const guard=people.find(p=>p.role==='guard');
+    const delay={shiftId,commandId:randomUUID(),actor:supervisor,version,digest,site,
+      step:'unavailable',target:guard.id,reason:'Demo relief needed'};
+    const prior=model.delays.at(-1);
+    const saved=prior?.version===version?{receipt:prior}:await response(route,supervisor,delay);
+    await response(route,supervisor,{...delay,version:saved.receipt.version,commandId:randomUUID()},409);
+    if(model.assignment) {
+      const sign=(actor,step,v,extra={})=>response(route,actor,{shiftId,site,actor,step,digest,
+        version:v,commandId:randomUUID(),reviewed:true,checked:model.items.map(i=>i.id),
+        sos:model.items.filter(i=>i.sos).map(i=>i.id),...extra});
+      const outgoing=await sign(supervisor,'outgoing',saved.receipt.version,{target:'relief-A',note:'Check bay two'});
+      const signed=await sign('relief-A','incoming',outgoing.version);
+      await restart();
+      const record=(await response(route,supervisor)).records.at(-1);
+      assert.deepEqual(record,signed.records.at(-1));
+      assert.equal(record.incoming.actor,'relief-A');
+      assert.equal(record.outgoing.actor,supervisor);
+    }
+    await restart();
+    const restored=await response(route,'relief-A');
+    assert.deepEqual(restored.delays.at(-1),saved.receipt);
+    assert(restored.items.some(i=>i.history?.at(-1)?.text==='Demo bay two'));
+    await response(route,'relief-B',null,403);
+  });
+  let caseRow,attachment;
+  const casesRoute='site-incidents',operator='operator-A';
+  const stepCase=async(op,extra={},expected=200)=>{
+    const body={shiftId,commandId:randomUUID(),org:'A',site:1,id:caseRow?.id??'',version:caseRow?.version??0,
+      op,...(op==='evidence'?{}:{note:'Demo '+op}),...extra};
+    const m=await response(casesRoute,operator,body,expected);
+    if(expected===200) caseRow=m.cases.find(r=>r.id===m.receipt.id);
+  };
+  await check('SEC-026 assignments and attributable severity changes survive restart',async()=>{
+    await stepCase('report',{category:'Lighting issue',severity:'Medium'});
+    await stepCase('assign',{target:operator},403);
+    await stepCase('triage');
+    await stepCase('severity',{severity:'High'});
+    await stepCase('assign',{target:operator});
+    await stepCase('investigate');
+    await stepCase('evidence');
+    await restart();
+    const restored=(await response(casesRoute,operator)).cases.find(r=>r.id===caseRow.id);
+    assert.deepEqual(restored,caseRow);
+    assert.equal(restored.assignee,operator);
+    assert.equal(restored.history.length,6);
+    assert(!(await response(casesRoute,'operator-B')).cases.some(r=>r.id===caseRow.id));
+    assert((await response(siteBook+'/briefing',supervisor)).items.some(i=>i.id===caseRow.id));
+  });
+  const evidenceRoute=()=>casesRoute+'/'+caseRow.id+'/evidence';
+  await check('SEC-027 ciphertext, access history and hold persist without restoring grants',async()=>{
+    const send=(op,file,extra={},expected=200)=>response(evidenceRoute(),supervisor,
+      {op,shiftId,org:'A',site:1,version:caseRow.version,commandId:randomUUID(),
+        file:file?.id??'',fileVersion:file?.version??0,...extra},expected);
+    const bad=(await send('attach',null,{sample:'quarantine'})).files[0];
+    assert.equal(bad.state,'Quarantined');
+    await send('preview',bad,{},403);
+    const attached=await send('attach',null,{sample:'summary'});
+    const held=await send('hold',attached.files[0],{reason:'Demo case review'});
+    const pending=await send('prepare',held.files[0]);
+    assert(pending.ticket);
+    await restart();
+    const restored=await response(evidenceRoute(),supervisor);
+    attachment=restored.files[0];
+    assert.equal(attachment.pending,null);
+    assert(attachment.hold);
+    assert.deepEqual(attachment.events,pending.files[0].events);
+    await send('download',attachment,{ticket:pending.ticket},403);
+    const preview=await send('preview',attachment);
+    assert.equal(createHash('sha256').update(Buffer.from(preview.content.base64,'base64')).digest('hex'),attachment.sha256);
+    await response(evidenceRoute(),'supervisor-B',null,403);
+  });
+  await check('SEC-028 verified actions retain prior evidence on audited reopen',async()=>{
+    const manager='manager-A',route='site-investigations';
+    let version=0;
+    const step=async(op,extra,person=supervisor)=>{
+      const model=await response(route,person,{shiftId,org:'A',site:1,id:caseRow.id,
+        caseVersion:caseRow.version,version:version++,commandId:randomUUID(),op,...extra});
+      return model.cases.find(r=>r.id===caseRow.id);
+    };
+    await step('assign',{target:supervisor},manager);
+    const added=await step('add',{owner:supervisor,due:new Date(Date.now()+86400000*7).toISOString().slice(0,10),note:'Confirm repair'});
+    const task=added.tasks[0].id;
+    await step('complete',{task,file:attachment.id,note:'Checked repair'});
+    await step('submit',{note:'Reviewed repair',witness:false,consent:false});
+    await step('verify',{confirmed:true},manager);
+    await step('reopen',{note:'Recheck after dark'},manager);
+    const saved=await step('reopenTask',{task,note:'Check again'});
+    await restart();
+    const restored=(await response(route,manager)).cases.find(r=>r.id===caseRow.id);
+    assert.deepEqual(restored,saved);
+    assert.equal(restored.history.at(-1).previous.evidence.id,attachment.id);
+    const file=(await response(evidenceRoute(),supervisor)).files.find(f=>f.id===attachment.id);
+    assert.equal(file.events.at(-1).action,'Linked to '+task);
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -791,7 +903,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

@@ -88,6 +88,7 @@ export async function openJournal(mode,password) {
     } catch {
       failed=true;
       await db.rollback().catch(()=>{});
+      if(s.module==='response') throw new Error('Response save unconfirmed');
       return false;
     }
   }

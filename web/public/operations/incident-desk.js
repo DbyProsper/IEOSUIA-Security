@@ -41,16 +41,28 @@ export function mountDesk(root,tools) {
     history.replaceState(null,'','#incidents'+(id?'/'+id:''));
   }
   async function request(person,b) {
-    const key=b?.commandId;
-    const headers={'X-Demo-Actor':person.id,...await bookProof(person,b,key)};
-    if(b) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':key});
-    const res=await fetch(api+'/site-incidents',{method:b?'POST':'GET',headers,cache:'no-store',
-      signal:AbortSignal.timeout(8000),body:b?JSON.stringify(b):undefined});
-    const data=await res.json();
-    if(!res.ok) throw Object.assign(new Error(),{status:res.status,code:data.code});
-    if(data.shiftId!==shiftId || data.actor!==person.id || data.org!==person.org || data.site!==person.site ||
-       (b && data.receipt?.commandId!==key)) throw new Error();
-    return data;
+    const saving=Boolean(b);
+    tools.storageStatus?.(root,saving?'Saving':'Loading');
+    try {
+      const data=await perform();
+      if(person===actor) tools.storageStatus?.(root,saving?'Saved':'Ready',data.receipt?.requestId);
+      return data;
+    } catch(err) {
+      if(person===actor) tools.storageStatus?.(root,err.status<500?'Rejected':saving?'Unconfirmed':'Unavailable');
+      throw err;
+    }
+    async function perform() {
+      const key=b?.commandId;
+      const headers={'X-Demo-Actor':person.id,...await bookProof(person,b,key)};
+      if(b) Object.assign(headers,{'Content-Type':'application/json','Idempotency-Key':key});
+      const res=await fetch(api+'/site-incidents',{method:b?'POST':'GET',headers,cache:'no-store',
+        signal:AbortSignal.timeout(8000),body:b?JSON.stringify(b):undefined});
+      const data=await res.json();
+      if(!res.ok) throw Object.assign(new Error(),{status:res.status,code:data.code});
+      if(data.shiftId!==shiftId || data.actor!==person.id || data.org!==person.org || data.site!==person.site ||
+         (b && data.receipt?.commandId!==key)) throw new Error();
+      return data;
+    }
   }
   async function load() {
     const seq=++loading;
@@ -108,7 +120,7 @@ export function mountDesk(root,tools) {
       <h2>${esc(row.category)}</h2><small>Reported by ${label(row.reporter)} · ${stamp(row.loggedAt)}</small>
       <p class="ic-report">${esc(row.history[0].note)}</p>
       <ol class="ic-progress" aria-label="Case progress">${steps.map((s,i)=>`<li class="${i<=steps.indexOf(row.state)?'done':''}" ${s===row.state?'aria-current="step"':''}>${s}</li>`).join('')}</ol>
-      ${row.alert?`<p class="ic-risk">Emergency · ${row.alert} issued. <a href="#alerts">View alert queue →</a></p>`:''}
+      ${row.previousAlert?'<p class="ic-risk">Emergency recorded in a previous shift.</p>':row.alert?`<p class="ic-risk">Emergency · ${row.alert} issued. <a href="#alerts">View alert queue →</a></p>`:''}
       <div class="ic-line"><span>Assignee · <strong>${name}</strong></span>${badge(row.state)}</div>
       ${row.fileCount!==undefined?`<div class="ic-line ev-link"><span>Evidence · ${row.fileCount}${row.evidence?' · Timeline '+row.evidence.id:''}</span>
         <a data-custody class="case-link" href="#incidents/${row.id}/evidence">View evidence${actor.role==='operator'?' as Supervisor · '+actor.org:''} →</a></div>`:
@@ -144,7 +156,7 @@ export function mountDesk(root,tools) {
         <div class="ic-cases">${cases.map(r=>`<button data-case="${r.id}" ${r.id===row?.id?'aria-current="true"':''}>
           <span class="ic-line"><span class="ic-id">${r.id}</span>${severity(r.severity)}</span>
           <strong>${esc(r.category)}</strong><small>${r.state} · ${label(r.assignee)}</small></button>`).join('')||'<p class="ic-blank">No cases in this view.</p>'}</div>
-        </div><p class="ic-caption">Demo cases reset on restart. <a class="case-link" href="#incidents/samples">Control room examples →</a></p></aside>
+        </div><p class="ic-caption">${tools.persistent?'Site cases are saved in MariaDB.':'Demo cases reset on restart.'} <a class="case-link" href="#incidents/samples">Control room examples →</a></p></aside>
       <div class="ic-detail">${detail(row)}</div></div>`;
     const select=view.querySelector('select');
     select.value=filter;

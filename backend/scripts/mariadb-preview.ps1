@@ -61,7 +61,20 @@ if ($running.Path -ne "$base\bin\mariadbd.exe" -or !(Test-PreviewPort) -or
     !(& netstat.exe -ano -p TCP | Select-String "^\s*TCP\s+127\.0\.0\.1:$port\s+\S+\s+LISTENING\s+$serverId\s*$")) {
   throw 'Cannot confirm the private MariaDB listener. Check db.log.'
 }
+function Initialize-PreviewVault($target) {
+  $path=Join-Path $homeDir "vault-$target.key"
+  if (!(Test-Path -LiteralPath $path)) {
+    $protected=New-PreviewSecret | ConvertTo-SecureString -AsPlainText -Force | ConvertFrom-SecureString
+    $stream=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {
+      $bytes=[Text.Encoding]::ASCII.GetBytes($protected)
+      $stream.Write($bytes,0,$bytes.Length)
+    } finally { $stream.Dispose() }
+  }
+}
 if ($Initialize) {
+  Initialize-PreviewVault dell
+  Initialize-PreviewVault check
   @{temporary=$temporary;root=Read-PreviewSecret root;check=Read-PreviewSecret check;dell=Read-PreviewSecret dell} |
     ConvertTo-Json -Compress | & $node backend/scripts/mariadb-admin.mjs init
   if ($LASTEXITCODE -ne 0) { throw 'Database setup stopped. Preserve this directory for review.' }
@@ -69,6 +82,7 @@ if ($Initialize) {
 }
 if ($Migrate) {
   $target=if ($Check) { 'check' } else { 'dell' }
+  Initialize-PreviewVault $target
   @{root=Read-PreviewSecret root} | ConvertTo-Json -Compress | & $node backend/scripts/mariadb-admin.mjs migrate $target
   if ($LASTEXITCODE -ne 0) { throw 'Migration stopped. Close the selected preview and check its schema.' }
   return
@@ -81,6 +95,6 @@ if ($StopDatabase) {
 }
 $mode=if ($Check -or $Test) { 'check' } else { 'dell' }
 $script=if ($Test) { 'mariadb-integration' } else { 'mariadb-demo' }
-Read-PreviewSecret $mode | & $node "backend/scripts/$script.mjs" $mode
+@{password=Read-PreviewSecret $mode;vault=Read-PreviewSecret "vault-$mode"} | ConvertTo-Json -Compress | & $node "backend/scripts/$script.mjs" $mode
 if ($LASTEXITCODE -ne 0) { throw 'MariaDB preview stopped.' }
 } finally { Set-Location -LiteralPath $originalLocation.Path }

@@ -53,6 +53,48 @@ export function incidentDesk(shift,readForm,clock,access) {
       .map(r=>({id:r.id,site:name(r),name:r.category,priority:r.severity,version:r.version,
         state:r.state==='Resolved'?'Resolved · awaiting closure':r.state,assignee:label(r.assignee)}));
   }
+  const store=access.response;
+  const alertFor=(row,at)=>{
+    const queue=access.alerts.forSite?.(row.org,row.site-1)??access.alerts;
+    return queue.intake({id:row.id,site:row.site-1,priority:'Critical',name:'Emergency incident',loggedAt:at});
+  };
+  store?.register('incident',(e,restoring)=>{
+    const {key,org,location:site,actor,at,requestId,change,signature,receipt}=e;
+    const {id}=receipt,current=rows.get(id),person=staff.find(a=>a.id===actor);
+    const {op,from,to}=change;
+    if(!person || person.org!==org || person.site!==site || change.actor!==actor ||
+       receipt.actor!==actor || receipt.commandId!==key || receipt.requestId!==requestId ||
+       change.requestId!==requestId || change.at!==at || receipt.at!==at ||
+       to.version!==receipt.version || receipt.version!==(current?.version??0)+1 ||
+       !severities.includes(to.severity) || !/^INC-\d{4,}$/.test(id) ||
+       (current ? !sameSite(current,person) || !actions(current,person).includes(op) ||
+        JSON.stringify(from)!==JSON.stringify(summary(current)) :
+        op!=='report' || from!==null || !categories.includes(e.category)) ||
+       (to.assignee && !staff.some(a=>a.id===to.assignee && eligible(a,person))))
+      throw new Error('Invalid incident history');
+    const states={report:'New',triage:'Triaged',assign:'Assigned',investigate:'Investigating',
+      resolve:'Resolved',close:'Closed'};
+    if(to.state!==(states[op]??current?.state) || (op==='close' && !change.witnessed) ||
+        (['resolve','close'].includes(op) && !validEvidence(current))) throw new Error('Invalid incident transition');
+    const row=current?{...current}:{org,site,id,category:e.category,loggedAt:at,reporter:actor,history:[]};
+    if(op==='evidence') {
+      const ref=custody.restore(current,e.attachment,requestId,at);
+      if(ref.id!==change.evidence || ref.sha256!==e.sha256 || ref.state!=='Accepted')
+        throw new Error('Timeline mismatch');
+      row.evidence={id:ref.id,at,actor,sha256:ref.sha256};
+    }
+    if(op==='resolve') row.resolver=actor;
+    Object.assign(row,to);
+    // Queue numbers are local to a shift. Never dispatch again or link to
+    // an unrelated queue entry when rebuilding an earlier emergency.
+    if(e.emergency) {
+      row.alert=restoring?'Prior shift':alertFor(row,at);
+      row.previousAlert=restoring;
+    }
+    row.history=[...row.history,change];
+    rows.set(id,row);
+    receipts.set(org+'/'+key,{signature,receipt});
+  });
   async function handle(req,json) {
     const requestId=randomUUID();
     const fail=(status,code)=>json(status,{code,requestId});
@@ -85,11 +127,12 @@ export function incidentDesk(shift,readForm,clock,access) {
     if(b.shiftId!==shiftId) return conflict();
     if(b.op!=='evidence' && (typeof b.note!=='string' || !b.note.trim() || b.note.length>500 ||
        /[\x00-\x09\x0b-\x1f\x7f]/.test(b.note))) return invalid();
-    const original=receipts.get(key),signature=JSON.stringify([actor.id,...fields.map(k=>b[k])]);
+    const original=receipts.get(store?org+'/'+key:key),signature=JSON.stringify([actor.id,...fields.map(k=>b[k])]);
     if(original) return original.signature===signature?result(original.receipt,true):conflict();
+    if(store?.used(org,key)) return conflict();
     if(receipts.size>=2000) return fail(409,'DEMO_FULL');
     const at=new Date(now).toISOString(),op=b.op;
-    let row,from=null;
+    let row,attachment,from=null;
     if(op==='report') {
       if(b.id!=='' || b.version!==0 || !categories.includes(b.category) || !severities.includes(b.severity)) return invalid();
       if(rows.size>=250) return fail(409,'DEMO_FULL');
@@ -119,8 +162,10 @@ export function incidentDesk(shift,readForm,clock,access) {
         case 'escalate': row.severity='Critical'; break;
         case 'evidence': {
           if(custody) {
-            row.evidence=custody.capture(row,'timeline',actor,now,requestId,true);
-            if(!row.evidence) return fail(409,'DEMO_FULL');
+            const file=custody.capture(row,'timeline',actor,now,requestId,true);
+            if(!file) return fail(409,'DEMO_FULL');
+            if(store) attachment=custody.seal(file);
+            row.evidence={id:file.id,at,actor:actor.id,sha256:file.sha256};
             break;
           }
           const text=snapshot({id:row.id,name:row.category,loggedAt:row.loggedAt,
@@ -140,17 +185,21 @@ export function incidentDesk(shift,readForm,clock,access) {
       }
     }
     // Only a controlled emergency notification goes to the demo control room.
-    if(row.severity==='Critical' && !row.alert) {
-      const queue=access.alerts.forSite?.(org,site-1)??access.alerts;
-      row.alert=queue.intake({id:row.id,site:site-1,priority:'Critical',name:'Emergency incident',loggedAt:at});
-    }
+    const emergency=row.severity==='Critical' && !row.alert;
+    if(emergency && !store) row.alert=alertFor(row,at);
     row.version++;
     const event={op,at,actor:actor.id,requestId,from,to:summary(row),note:b.note?.trim(),
       evidence:row.evidence?.id,alert:row.alert,witnessed:b.witnessed};
-    row.history=[...row.history,event];
-    rows.set(row.id,row);
     const receipt={id:row.id,commandId:key,version:row.version,actor:actor.id,requestId,at};
-    receipts.set(key,{signature,receipt});
+    if(store) {
+      const ok=await store.save(org,{kind:'incident',location:site,key,actor:actor.id,requestId,at,receipt,
+        signature,category:row.category,change:event,emergency,attachment,sha256:row.evidence?.sha256});
+      if(!ok) return fail(409,'DEMO_FULL');
+    } else {
+      row.history=[...row.history,event];
+      rows.set(row.id,row);
+      receipts.set(key,{signature,receipt});
+    }
     return result(receipt);
   }
   const analyticsCases=org=>[...rows.values()].filter(r=>r.org===org)

@@ -12,10 +12,12 @@ const commands=new Map([['attach',['sample']],['preview',[]],['prepare',[]],['do
 const uuid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const retention=30*86400000;
 
-// Session-only vault. No external storage, file input, public URLs or live malware scanner.
+// The MariaDB demo restores sealed samples. Download grants are session-only. No external storage, file input, public URLs or live malware scanner.
 export function siteEvidence(shift,readForm,clock,access,rows,staff) {
   const {shiftId}=shift,files=new Map(),receipts=new Map();
-  const key=randomBytes(32),signingKey=randomBytes(32);
+  const store=access.response;
+  const key=store?access.vaultKey:randomBytes(32),signingKey=randomBytes(32);
+  if(key?.length!==32) throw new Error('Missing vault key');
   const members=staff.filter(a=>a.role!=='operator');
   const auditors=members.filter(a=>a.role==='supervisor').map(({org,site})=>({
     id:'auditor-'+org,role:'auditor',label:'Auditor · '+org,org,site
@@ -58,9 +60,49 @@ export function siteEvidence(shift,readForm,clock,access,rows,staff) {
     record(f,'SHA-256 recorded','Evidence service',now,requestId);
     record(f,'Scanned · simulation','Demo scanner',now,requestId);
     record(f,f.state,'Demo scanner',now,requestId);
-    files.set(id,f);
-    return {id,at,actor:actor.id,sha256:f.sha256};
+    if(!store) files.set(id,f);
+    return f;
   }
+  function seal({iv,tag,ciphertext,grant,...metadata}) {
+    return {...metadata,iv:iv.toString('base64'),tag:tag.toString('base64'),ciphertext:ciphertext.toString('base64')};
+  }
+  function history(file,changes,requestId,at) {
+    for(const {hash,...entry} of changes) {
+      if(entry.file!==file.id || entry.incident!==file.incident || entry.sha256!==file.sha256 ||
+         entry.sequence!==file.events.length+1 || entry.prev!==(file.events.at(-1)?.hash??null) ||
+         entry.requestId!==requestId || entry.at!==at || digest(JSON.stringify(entry))!==hash)
+        throw new Error('Invalid custody history');
+      file.events=Object.freeze([...file.events,Object.freeze({...entry,hash})]);
+    }
+  }
+  function restore(row,packed,requestId,at) {
+    const {iv,tag,ciphertext,events,...meta}=packed;
+    const file={...meta,events:[],grant:null,iv:Buffer.from(iv,'base64'),tag:Buffer.from(tag,'base64'),
+      ciphertext:Buffer.from(ciphertext,'base64')};
+    if(files.has(file.id) || row.id!==file.incident || file.at!==at || events.length!==4 ||
+      file.hold || !['Accepted','Quarantined'].includes(file.state) || events.at(-1).action!==file.state ||
+      file.bytes!==open(file)?.length) throw new Error('Invalid sealed evidence');
+    history(file,events,requestId,at);
+    files.set(file.id,file);
+    return file;
+  }
+  store?.register('custody',e=>{
+    const {org,location,incident,actor,at,requestId,receipt,attachment,changes,hold,op}=e;
+    const row=rows.get(incident);
+    if(!row || row.org!==org || row.site!==location || row.version!==e.caseVersion ||
+       !people.some(a=>a.id===actor && a.org===org && a.site===location) ||
+       receipt.commandId!==e.key || receipt.requestId!==requestId || receipt.at!==at)
+      throw new Error('Invalid custody scope');
+    const file=op==='attach'?restore(row,attachment,requestId,at):files.get(receipt.file);
+    if(!file || file.incident!==incident || file.id!==receipt.file) throw new Error('Unknown evidence');
+    if(op!=='attach') {
+      history(file,changes,requestId,at);
+      file.hold=hold;
+      if(op!=='preview') file.grant=null;
+    }
+    if(file.events.length!==receipt.sequence) throw new Error('Invalid custody sequence');
+    receipts.set(org+'/'+e.key,{signature:e.signature,receipt});
+  });
   function verify(row) {
     const f=files.get(row.evidence?.id);
     return f?.incident===row.id && f.state==='Accepted' && f.sha256===row.evidence.sha256 && !!open(f);
@@ -102,12 +144,13 @@ export function siteEvidence(shift,readForm,clock,access,rows,staff) {
     if(b.org!==row.org || b.site!==row.site) return deny();
     if(b.shiftId!==shiftId) return conflict();
     const signature=digest(JSON.stringify([actor.id,id,...fields.map(k=>b[k])]));
-    const previous=receipts.get(commandId);
+    const previous=receipts.get(store?row.org+'/'+commandId:commandId);
     if(previous) {
       if(previous.signature!==signature) return conflict();
       // A retry confirms the original event. Never send a ticket or bytes twice.
       return json(200,{...listing(),receipt:previous.receipt,replay:true});
     }
+    if(store?.used(row.org,commandId)) return conflict();
     if(receipts.size>=2000) return fail(409,'DEMO_FULL');
     if(b.version!==row.version) return conflict();
     let file,content,ticket;
@@ -116,11 +159,12 @@ export function siteEvidence(shift,readForm,clock,access,rows,staff) {
       if(b.file!=='' || b.fileVersion!==0 || !samples.has(b.sample)) return invalid();
       const saved=capture(row,b.sample,actor,now,requestId);
       if(!saved) return fail(409,'DEMO_FULL');
-      file=files.get(saved.id);
+      file=saved;
     } else {
       file=files.get(b.file);
       if(!file || file.incident!==id || expired(file) || (!supervisor && b.op!=='preview')) return deny();
       if(file.events.length!==b.fileVersion) return conflict();
+      if(store) file={...file};
       const log=(action,reason)=>record(file,action,actor.label,now,requestId,reason);
       if(['hold','release'].includes(b.op)) {
         if(typeof b.reason!=='string' || !b.reason.trim() || b.reason.length>180 || /[\x00-\x1f]/.test(b.reason)) return invalid();
@@ -149,18 +193,25 @@ export function siteEvidence(shift,readForm,clock,access,rows,staff) {
         }
       }
     }
-    const receipt={commandId,requestId,file:file.id,sequence:file.events.length,at:iso(now)};
-    receipts.set(commandId,{signature,receipt});
+    const receipt={commandId,requestId,actor:actor.id,file:file.id,sequence:file.events.length,at:iso(now)};
+    if(store) {
+      const ok=await store.save(row.org,{kind:'custody',key:commandId,at:receipt.at,requestId,actor:actor.id,
+        location:row.site,caseVersion:row.version,incident:id,signature,receipt,op:b.op,hold:file.hold,
+        ...(b.op==='attach'?{attachment:seal(file)}:{changes:file.events.slice(b.fileVersion)})});
+      if(!ok) return fail(409,'DEMO_FULL');
+      // A committed preparation is auditable, but the usable grant never enters storage.
+      if(ticket) files.get(file.id).grant=file.grant;
+    } else receipts.set(commandId,{signature,receipt});
     return json(200,{...listing(),receipt,content,ticket});
   }
   function options(row) {
     return scoped(row).filter(f=>f.state==='Accepted').map(({id,title,sha256})=>({id,title,sha256}));
   }
-  function cite(row,id,actor,now,requestId,task) {
+  function cite(row,id,actor,now,requestId,task,checkOnly=false) {
     const f=files.get(id);
     if(row.state==='Closed' || f?.incident!==row.id || f.state!=='Accepted' || !open(f)) return null;
-    record(f,'Linked to '+task,actor.label,now,requestId);
+    if(!checkOnly) record(f,'Linked to '+task,actor.label,now,requestId);
     return {id,title:f.title,sha256:f.sha256};
   }
-  return {handle,capture,verify,options,cite,count:row=>scoped(row).length};
+  return {handle,capture,seal,restore,verify,options,cite,count:row=>scoped(row).length};
 }

@@ -20,7 +20,7 @@ async function checkHistory(file,incident) {
   return checks.every(Boolean);
 }
 
-export function mountCustody(root,{api,shiftId,id,profiles,investigationProfiles,escapeText:esc,badge,bookProof,showBookDenial,snapshotDate}) {
+export function mountCustody(root,{storageStatus,persistent,api,shiftId,id,profiles,investigationProfiles,escapeText:esc,badge,bookProof,showBookDenial,snapshotDate}) {
   const storage='custody-'+shiftId+id;
   const stamp=at=>snapshotDate.format(new Date(at))+' SAST';
   let actor=profiles.find(a=>a.role==='supervisor'),selected,model,pending,prior,busy=false,expiryTimer;
@@ -66,7 +66,7 @@ export function mountCustody(root,{api,shiftId,id,profiles,investigationProfiles
       <div class="ic-cases">${model.files.map(f=>`<button data-file="${f.id}" ${f.id===selected?'aria-current="true"':''}>
         <span class="ic-line"><span class="ic-id">${f.id}</span><span>${state(f)}</span></span>
         <strong>${esc(f.title)}</strong><small>${stamp(f.at)}</small></button>`).join('')||'<p class="ic-blank">No evidence attached.</p>'}</div>
-      </section><p class="ic-caption">Generated samples and simulated scans only. No camera or personal files are used. Restarting clears the demo.</p></aside>`;
+      </section><p class="ic-caption">Generated samples and simulated scans only. No camera or personal files are used. ${persistent?'Encrypted samples and custody history stay in MariaDB. A restart cancels download access.':'Restarting clears the demo.'}</p></aside>`;
   }
   function detail(f) {
     if(!f) return '<section class="panel ic-blank">Select a sample to begin the custody record.</section>';
@@ -163,6 +163,7 @@ export function mountCustody(root,{api,shiftId,id,profiles,investigationProfiles
     if(investigation && !op) investigation.hidden=true;
     if(busy || !root.isConnected) return;
     busy=true;
+    storageStatus?.(root,op?'Saving':'Loading');
     const fields=op?{shiftId,op,org:actor.org,site:actor.site,version:model.version,
       file:file?.id??'',fileVersion:file?.version??0,...extra}:null;
     const signature=JSON.stringify([actor.id,fields]);
@@ -196,8 +197,10 @@ export function mountCustody(root,{api,shiftId,id,profiles,investigationProfiles
         await showContent({files:model.files,content},op);
         view.querySelector('[role=status]').textContent=messages[op];
       }
+      storageStatus?.(root,op?'Saved':'Ready',data.receipt?.requestId);
     } catch(e) {
       if(!root.isConnected) return;
+      storageStatus?.(root,e.status<500?'Rejected':op?'Unconfirmed':'Unavailable');
       if(e.status===403 && actor.role==='guard') {showBookDenial(view,actor,e.code);return;}
       const message=e.code==='INTEGRITY_ERROR'?'Checksum verification failed. File unavailable.':
         e.code==='DEMO_FULL'?'Demo capacity reached.':e.status===403?'Evidence unavailable for this profile or access has expired.':

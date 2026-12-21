@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import {responseRegister} from './response-register.mjs';
 import {bookAccessError,bookNumber,prepareSiteBooks,redactedBook} from './occurrence-book-preview.mjs';
 import {siteHandovers} from './shift-handovers-preview.mjs';
 import {incidentDesk} from './incident-desk-preview.mjs';
@@ -311,9 +312,36 @@ function legacyBookActors(shift) {
 function occurrenceBook(shift,clock,access) {
   const books = shift.sites.map(() => []);
   if(shift.bookDemo) prepareSiteBooks(shift,books,clock());
-  const packages=shift.handoverDemo && siteHandovers(shift,access);
+  const store=access.response;
+  if(store) {
+    const supervisors=shift.bookActors.filter(a=>a.role==='supervisor');
+    access.bookSeeds=new Map(supervisors.map(({org,site})=>[org,{site,entries:books[site-1]}]));
+    store.register('seed',({org,initial:{site,entries}})=>{
+      const seed=access.bookSeeds.get(org);
+      const shape=rows=>rows.map(({at,...row})=>row);
+      if(site!==seed.site || JSON.stringify(shape(entries))!==JSON.stringify(shape(seed.entries)) ||
+        entries.some((e,i)=>!Number.isFinite(Date.parse(e.at)) || (i && e.at<entries[i-1].at)))
+        throw new Error('Invalid book seed');
+      books[site-1]=entries.map(Object.freeze);
+    });
+  }
   const siteRecords = shift.sites.map(() => []);
+  const packages=shift.handoverDemo && siteHandovers(shift,access,siteRecords);
   const receipts = new Map();
+  store?.register('book',e=>{
+    const {org,location,key,actor,entry,fingerprint}=e;
+    const writer=shift.bookActors.find(a=>a.id===actor && a.canWrite && a.org===org && a.site===location);
+    const rows=books[location-1];
+    const parent=entry.handoverOf && bookThreads(rows).get(entry.handoverOf);
+    if(!writer || writer.label!==entry.author || writer.role!==entry.role || entry.period!=='current' ||
+      entry.id!==bookNumber(location,rows) || entry.at!==e.at || entry.at<rows.at(-1).at ||
+      (entry.correctionOf && !rows.some(r=>r.id===entry.correctionOf)) ||
+      (entry.handoverOf && (!parent || parent.history.at(-1).id!==e.lastEntry ||
+        entry.handoverState!==(parent.state==='Open'?'Resolved':'Open'))))
+      throw new Error('Invalid occurrence history');
+    rows.push(Object.freeze(entry));
+    receipts.set(org+'/'+key,{id:entry.id,fingerprint,requestId:e.requestId});
+  });
   return async function handleBook(request, site, json, suffix) {
     const briefing=suffix==='/briefing';
     const idHeader=request.headers['x-demo-actor'];
@@ -348,7 +376,7 @@ function occurrenceBook(shift,clock,access) {
       }
       return json(200, {shiftId:shift.shiftId, site, actor:actor.id, ...current});
     }
-    const result = saved => ({shiftId:shift.shiftId, site, actor:actor.id, entries, saved,
+    const result = (saved,requestId) => ({shiftId:shift.shiftId, site, actor:actor.id, entries, saved, requestId,
       threads:[...bookThreads(entries).values()].map(({id,state,history}) => ({id,state,lastEntry:history.at(-1).id}))});
     if (request.method === 'GET') return json(200, result());
     const key = request.headers['idempotency-key'];
@@ -367,11 +395,12 @@ function occurrenceBook(shift,clock,access) {
       return json(400, {error:'Invalid entry'});
     }
     if (shiftId !== shift.shiftId) return json(409, {error:'Shift changed'});
-    // Allocate and append synchronously after the entire command arrives.
+    // The database writer serializes validation, numbering and commit.
     const fingerprint = JSON.stringify([actor.id,site,shiftId,text,correctionOf,handoverOf,handoverState,input.lastEntry]);
-    const prior = receipts.get(key);
+    const prior = receipts.get(store?actor.org+'/'+key:key);
     if (prior) return prior.fingerprint === fingerprint
-      ? json(200, result(prior.id)) : json(409, {error:'Submission changed'});
+      ? json(200, result(prior.id,prior.requestId)) : json(409, {error:'Submission changed'});
+    if(store?.used(actor.org,key)) return json(409,{error:'Submission changed'});
     if (correctionOf !== null && !entries.some(row => row.id === correctionOf)) {
       return json(404, {error:'Original unavailable'});
     }
@@ -383,9 +412,16 @@ function occurrenceBook(shift,clock,access) {
     }
     const id = bookNumber(site+1,entries);
     const at=new Date(Math.max(now,Date.parse(entries.at(-1)?.at) || 0)).toISOString();
-    entries.push(Object.freeze({id, author:actor.label, at, text:text.trim(), correctionOf,
+    const entry={id, author:actor.label, at, text:text.trim(), correctionOf,
       ...(shift.bookDemo ? {role:actor.role,period:'current'} : {}),
-      ...(handoverState ? {handoverOf, handoverState} : {})}));
+      ...(handoverState ? {handoverOf, handoverState} : {})};
+    if(store) {
+      const requestId=randomUUID();
+      const ok=await store.save(actor.org,{kind:'book',key,requestId,actor:actor.id,at,location:site+1,
+        entry,lastEntry:input.lastEntry,fingerprint});
+      return ok?json(201,result(id,requestId)):json(409,{error:'Register full',requestId});
+    }
+    entries.push(Object.freeze(entry));
     receipts.set(key, {id, fingerprint});
     return json(201, result(id));
   };
@@ -514,7 +550,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     evaluate:site=>sla.syncSite(site)});
   const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage);
   await sla.ready();
-  const access={handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
+  const access={response:responseRegister(storage),vaultKey:storage?.vaultKey,handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
     alerts,sla,roster:schedule.timesheetRoster};
   const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
     sosPreview(shift,readForm,drillClock,alerts.escalated);
@@ -527,6 +563,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
+  await access.response?.restore(access.bookSeeds);
   const archive=shift.siteAnalyticsDemo?null:operationsArchive(portal);
   const actors=archive?.actors??reportActors();
   shift.analyticsActors=Array.from(actors,([id,{label}])=>({id,label}));
@@ -590,10 +627,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
-    if (access.desk && request.url === api+'/site-incidents') return access.desk.handle(request,json);
-    if(access.desk?.investigations && request.url===api+'/site-investigations') return access.desk.investigations.handle(request,json);
+    if (access.desk && request.url === api+'/site-incidents') return runRegister(()=>access.desk.handle(request,json));
+    if(access.desk?.investigations && request.url===api+'/site-investigations') return runRegister(()=>access.desk.investigations.handle(request,json));
     const custodyRoute=/^\/api\/preview\/operations\/site-incidents\/(INC-\d{4,})\/evidence$/.exec(request.url);
-    if(access.desk?.custody && custodyRoute) return access.desk.custody.handle(request,json,custodyRoute[1]);
+    if(access.desk?.custody && custodyRoute) return runRegister(()=>access.desk.custody.handle(request,json,custodyRoute[1]));
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
     if (request.url === api + '/response-drill') return responses?responses.handle(request,json):json(404,{error:'Unavailable'});
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
@@ -616,7 +653,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const investigationRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/investigation$/.exec(request.url);
     if (investigationRoute) return handleInvestigation(request,json,investigationRoute[1]);
     const bookRoute = /^\/api\/preview\/operations\/occurrence-book\/([1-9]\d*)(\/briefing|\/export\/(?:current|previous|all))?$/.exec(request.url);
-    if (bookRoute) return handleBook(request, Number(bookRoute[1]) - 1, json, bookRoute[2]);
+    if (bookRoute) return runRegister(()=>handleBook(request,Number(bookRoute[1])-1,json,bookRoute[2]));
     if (request.method === 'POST') {
       if (request.url === api + '/handovers/acknowledge') {
         if(shift.handoverDemo) return json(403,{error:'Use the site briefing'});
@@ -754,7 +791,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs certifications"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

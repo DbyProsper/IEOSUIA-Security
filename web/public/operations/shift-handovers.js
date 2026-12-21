@@ -95,7 +95,7 @@ export function mountHandover(root,initial,actor,tools) {
           `<p>Report ${label(people.find(p=>p.role==='guard').id)} unavailable. This records the delay without signing for them.</p>`}
         <label>Reason<input name="reason" maxlength="180" required pattern=".*\\S.*"></label>
         <button class="filter">${pending?'Confirm replacement':'Record delay'}</button></form></details>`:''}
-      <p role="alert"></p></section><p class="meta ho-hint">Demo profiles · Signatures and notes last until the local preview restarts.</p></aside></div>
+      <p role="alert"></p></section><p class="meta ho-hint">Demo profiles · ${tools.persistent?'Signatures and notes are saved in MariaDB. Changes to the checklist require a fresh review.':'Signatures and notes last until the local preview restarts.'}</p></aside></div>
       ${history()}`;
     const form=root.querySelector('#ho-sign');
     if(form) {
