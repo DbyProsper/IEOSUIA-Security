@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {connectPreview,openJournal} from './mariadb-journal.mjs';
 import {startDatabaseDemo} from './mariadb-demo.mjs';
+import {timesheetsPreview} from './timesheets-preview.mjs';
 import {signInPreview} from './preview-login-helper.mjs';
 import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
@@ -660,6 +661,124 @@ try {
     }
     await call('attendance-exceptions','supervisor-A',{op:'approve'},randomUUID(),403);
   });
+  await check('SEC-019 reconciled hours, approval and exact export survive database reopen',async()=>{
+    // Unique test-only source outside the published planner's member namespace.
+    server.close();
+    await server.closed;
+    server=null;
+    const org='B',member='test-'+randomUUID(),hr='staff-B-hr',finance='finance-B';
+    const start=Date.parse('2026-12-20T12:00Z'),end=start+7200000;
+    const row={org,member,assignment:randomUUID(),date:'2026-12-20',number:1,start,end,site:4};
+    const attendance={...row,version:1,handoff:{...row,version:1,in:start,out:end,durationMs:end-start}};
+    async function run(task) {
+      const store=await openJournal('check',password);
+      try {
+        const handle=timesheetsPreview({shiftId},r=>({input:r.body}),Date.now,
+          [{org,actors:[{org,id:hr,role:'hr'}]}],[{org:2,id:finance,role:'finance'}],()=>[row],()=>[attendance],store);
+        await task(async(actor,body,key=randomUUID())=>{
+          let data;
+          await handle({headers:{'x-demo-actor':actor,'idempotency-key':key},method:body?'POST':'GET',body},
+            (status,d)=>{assert.equal(status,200,d.code);data=JSON.parse(JSON.stringify(d));},['export','download'].includes(body?.op));
+          return data;
+        });
+      } finally { await store.close(); }
+    }
+    const cmd=(m,op)=>({shiftId,org,op,id:m.rows[0].id,version:m.rows[0].version});
+    let exported,key=randomUUID(),body;
+    await run(async send=>{
+      const review=await send(hr,{...cmd(await send(hr),'review'),claims:[{assignment:row.assignment,minutes:15}]});
+      const approval=await send(finance,cmd(review,'approve'));
+      body=cmd(approval,'export');
+      exported=await send(finance,body,key);
+    });
+    await run(async send=>{
+      const receipt=await send(finance,body,key);
+      assert.equal(receipt.replay,true);
+      assert.deepEqual(receipt.rows,exported.rows);
+      const file=JSON.parse((await send(finance,cmd(receipt,'download'))).file);
+      assert.equal(file.totals.regularMs,6300000);
+      assert.equal(file.totals.overtimeMs,900000);
+      assert.equal(file.rows[0].assignment,row.assignment);
+    });
+    await restart();
+    await call('payroll-exports',hr,null,undefined,403);
+  });
+  await check('SEC-020 route version and ordered checkpoint identities persist',async()=>{
+    const list=async()=>(await call('patrol-routes','ops-B')).sites.flatMap(s=>s.routes);
+    const r=(await list()).find(x=>x.patrol);
+    const version=r.versions.find(v=>v.state==='Effective');
+    const body={site:r.site,route:r.id,revision:r.revision,op:'save',values:{
+      name:'Circuit '+randomUUID(),points:version.points.slice().reverse()}};
+    const key=randomUUID();
+    const saved=await call('patrol-routes','ops-B',body,key);
+    await restart();
+    const replay=await call('patrol-routes','ops-B',body,key);
+    assert(replay.replay);
+    assert.deepEqual(saved.receipt,replay.receipt);
+    const after=(await list()).find(x=>x.id===r.id);
+    assert.deepEqual(after.versions.at(-1).points,body.values.points);
+    assert.deepEqual(after.versions[0],r.versions[0]);
+    assert.equal(after.run.version,r.run.version);
+    await call('patrol-routes','ops-B',{...body,op:'discard',revision:after.revision,values:{}});
+  });
+  await check('SEC-021 scoped scan evidence and checkpoint credit survive replay',async()=>{
+    const read=()=>call('checkpoint-scans','supervisor-A');
+    const before=await read();
+    const credits=before.events.filter(e=>e.status==='Recorded').reverse();
+    assert.equal(credits.length,before.completed);
+    for(const [i,e] of credits.entries()) {
+      assert.equal(e.number,i+1);
+      assert.equal(e.checkpoint,before.execution.points[i].id);
+      assert.equal(e.device,before.device);
+      assert(e.actor && e.assignment && e.clockIn && e.at && e.outcome==='VALID');
+    }
+    assert(!(await call('checkpoint-scans','supervisor-B')).events.some(e=>e.org==='A'));
+    await restart();
+    assert.deepEqual((await read()).events,before.events);
+  });
+  await check('SEC-022 original deadlines, missed stops and timeline survive restart',async()=>{
+    const runs=()=>call('patrol-runs','supervisor-A');
+    const deadlines=async()=>(await (await authenticated(api)).json()).patrols.map(p=>[p.id,p.dueAt]);
+    const prior=await runs(),due=await deadlines();
+    assert(Number.isSafeInteger(due[0][1]));
+    await restart();
+    assert.deepEqual(await deadlines(),due);
+    assert.deepEqual((await runs()).execution,prior.execution);
+    assert.deepEqual(prior.execution.points.filter(p=>p.state==='Missed').map(p=>p.id),prior.execution.changes[1]?.missed??[]);
+    await call('patrol-runs','supervisor-A',{op:'start'},undefined,403);
+  });
+  await check('SEC-023 threshold, inbox dedupe, acknowledgement and handover persist',async()=>{
+    const supervisor='sla-A-0',first='sla-A-1',second='sla-A-2';
+    const read=(actor=supervisor,opts)=>request(api+'/automation-rules',actor,opts);
+    const current=m=>m.cases.find(c=>c.attempts);
+    let m=await read();
+    const send=async(actor,op,values={})=>{
+      const body={op,site:m.site,shiftId,source:current(m).source,version:m.version,...values};
+      m=await read(actor,{body});
+    };
+    for(let i=0;i<2 && ['watching','overdue'].includes(current(m).state);i++)
+      await send(supervisor,'jump');
+    if(current(m).state==='escalated') await send(current(m).owner,'ack');
+    assert.equal(current(m).state,'acknowledged');
+    const from=current(m).owner,to=from===first?second:first;
+    const attempts=current(m).attempts.filter(a=>a.kind===current(m).kind);
+    assert.equal(attempts.length,1);
+    assert(attempts[0].at>=current(m).due);
+    if(!current(m).offer) await send(from,'offer',{owner:to,reason:'Test duty change'});
+    const pending=current(m);
+    await restart();
+    m=await read();
+    assert.deepEqual(current(m),pending);
+    assert.equal(current(m).owner,from);
+    await send(to,'accept');
+    const accepted=current(m);
+    assert.equal(accepted.owner,to);
+    assert.equal(accepted.ack.reason,pending.offer.requestId);
+    await restart();
+    const restored=await read();
+    assert.deepEqual(current(restored),accepted);
+    assert.deepEqual(restored.patrolHistory,m.patrolHistory);
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -672,7 +791,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

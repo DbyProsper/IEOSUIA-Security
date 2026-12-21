@@ -23,7 +23,7 @@ function reader(nfc) {
     </svg>`;
 }
 
-export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,escalationDemo) {
+export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,escalationDemo,storageStatus) {
   const runDemo=!!renderRun;
   const styles=[['sf-style','staffing'],['scan-style','checkpoint-scans']];
   if(runDemo) styles.push(['run-style','patrol-runs']);
@@ -98,15 +98,19 @@ export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,es
       <p>New scans on this patrol · SAST</p>${m.events.map(evidence).join('')||'<p class="sf-note">No new scans yet. Earlier stops are included in the patrol count.</p>'}
       </aside></div>`;
   }
-  async function send(body=null,key=crypto.randomUUID()) {
+  async function send(body=null,key=crypto.randomUUID(),poll=false) {
+    if(!poll) storageStatus?.(root,body?'Saving':'Loading');
     const proof=actor.role==='guard'?await appProof(shiftId,actor,body,key):{};
     const resource=runDemo && (!body || body.op)?'patrol-runs':'checkpoint-scans';
     const res=await fetch('/api/preview/operations/'+resource,{method:body?'POST':'GET',
       headers:{...proof,'Content-Type':'application/json','X-Demo-Actor':actor.id,'Idempotency-Key':key},
       signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)]),body:body?JSON.stringify(body):undefined});
     const data=await res.json();
-    if(!res.ok) throw new Error(data.code);
+    if(!res.ok) throw Object.assign(new Error(data.code),{status:res.status});
     if(shiftId!==data.shiftId || actor.id!==data.actor) throw new Error('SHIFT_CHANGED');
+    if(body && !data.receipt?.requestId) throw Error();
+    if(!poll && !life.signal.aborted)
+      storageStatus?.(root,body?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
     return data;
   }
   async function run(op,reason='') {
@@ -163,6 +167,7 @@ export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,es
       draw();
     } catch(e) {
       if(life.signal.aborted) return;
+      storageStatus?.(root,e.status===503?'Unavailable':e.status?'Rejected':op==='refresh'?'Unavailable':'Unconfirmed');
       warn=true;
       message=failures[e.message]??'Unable to confirm this action. Refresh and check history.';
       if(pending && op!=='refresh' && m?.actor===actor.id && !e.message.startsWith('DEVICE_')) draw();
@@ -204,11 +209,12 @@ export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,es
     const viewer=actor;
     polling=true;
     try {
-      const updated=await send();
+      const updated=await send(null,crypto.randomUUID(),true);
       if(life.signal.aborted || busy || actor!==viewer) return;
       if(!work.childElementCount || !m || m.actor!==viewer.id || m.execution.revision!==updated.execution.revision ||
         !!m.session!==!!updated.session) {
         m=updated;
+        storageStatus?.(root,'local demo');
         draw();
       }
       status();
@@ -216,6 +222,7 @@ export function mountScans(root,actors,shiftId,esc,initial,remember,renderRun,es
       if(!life.signal.aborted && !busy && actor===viewer) {
         m=null;
         work.replaceChildren();
+        storageStatus?.(root,'Unavailable');
         notice.textContent='Live progress unavailable. Reconnecting…';
       }
     } finally {polling=false;}

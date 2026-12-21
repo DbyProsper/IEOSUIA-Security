@@ -54,6 +54,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-016 Swaps](http://127.0.0.1:53400/#swaps) | As the assigned guard, request an eligible replacement | Approve as manager and compare the new roster with the swap history |
 | [SEC-017 Attendance](http://127.0.0.1:53400/#attendance) | During a published shift, allow fictional readings and try Outside zone followed by At the gate | Check the exception, the accepted clock-in and supervisor review after reload |
 | [SEC-018 Corrections](http://127.0.0.1:53400/#corrections) | After a clock-out attempt, propose a supported time as supervisor | Decide as HR and compare effective times to the unchanged clock evidence |
+| [SEC-019 Timesheets](http://127.0.0.1:53400/#timesheets) | Review a week in HR and check for missing attendance | Finance can only approve a reconciled review. Compare the downloaded export with its receipt |
+| [SEC-020 Patrol routes](http://127.0.0.1:53400/#routes) | Change checkpoint order, approve as supervisor and publish as manager | Check the new order and the previous route version |
+| [SEC-021 Checkpoint scans](http://127.0.0.1:53400/#scans) | Use the next QR or NFC example on an active run | Compare accepted and rejected receipts with the number credited |
+| [SEC-022 Patrol execution](http://127.0.0.1:53400/#runs) | Check the next stop or close an unfinished patrol with a reason | Compare recorded and missed checkpoints after reload |
+| [SEC-023 Patrol escalations](http://127.0.0.1:53400/#escalations) | Acknowledge a case and offer a handover | Confirm ownership changes only when the recipient accepts |
 
 ## Running locally
 
@@ -61,7 +66,7 @@ From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
 
-Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 66. Keep the existing data directory.
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 74. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -78,7 +83,14 @@ A regular InnoDB transaction advances one company and register version with a co
 
 On startup, replay verifies sequence, metadata, SHA-256 links, head and domain transitions. The app serializes register operations, checks the database lock and heads before reads, and publishes changes after commit. An ambiguous failure stops further register access until restart. No write falls back to files. Hash links detect accidental damage within the local trust boundary. A database administrator could still rewrite history. Each stream is limited to 4 MiB. There is no production retention, failover or backup certification.
 
-The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior, including timesheet processing and patrol routes. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior for modules such as the occurrence book and incident desk. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+
+## SEC-019 through SEC-023 storage boundaries
+
+- The company timesheet register preserves review, return and approval history, checksums, export content and download receipts. Changed source intervals require a fresh review. Downloading a file sends nothing to payroll.
+- Routes preserve site references, versions and ordered checkpoint identities. An existing patrol keeps its original route when a newer version becomes effective.
+- Run transitions and scan decisions replay in order. A rejected scan leaves a receipt without credit. Original stop times, missing stops and early closure reasons survive restart. Unused proof tickets expire on restart. Unsent offline drafts remain local to the tab.
+- The SLA register saves the patrol case, deadlines, demo clock offset, on-call roster, local delivery attempts, acknowledgements and handovers. The demo checks deadlines again at startup. A committed attempt is counted once. The separate live alert queue remains shift-specific. No real notification or dispatch is sent.
 
 ## SEC-014 through SEC-018 storage boundaries
 
@@ -100,11 +112,11 @@ The original standalone exercises remain separate. SEC-037 and SEC-038 already h
 - Leave history retains requests and decisions by company, branch and guard. Startup rebuilds the sample roster before applying approved absences. The queue worker waits until the real clock resumes.
 - The portal saves published SLA reports for the existing demo contracts. Analytics saves scoped summaries, rows and a source digest. Opening a report can save a new snapshot. Reuse requires the current profile and matching data. Permissions are checked again for drill-down and export. After restart generate a fresh export binding. Underlying contract, publication and operational fixtures keep their existing lifetimes.
 - SMS and push save consent changes, template approvals, simulated charges, delivery history and queued jobs together. The journal uses a command ID derived from the channel, actor and request key. The outbox resumes pending jobs with their original expiry. Only the mock provider runs.
-- QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. Expired credentials need revocation and replacement. This does not preserve external proofs or patrol progress.
+- QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. Expired credentials need revocation and replacement. External proofs stay outside this preview. SEC-021 preserves scan receipts separately.
 
 ## SEC-049, SEC-050, SEC-005, SEC-007 and SEC-008 storage boundaries
 
-- SLA automation retains versioned policies, simulation snapshots and user command receipts. Restart rebuilds obligations from the current shift. On-call changes, timers and the live case inbox remain shift-specific. A draft from a previous shift needs a new dry run.
+- SLA automation retains versioned policies, simulation snapshots and user command receipts. Incident obligations rebuild from the current shift. SEC-023 restores patrol cases, the demo clock offset, local inbox attempts and on-call changes. A draft from a previous shift needs a new dry run.
 - Readiness stores the original five synthetic results, checksum and runbook, review and hold receipts. The release stays on hold. The simulated restore and failover exercises do not certify the database, hosting or production recovery.
 - Settings save the company's preferences and before/after history. Internal Analytics reads the current policy. Restricted flags remain off.
 - The directory stores fictional customer and contact identities, consent, revocations and change history. The actor-scoped client key is stored alongside a separate journal UUID. Eligibility is calculated from current relationships. This screen never sends a message.
@@ -179,3 +191,17 @@ Codex implemented and tested these changes on DELL with synthetic records. The i
 All 507 script tests and 34 MariaDB checks passed. Both migrations verified 66 streams. The main preview loaded all five screens with the MariaDB badge. The isolated check database contains the manual workflow examples. The attendance and correction integration checks compare restored records with the existing check data. The final pointer movement and focus styling were checked separately in the in-app browser using the keyboard and spin controls. Free dragging on a physical touch device remains unverified.
 
 Codex exercised the separate demo roles. The scoped Project Manager helper was unavailable locally. Distinct independent review, live identity integration and original runtime acceptance remain pending.
+
+## SEC-019 through SEC-023 verification on 21 December 2026
+
+Codex implemented and tested these checkpoints locally with synthetic records. Each screen was exercised in the in-app browser before moving to the next checkpoint.
+
+1. HR and Finance saw missing attendance block review. An isolated MariaDB fixture with complete attendance verified 105 regular minutes and 15 overtime minutes, approval and exact export after reopen. An initial comparison included JavaScript-only undefined fields. The corrected test compares the JSON representation used by the API.
+2. On the check database, the supervisor approved the reordered route and the manager published version 2. West fence remained first after reload. PAT-001 kept version 1.
+3. On DELL, a wrong-site QR and a reused proof were rejected. Main gate QR and West fence NFC were credited. The supervisor saw four receipts and two of six stops completed.
+4. After restarting the preview, North entrance remained next. Closing the run early preserved two recorded and four missed stops. One check launch failed to confirm the listener during migration. The later database checks completed successfully.
+5. Advancing the demo clock produced one escalation. A refresh interrupted the first handover interactions. The page now cancels stale reads when submitting. Operator 1 retained the pending offer across restart. Operator 2 accepted it and remained owner after reload.
+
+Both databases reached 74 streams. The full script suite passed 507 tests before final changes to cancellation and polling. All 39 MariaDB checks and the final 52 focused tests passed, including three new tests for commit failure, downtime and incomplete-run replay.
+
+Codex used the separate demo roles. The scoped Project Manager helper was unavailable on DELL. Distinct independent review and original runtime acceptance remain pending.

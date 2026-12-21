@@ -32,7 +32,7 @@ export function patrolEscalations(shift,owner,record) {
   }
   function tick(g,c,now) {
     const p=source(c);
-    c.progress={state:p.state,completed:p.completed,total:p.total};
+    c.progress={state:c.state==='cancelled'?'Cancelled':p.state,completed:p.completed,total:p.total};
     const transition=(op,state)=>{
       const previous=c.state;
       c.state=state;
@@ -53,7 +53,7 @@ export function patrolEscalations(shift,owner,record) {
     }
     return patrolDeadline(c);
   }
-  function change({g,item:c,b,actor,target,now,log,deny,invalid,conflict}) {
+  function change({g,item:c,b,actor,target,now,log,deny,invalid,conflict,staged}) {
     const current=c.owner===actor.id,open=['escalated','acknowledged'].includes(c.state);
     const supervisor=actor.role==='operations_manager';
     const p=source(c),op=b.op;
@@ -70,7 +70,7 @@ export function patrolEscalations(shift,owner,record) {
       case 'cancel': {
         if(p.state!=='Scheduled' || !['watching','overdue'].includes(c.state)) return badState();
         const before=c.state;
-        p.state='Cancelled';
+        if(!staged) p.state='Cancelled';
         c.state='cancelled';
         return log(c.source,before,c.state,b.reason);
       }

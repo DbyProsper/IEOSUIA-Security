@@ -17,6 +17,7 @@ import { notificationExample, notificationsPreview } from './notifications-previ
 import {deliveryRegister} from './delivery-register.mjs';
 import { outboxPreview } from './outbox-preview.mjs';
 import { qrExample,qrPreview,restoreQr } from './qr-preview.mjs';
+import {bindPatrolRegister} from './patrol-runs-preview.mjs';
 import { checkpointScansPreview } from './checkpoint-scans-preview.mjs';
 import { billingPreview,billingExample } from './billing-preview.mjs';
 import { timesheetsPreview } from './timesheets-preview.mjs';
@@ -485,7 +486,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     schedule.attendanceRoster,zones.effective,policies,storage);
   const clockAttendance=policyStore.wrap(attendance);
   const timesheets=timesheetsPreview(shift,readForm,drillClock,staffGroups,billingData.actors,
-    schedule.timesheetRoster,attendance.timesheetSources);
+    schedule.timesheetRoster,attendance.timesheetSources,storage);
   // Older demo shifts store the checkpoint counts in their display string.
   shift.patrols.forEach((patrol, index) => {
     const counts = /^(\d+) of (\d+)$/.exec(patrol.progress);
@@ -497,20 +498,22 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     patrol.total = Number(counts[2]);
   });
   const routes = patrolRoutesPreview(shift,readForm,drillClock,register,postRows,managers);
+  await routes.restore(storage);
   const credentials=qrExample(shift,drillClock);
   if(storage) await restoreQr(credentials,storage,drillClock);
   const qr = qrPreview(shift,readForm,drillClock,credentials);
-  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage);
-  function advance(patrol,checkpoint,scanId) {
-    sla.evaluate(patrol.site);
-    routes.record(patrol,checkpoint,scanId);
+  function advance(patrol,checkpoint,scanId,at) {
+    routes.record(patrol,checkpoint,scanId,at);
     patrol.completed=checkpoint;
     patrol.progress=checkpoint+' of '+patrol.total;
     if(checkpoint===patrol.total && !(shift.runDemo && patrol.scanRequired)) patrol.state='Complete';
-    sla.evaluate(patrol.site);
   }
+  const recordPatrol=await bindPatrolRegister(storage,shift,register,advance,drillClock);
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
-    active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,evaluate:sla.evaluate});
+    active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,storage,
+    evaluate:site=>sla.syncSite(site)});
+  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage);
+  await sla.ready();
   const access={handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
     alerts,sla,roster:schedule.timesheetRoster};
   const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
@@ -576,14 +579,14 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/customers') return runRegister(()=>customers(request,json));
     if (request.url === api+'/contracts') return runRegister(()=>contracts(request,json));
     if (request.url === api+'/posts') return runRegister(()=>posts(request,json));
-    if (request.url === api+'/patrol-routes') return routes.handle(request,json);
+    if (request.url === api+'/patrol-routes') return runRegister(()=>routes.handle(request,json));
     if (request.url === api+'/staffing') return runRegister(()=>staffing.handle(request,json));
     if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
     if (request.url === api+'/shift-swaps') return runRegister(()=>schedule.swaps(request,json));
     if (request.url === api+'/attendance') return runRegister(()=>clockAttendance(request,json));
     if (request.url === api+'/attendance-exceptions') return runRegister(()=>attendance.corrections(request,json));
     if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
-      return timesheets(request,json,request.url===api+'/payroll-exports');
+      return runRegister(()=>timesheets(request,json,request.url===api+'/payroll-exports'));
     if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
@@ -701,21 +704,26 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
         return json(201, { ...shift, createdIncidentId: id });
       }
       const patrolRoute = /^\/api\/preview\/operations\/patrols\/(PAT-\d+)\/(start|checkpoints\/([1-9]\d*))$/.exec(request.url);
-      if (patrolRoute) {
+      if (patrolRoute) return runRegister(async()=>{
         const patrol = shift.patrols.find(row => row.id === patrolRoute[1]);
         if (!patrol) return json(404, { error: 'Patrol not found' });
         if (patrol.scanRequired) return json(409,{error:'Use checkpoint verification'});
         if (patrolRoute[2] === 'start') {
-          if (patrol.state === 'Scheduled') patrol.state = 'In progress';
+          if (patrol.state === 'Scheduled' && !await recordPatrol(patrol,'start'))
+            return json(503,{error:'Patrol unavailable'});
           return json(200, shift);
         }
         const checkpoint = Number(patrolRoute[3]);
         if (patrol.state === 'Scheduled' || checkpoint > patrol.total || checkpoint > patrol.completed + 1) {
           return json(409, { error: 'Checkpoint is unavailable' });
         }
-        if (checkpoint > patrol.completed) advance(patrol,checkpoint);
+        if (checkpoint > patrol.completed) {
+          sla.evaluate(patrol.site);
+          if(!await recordPatrol(patrol,'checkpoint')) return json(503,{error:'Patrol unavailable'});
+          sla.evaluate(patrol.site);
+        }
         return json(200, shift);
-      }
+      });
       const match = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/(acknowledge|resolve)$/.exec(request.url);
       const incident = match && shift.incidents.find(i => i.id === match[1]);
       if (!incident) return json(404, { error: 'Incident not found' });
@@ -746,7 +754,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance certifications"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

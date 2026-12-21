@@ -8,7 +8,7 @@ const fields=['shiftId','org','site','device','assignment','clockIn','patrol','r
 const samples=['current','copy','site','route','shift','expired','outage'];
 const exact=b=>b && typeof b==='object' && Object.keys(b).length===fields.length && fields.every(k=>Object.hasOwn(b,k));
 
-export function checkpointScansPreview({shift,readForm,clock,handsets,active,duty,routes,credentials,advance,evaluate}) {
+export function checkpointScansPreview({shift,readForm,clock,handsets,active,duty,routes,credentials,advance,evaluate,storage}) {
   const {shiftId}=shift,logs=new Map(),tickets=new Map(),commands=new Map();
   const devices=handsets.filter(g=>!g.staffOwner);
   for(const g of devices) {
@@ -30,6 +30,30 @@ export function checkpointScansPreview({shift,readForm,clock,handsets,active,dut
   }
   shift.scanActors=shift.attendanceActors.filter(a=>devices.some(g=>logs.has(g) &&
     a.org===g.org && a.site===g.site && a.device===g.device && [g.owner,g.guardian].includes(a.id)));
+
+  // Interleave scans with the requisite start receipt so replay follows commit order.
+  // Only receipts survive a restart. Unused tickets and app proofs remain session-bound.
+  const writers=new Map();
+  function apply(org,change) {
+    const {kind,receipt:r,token,fingerprint}=change;
+    const g=devices.find(d=>d.org===org && d.site===r.site && d.device===r.device);
+    const log=logs.get(g),invalid=()=>{throw new Error('Invalid checkpoint history');};
+    if(!log || r.org!==org || r.actor!==g.owner || r.route!==log.run.route ||
+      r.patrol!==log.patrol.id || r.version!==log.run.version || !token.startsWith(r.actor+'/')) invalid();
+    if(kind==='run') return log.execution.apply(change);
+    const point=log.run.points[r.number-1],start=log.execution?.started();
+    if(kind!=='scan' || commands.has(token) || !point || r.checkpoint!==point.id ||
+      (log.execution && (!start || start.assignment!==r.assignment || start.clockIn!==r.clockIn))) invalid();
+    if(r.status==='Recorded') {
+      if(r.outcome!=='VALID' || log.patrol.state!=='In progress' || r.number!==log.patrol.completed+1) invalid();
+      log.assignment=r.assignment;
+      advance(log.patrol,r.number,r.id,r.received);
+    } else if(r.status!=='Rejected' || r.outcome==='VALID') invalid();
+    log.events.push(r);
+    commands.set(token,{fingerprint,receipt:r});
+  }
+  if(storage) for(const org of new Set(devices.map(g=>g.org)))
+    writers.set(org,storage.open(org,'company',e=>apply(org,e),'scans'));
 
   const handle=async(req,json,runRequest=false)=>{
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
@@ -86,8 +110,13 @@ export function checkpointScansPreview({shift,readForm,clock,handsets,active,dut
         events:events.slice().reverse(),provider:'BLOCKED_EXTERNAL'});
     }
     if(!form) return result();
-    if(runRequest) return execution.change({b,key,actor:id,now,context,requestId,session:ready?session:null,result,stop});
-    const token=id+'/'+key,fingerprint=JSON.stringify(fields.map(k=>b[k])),prior=commands.get(token);
+    async function commit(change) {
+      if(storage) return writers.get(org)({...change,key:randomUUID(),at:now});
+      apply(org,change);
+      return true;
+    }
+    if(runRequest) return execution.change({b,key,commit,actor:id,now,context,requestId,session:ready?session:null,result,stop});
+    const token=id+'/'+key,fingerprint=JSON.stringify(fields.slice(1).map(k=>b[k])),prior=commands.get(token);
     if(prior) return prior.fingerprint===fingerprint?result(prior.receipt,true):stop('KEY_CONFLICT');
     if(!ready || session.assignment!==b.assignment || session.clockIn!==b.clockIn) return stop('DUTY_CHANGED');
     const ticket=tickets.get(b.ticket);
@@ -122,13 +151,10 @@ export function checkpointScansPreview({shift,readForm,clock,handsets,active,dut
       assignment:session.assignment,shiftVersion:session.number,clockIn:session.clockIn,
       number,checkpoint:point.id,label:point.label,method:b.method,at:b.at,received:now,
       outcome,status:accepted?'Recorded':'Rejected',credential:qr?ticket.qr:row.id};
+    if(accepted) await evaluate(patrol.site);
+    if(!await commit({kind:'scan',token,fingerprint,receipt})) return stop('FULL');
     ticket.used=true;
-    if(accepted) {
-      log.assignment=session.assignment;
-      advance(patrol,number,receipt.id);
-    }
-    events.push(receipt);
-    commands.set(token,{fingerprint,receipt});
+    if(accepted) await evaluate(patrol.site);
     return result(receipt);
   };
   handle.analyticsRuns=org=>[...logs].filter(([g,log])=>g.org===org && log.execution)

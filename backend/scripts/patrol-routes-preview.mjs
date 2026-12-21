@@ -1,5 +1,5 @@
 // SEC-020. Route definitions are private to assigned sites. Shift patrols keep their original sequence.
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const exact=(value,keys)=>value && typeof value==='object' && !Array.isArray(value) &&
   Object.keys(value).length===keys.length && keys.every(k=>Object.hasOwn(value,k));
@@ -38,12 +38,49 @@ export function patrolRoutesPreview(shift,readForm,clock,register,sites,managers
     runs.set(p.id,{route:route.id,version:1,points:route.versions[0].points});
     p.routeVersion=1;
   }
-  function record(p,number,scanId) {
+  const writers=new Map();
+  function apply(org,change) {
+    const invalid=()=>{throw new Error('Patrol route history mismatch');};
+    if(change.kind==='seed') {
+      for(const r of change.initial) {
+        const original=routes.find(x=>x.org===org && x.patrol===r.patrol);
+        const points=r.versions[0].points;
+        if(!original || r.org!==org || r.site!==original.site || points.length!==original.versions[0].points.length ||
+          points.some(p=>p.site!==r.site)) invalid();
+        Object.assign(original,r);
+        runs.set(r.patrol,{route:r.id,version:1,points});
+      }
+      return;
+    }
+    const {receipt,hash,after,retired,token}=change;
+    const {route,site,revision,superseded}=receipt;
+    if(receipt.org!==org || after.points.some(p=>p.site!==site) || commands.has(token)) invalid();
+    let r=routes.find(x=>x.id===route);
+    if(!r) {
+      r={org,site,id:route,revision:0,versions:[],history:[]};
+      routes.push(r);
+    }
+    if(r.org!==org || r.site!==site || r.revision+1!==revision) invalid();
+    const before=r.versions.find(v=>['Draft','Approved'].includes(v.state))??r.versions.find(v=>v.state==='Effective');
+    if(superseded) r.versions[superseded-1]={...r.versions[superseded-1],state:'Superseded',endedAt:receipt.at};
+    r.versions[after.number-1]=after;
+    r.revision=revision;
+    r.retired=retired;
+    r.history.push({...receipt,before,after});
+    commands.set(token,{receipt,hash});
+  }
+  async function restore(storage) {
+    if(!storage) return;
+    for(const org of new Set(managers.map(m=>m.org))) {
+      writers.set(org,await storage.openSeeded(org,'routes',routes.filter(r=>r.org===org),e=>apply(org,e)));
+    }
+  }
+  function record(p,number,scanId,at=clock()) {
     const run=runs.get(p.id);
     if(!run) return;
     const point=run.points[number-1];
     run.events??=[];
-    run.events.push({route:run.route,version:run.version,checkpoint:point.id,number,at:clock(),scanId});
+    run.events.push({route:run.route,version:run.version,checkpoint:point.id,number,at,scanId});
   }
   async function handle(req,json) {
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
@@ -82,7 +119,7 @@ export function patrolRoutesPreview(shift,readForm,clock,register,sites,managers
     const r=create?{org,site,id:randomUUID(),revision:0,versions:[],history:[]}:local.find(r=>r.id===b.route);
     if(!r) return deny();
     if(create && op!=='save') return bad();
-    const token=[org,id,key].join('/'),hash=JSON.stringify(b),prior=commands.get(token);
+    const token=[org,id,key].join('/'),hash=createHash('sha256').update(JSON.stringify({...b,shiftId:null})).digest('hex'),prior=commands.get(token);
     if(prior) return hash===prior.hash?result(prior.receipt,true):stop('KEY_CONFLICT');
     if(r.revision!==b.revision) return stop('STALE');
     if(r.retired || s.state!=='Active') return stop('INACTIVE');
@@ -133,13 +170,10 @@ export function patrolRoutesPreview(shift,readForm,clock,register,sites,managers
     const superseded=op==='publish' && active?{...active,state:'Superseded',endedAt:at}:null;
     const receipt={requestId,op,org,site,actor:id,by:actor.label,at,route:r.id,revision:r.revision+1,
       number:after.number,from:before?.state??null,to:after.state,superseded:superseded?.number};
-    if(create) routes.push(r);
-    if(superseded) r.versions[active.number-1]=superseded;
-    r.versions[after.number-1]=after;
-    r.revision++;
-    r.retired=retired;
-    r.history.push({...receipt,before,after});
-    commands.set(token,{receipt,hash});
+    const change={key:randomUUID(),at,receipt,token,hash,after,retired};
+    if(writers.has(org)) {
+      if(!await writers.get(org)(change)) return stop('FULL');
+    } else apply(org,change);
     return result(receipt);
   }
   function assigned(org,site,patrol) {
@@ -148,5 +182,5 @@ export function patrolRoutesPreview(shift,readForm,clock,register,sites,managers
     if(!run || run.route!==r.id) return;
     return {route:r.id,version:run.version,points:run.points};
   }
-  return {handle,record,assigned};
+  return {handle,record,assigned,restore};
 }

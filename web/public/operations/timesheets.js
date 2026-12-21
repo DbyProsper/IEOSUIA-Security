@@ -31,7 +31,7 @@ async function download(data,signal) {
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
-export function mountTimesheets(root,actors,shiftId,esc,initial,remember) {
+export function mountTimesheets(root,actors,shiftId,esc,initial,remember,storageStatus) {
   for(const [id,file] of [['sf-style','staffing'],['ts-style','timesheets']]) {
     if(document.getElementById(id)) continue;
     const link=document.createElement('link');
@@ -159,16 +159,24 @@ export function mountTimesheets(root,actors,shiftId,esc,initial,remember) {
     busy=true;
     const disable=value=>root.querySelectorAll('button,select,input').forEach(el=>el.disabled=value);
     disable(true);
+    storageStatus?.(root,body?'Saving':'Loading');
+    let rejected=false;
     try {
       const path=['export','download'].includes(op)?'payroll-exports':'timesheets';
       const response=await fetch(api+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
         headers:{'Content-Type':'application/json','X-Demo-Actor':actor.id,'Idempotency-Key':crypto.randomUUID()},
         signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)])});
       const m=await response.json();
-      if(!response.ok) throw new Error(m.code);
+      if(!response.ok) {
+        rejected=true;
+        storageStatus?.(root,response.status===503?'Unavailable':'Rejected');
+        throw new Error(m.code);
+      }
+      if(body && !m.receipt?.requestId) throw Error();
       if(m.actor!==actor.id || m.org!==actor.org || m.shiftId!==shiftId) throw new Error('SHIFT_CHANGED');
       if(op==='download') await download(m,life.signal);
       if(life.signal.aborted) return;
+      storageStatus?.(root,body?(m.replay?'Recovered':'Saved'):'local demo',m.receipt?.requestId);
       data=m;
       r=m.rows.find(row=>row.id===r?.id)??m.rows[0];
       draw();
@@ -176,6 +184,7 @@ export function mountTimesheets(root,actors,shiftId,esc,initial,remember) {
         return:'Returned to HR for review.',export:'Export created. The receipt and download are available below.',
         download:'File checksum verified. Download requested.'}[op]);
     } catch(e) {
+      if(!life.signal.aborted && !rejected) storageStatus?.(root,body?'Unconfirmed':'Unavailable');
       if(!life.signal.aborted) status(errors[e.message]??'Unable to confirm. Refresh and check review history.',true);
     } finally {busy=false;disable(false);}
   }

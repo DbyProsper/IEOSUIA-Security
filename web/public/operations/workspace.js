@@ -4,7 +4,7 @@ function storageStatus(root,state,requestId) {
   if(!databaseRegisters || (root && !root.isConnected)) return;
   const badge=document.querySelector('.preview');
   const view=document.body.dataset.view;
-  const persistent=databaseRegisters.includes(view==='devices'?'offline':view==='swaps'?'schedule':view==='corrections'?'attendance':view);
+  const persistent=databaseRegisters.includes(view==='escalations'?'sla':view==='patrols'?'runs':view==='devices'?'offline':view==='swaps'?'schedule':view==='corrections'?'attendance':view);
   badge.classList.toggle('database-register',persistent);
   badge.lastChild.textContent=persistent?'MariaDB · '+state:'Local API · demo';
   badge.classList.toggle('storage-warning',persistent && ['Unconfirmed','Unavailable','Rejected'].includes(state));
@@ -1832,7 +1832,7 @@ async function renderEscalations() {
     const {mountEscalations}=await import('./patrol-escalations.js');
     const org=location.hash.split('/')[1]??scanActors.find(a=>a.id===attendanceProfile)?.org??'A';
     if(root.isConnected) unmountAttendance=mountEscalations(root,slaActors,shiftId,sites,escapeText,org,
-      company=>{attendanceProfile='supervisor-'+company;});
+      company=>{attendanceProfile='supervisor-'+company;},databaseRegisters?.includes('sla')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Patrol inbox unavailable. Reload the preview.</p>';
   }
@@ -1849,7 +1849,7 @@ async function renderCheckpointScans(view) {
     const {mountScans}=await import('./checkpoint-scans.js');
     const renderRun=runDemo?(await import('./patrol-runs.js')).renderRun:null;
     if(root.isConnected) unmountAttendance=mountScans(root,scanActors,shiftId,escapeText,attendanceProfile,
-      id=>{attendanceProfile=id;},renderRun,escalationDemo);
+      id=>{attendanceProfile=id;},renderRun,escalationDemo,databaseRegisters?.includes('scans')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Scanner unavailable. Reload the preview.</p>';
   }
@@ -1860,7 +1860,7 @@ async function renderPatrolRoutes() {
   const root=content.firstElementChild;
   try {
     const {mountRoutes}=await import('./patrol-routes.js');
-    if(root.isConnected) unmountAttendance=mountRoutes(root,routeActors,shiftId,escapeText,routeSelection);
+    if(root.isConnected) unmountAttendance=mountRoutes(root,routeActors,shiftId,escapeText,routeSelection,databaseRegisters?.includes('routes')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Patrol routes unavailable. Reload the local preview.</p>';
   }
@@ -1875,7 +1875,7 @@ async function renderTimesheets() {
       timesheetProfile,actor=>{
         timesheetProfile=actor.id;
         correctionProfile=correctionActors.find(c=>c.role==='hr' && c.org===actor.org)?.id;
-      });
+      },databaseRegisters?.includes('timesheets')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Timesheets unavailable. Reload the local preview.</p>';
   }

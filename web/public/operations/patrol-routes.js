@@ -53,7 +53,7 @@ function plan(points,selected,editing) {
   </svg><small>${editing?'Select a pin, then click the map to move it or enter X and Y.':'Select a pin to view its instructions.'} · Simulated site plan</small>`;
 }
 
-export function mountRoutes(root,actors,shiftId,esc,selection) {
+export function mountRoutes(root,actors,shiftId,esc,selection,storageStatus) {
   for(const [id,name] of [['sf-style','staffing'],['pr-style','patrol-routes']]) {
     if(document.getElementById(id)) continue;
     const link=document.createElement('link');
@@ -177,20 +177,29 @@ export function mountRoutes(root,actors,shiftId,esc,selection) {
     const body=op==='refresh'?null:{op,shiftId,site:site.site,org:data.org,route:route?.id??null,revision:route?.revision??0,values};
     if(!body) work.replaceChildren();
     root.inert=true;
+    storageStatus?.(root,body?'Saving':'Loading');
+    let rejected=false;
     try {
       const response=await fetch('/api/preview/operations/patrol-routes',{method:body?'POST':'GET',
         headers:{'X-Demo-Actor':selection.actor,'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
         body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)])});
       const m=await response.json();
       if(life.signal.aborted) return;
-      if(!response.ok) throw new Error(m.code);
+      if(!response.ok) {
+        rejected=true;
+        storageStatus?.(root,response.status===503?'Unavailable':'Rejected');
+        throw new Error(m.code);
+      }
+      if(body && !m.receipt?.requestId) throw Error();
       if(m.shiftId!==shiftId || m.actor!==selection.actor) throw new Error('SHIFT_CHANGED');
+      storageStatus?.(root,body?(m.replay?'Recovered':'Saved'):'local demo',m.receipt?.requestId);
       data=m;
       if(body) Object.assign(selection,{route:m.receipt.route,version:op==='discard'?null:m.receipt.number});
       select();
       root.inert=false;
       if(body) status(success[op]);
     } catch(e) {
+      if(!life.signal.aborted && !rejected) storageStatus?.(root,body?'Unconfirmed':'Unavailable');
       root.inert=false;
       if(!life.signal.aborted) status(messages[e.message]??'Unable to confirm. Refresh and check version history.',true);
     } finally {busy=false;}

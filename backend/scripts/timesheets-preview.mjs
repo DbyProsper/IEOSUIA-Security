@@ -60,7 +60,7 @@ function handoff(sheet,org,batch,previous,review,approval) {
     reviewed:review.id,approved:approval.id,sourceHash:sheet.basis,rows,totals:sheet.totals},null,2)+'\n';
 }
 
-export function timesheetsPreview(shift,readForm,clock,groups,financeActors,roster,sources) {
+export function timesheetsPreview(shift,readForm,clock,groups,financeActors,roster,sources,storage) {
   const profiles=[],books=new Map(),commands=new Map(),{shiftId}=shift;
   for(const group of groups) {
     const org=group.org,company=org==='A'?1:org==='B'?2:null;
@@ -70,6 +70,35 @@ export function timesheetsPreview(shift,readForm,clock,groups,financeActors,rost
     if(finance) profiles.push({actor:finance,org,role:'finance',company});
   }
   shift.timesheetActors=profiles.map(({org,role,actor:{id,label}})=>({org,role,id,label}));
+  const writers=new Map();
+  function apply(org,{sheetId,previous,token,fingerprint,event,file}) {
+    const k=org+'/'+sheetId,book=books.get(k)??{history:[]};
+    const invalid=()=>{throw new Error('Timesheet history mismatch');};
+    if(previous!==(book.history.at(-1)?.id??null) || event.org!==org ||
+      !token.startsWith(org+'/'+event.actor+'/') || commands.has(token)) invalid();
+    if(event.op==='download') {
+      if(!book.batch || event.batchId!==book.batch.id) invalid();
+      commands.set(token,{fingerprint,receipt:book.batch});
+      return;
+    }
+    if(event.op==='review') {
+      if(hash(totals(event.lines))!==hash(event.totals)) invalid();
+      book.lines=event.lines;
+      book.review=event;
+    } else if(event.op==='approve') {
+      if(event.review!==book.review?.id || book.review.actor===event.actor) invalid();
+      book.approval=event;
+    } else if(event.op==='export') {
+      if(sha(file)!==event.sha256 || JSON.parse(file).approved!==book.approval?.id) invalid();
+      book.batch=event;
+      book.file=file;
+    } else if(event.op!=='return') invalid();
+    book.history.push(event);
+    books.set(k,book);
+    commands.set(token,{fingerprint,receipt:event});
+  }
+  if(storage) for(const {org} of groups)
+    writers.set(org,storage.open(org,'company',e=>apply(org,e),'timesheets'));
   return async(req,json,exports)=>{
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
     const deny=()=>fail(403,'UNAVAILABLE'),bad=()=>fail(400,'INVALID_COMMAND'),stop=code=>fail(409,code);
@@ -106,21 +135,28 @@ export function timesheetsPreview(shift,readForm,clock,groups,financeActors,rost
     if(!raw || org!==b.org) return deny();
     if(shiftId!==b.shiftId) return stop('SHIFT_CHANGED');
     const r=view(raw),k=bookKey(r),book=books.get(k)??{history:[]};
-    const token=[org,id,key].join('/'),fingerprint=hash(fields.map(f=>b[f])),prior=commands.get(token);
+    const token=[org,id,key].join('/'),fingerprint=hash(fields.slice(1).map(f=>b[f])),prior=commands.get(token);
     if(prior && prior.fingerprint!==fingerprint) return stop('KEY_CONFLICT');
     if(prior && op!=='download') return result(prior.receipt,true);
     if(r.version!==b.version) return stop('REFRESH');
     if(r.issues.length || !r.lines.length) return stop('UNRESOLVED');
+    async function commit(event,file) {
+      const change={key:randomUUID(),at:event.at,sheetId:r.id,previous:book.history.at(-1)?.id??null,
+        token,fingerprint,event,file};
+      if(storage) return writers.get(org)(change);
+      apply(org,change);
+      return true;
+    }
     if(op==='download') {
       if(r.state!=='Exported' || sha(book.file)!==r.batch.sha256) return stop('NOT_READY');
       if(!prior && commands.size>=500) return stop('FULL');
-      commands.set(token,{fingerprint,receipt:r.batch});
+      if(!prior && !await commit({op,org,actor:id,requestId,at:now,batchId:r.batch.id})) return stop('FULL');
       return result(r.batch,!!prior,book.file);
     }
     if(commands.size>=500) return stop('FULL');
     const event={id:randomUUID(),requestId,org,actor:id,by:actor.label,at:now,op,basis:r.basis,
       before:r.state,totals:r.totals};
-    const next={...book};
+    let file;
     if(op==='review') {
       if(r.state!=='Draft') return stop('STATE');
       if(!Array.isArray(b.claims) || b.claims.length!==r.lines.length) return bad();
@@ -135,8 +171,6 @@ export function timesheetsPreview(shift,readForm,clock,groups,financeActors,rost
       event.state='Reviewed';
       event.totals=totals(lines);
       event.lines=lines;
-      next.lines=lines;
-      next.review=event;
     } else if(op==='return') {
       if(r.state!=='Reviewed') return stop('STATE');
       if(typeof b.reason!=='string' || !b.reason.trim() || b.reason.length>160 || /[\x00-\x1f\x7f]/.test(b.reason)) return bad();
@@ -146,19 +180,15 @@ export function timesheetsPreview(shift,readForm,clock,groups,financeActors,rost
       if(r.state!=='Reviewed' || book.review.actor===id) return stop('STATE');
       event.state='Approved';
       event.review=book.review.id;
-      next.approval=event;
     } else {
       if(r.state!=='Approved' || book.approval.basis!==r.basis || book.approval.review!==book.review.id)
         return stop('STATE');
       event.state='Exported';
-      next.file=handoff(r,org,event.id,r.previous,book.review,book.approval);
-      event.sha256=sha(next.file);
+      file=handoff(r,org,event.id,r.previous,book.review,book.approval);
+      event.sha256=sha(file);
       event.replaces=r.previous;
-      next.batch=event;
     }
-    next.history=[...book.history,event];
-    books.set(k,next);
-    commands.set(token,{fingerprint,receipt:event});
+    if(!await commit(event,file)) return stop('FULL');
     return result(event);
   };
 }

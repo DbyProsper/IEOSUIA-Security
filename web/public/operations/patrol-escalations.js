@@ -12,7 +12,7 @@ const form=(op,label,placeholder)=>`<form data-op="${op}"><label>${placeholder}
   <input name="reason" required maxlength="160" autocomplete="off"></label>
   <button class="${op==='cancel'?'sf-danger':'sf-primary'}">${label}</button></form>`;
 
-export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
+export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun,storageStatus) {
   for(const [id,file] of [['sf-style','staffing'],['patrol-sla-style','patrol-escalations']]) {
     if(document.getElementById(id)) continue;
     const link=document.createElement('link');
@@ -28,7 +28,7 @@ export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
     </select></label>${button('refresh','Refresh')}<small>Local simulation · In-app notices only · SAST</small></div>
     <p role="status" tabindex="-1"></p><div class="pe-body"></div>`;
   const profile=find('select'),status=find('[role=status]'),body=find('.pe-body');
-  let m,c,supervisor,alternate,at,busy=false,deadline;
+  let m,c,supervisor,alternate,at,busy=false,deadline,pollController;
   const notice=(msg,warn=false)=>{
     status.className=warn?'sf-warn':'';
     status.textContent=msg;
@@ -46,8 +46,10 @@ export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
     const last=c.attempts.findLast(a=>a.target===c.owner);
     const pending=c.offer;
     const explain={
-      watching:'The guard can start and finish the patrol from Patrol execution.',
-      overdue:'The grace period is running. A completed patrol will stop escalation.',
+      watching:c.progress.state==='Incomplete'?'This patrol closed early. Its missed stops remain under review until the deadline.':
+        'The guard can start and finish the patrol from Patrol execution.',
+      overdue:c.progress.state==='Incomplete'?'This patrol closed early. Its missed stops will escalate at the end of the grace period.':
+        'The grace period is running. A completed patrol will stop escalation.',
       escalated:`Waiting for ${label(c.owner)} to acknowledge.`,
       acknowledged:'The owner can hand over this case or record a resolution.',
       resolved:'Resolution recorded. Patrol progress stays separate.',
@@ -127,13 +129,14 @@ export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
     countdown();
   }
   async function request(op='refresh',reason,owner) {
-    if(busy) {
-      if(op!=='poll' && !profile.disabled) notice('Refreshing the case. Check the latest state and try again.',true);
-      return;
-    }
+    // A user action supersedes an idle poll. The server still verifies the
+    // displayed case version, and a write is never cancelled by a poll.
+    if(busy && (!pollController || op==='poll')) return;
+    pollController?.abort();
+    const poll=pollController=op==='poll'?new AbortController():null;
     const post=!['refresh','poll'].includes(op);
     const id=profile.value;
-    const opts={signal:life.signal,headers:{'X-Demo-Actor':id}};
+    const opts={signal:AbortSignal.any([life.signal,AbortSignal.timeout(10000),...(poll?[poll.signal]:[])]),headers:{'X-Demo-Actor':id}};
     if(post) {
       const values=op==='duty'?{owner,enabled:!m.owners.find(a=>a.id===owner).enabled}:
         {source:c.source,reason,owner:op==='offer'?alternate.id:undefined};
@@ -145,10 +148,14 @@ export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
     busy=true;
     profile.disabled=post;
     if(post) body.inert=true;
+    if(op!=='poll') storageStatus?.(root,post?'Saving':'Loading');
+    let rejected=false;
     try {
       const res=await fetch(endpoint,opts),data=await res.json();
-      if(id!==profile.value || life.signal.aborted) return;
+      if(poll?.signal.aborted || id!==profile.value || life.signal.aborted) return;
       if(!res.ok) {
+        rejected=true;
+        storageStatus?.(root,res.status===503?'Unavailable':'Rejected');
         if(res.status===409 && data.code!=='SHIFT_CHANGED') {
           notice('The case changed. Review the latest state before trying again.',true);
           m=null;
@@ -157,6 +164,8 @@ export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
         throw new Error(data.code);
       }
       if(data.shiftId!==shiftId || data.actor!==id) throw new Error();
+      if(post && !data.receipt?.requestId) throw Error();
+      if(op!=='poll' || !m) storageStatus?.(root,post?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       const next=data.cases.find(row=>row.attempts);
       const redraw=m?.version!==data.version || c?.progress.completed!==next.progress.completed ||
         c?.progress.state!==next.progress.state || m?.actor!==id;
@@ -169,14 +178,18 @@ export function mountEscalations(root,actors,shiftId,sites,esc,org,onRun) {
       if(post) notice((action[op]??(op==='jump'?'Clock advanced':'Coverage updated'))+' · '+stamp(m.now)+' SAST');
       else if(op==='refresh') notice('');
     } catch(error) {
-      if(life.signal.aborted || id!==profile.value) return;
+      if(poll?.signal.aborted || life.signal.aborted || id!==profile.value) return;
+      if(!rejected) storageStatus?.(root,post?'Unconfirmed':'Unavailable');
       m=null;
       body.replaceChildren();
       notice(error.message==='UNAVAILABLE'?'Profile or action unavailable. Choose an on-call profile or the supervisor.':
         'Could not confirm the latest state. Refresh to check the case before retrying.',true);
     } finally {
-      busy=profile.disabled=body.inert=false;
-      if(!life.signal.aborted && (id!==profile.value || (!m && body.childElementCount))) request('poll');
+      if(!poll?.signal.aborted) {
+        pollController=null;
+        busy=profile.disabled=body.inert=false;
+        if(!life.signal.aborted && (id!==profile.value || (!m && body.childElementCount))) request('poll');
+      }
     }
   }
   profile.onchange=()=>{body.replaceChildren();m=null;notice('');request();};

@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+
 // SEC-022. The assigned SEC-020 version stays fixed even if a new version is published.
 const fields=['shiftId','org','site','device','assignment','clockIn','patrol','route','version','revision','op','reason'];
 const operations=['start','finish','incomplete'];
@@ -22,8 +24,21 @@ export function patrolExecution({run,patrol,events},evaluate) {
       return {...point,state,method:scan?.method,at:scan?.at,receipt:scan?.id};
     })};
   }
-  function change({b,key,actor,now,context,requestId,session,result,stop}) {
-    const token=actor+'/'+key,fingerprint=JSON.stringify(fields.map(k=>b[k])),prior=commands.get(token);
+  function apply({receipt,token,fingerprint}) {
+    const starting=changes.length===0;
+    const missed=starting?[]:timeline().points.filter(p=>p.state!=='Recorded').map(p=>p.id);
+    const op=starting?'start':missed.length?'incomplete':'finish';
+    const state=starting?'In progress':missed.length?'Incomplete':'Complete';
+    if(commands.has(token) || receipt.revision!==revision()+1 || receipt.before!==patrol.state ||
+      receipt.op!==op || receipt.after!==state || JSON.stringify(receipt.missed)!==JSON.stringify(missed) ||
+      (!starting && (changes.length!==1 || ['actor','assignment','clockIn','member','device'].some(k=>receipt[k]!==changes[0][k]))))
+      throw new Error('Unexpected patrol revision');
+    patrol.state=receipt.after;
+    changes.push(receipt);
+    commands.set(token,{fingerprint,receipt});
+  }
+  async function change({b,key,actor,now,context,requestId,session,result,stop,commit}) {
+    const token=actor+'/'+key,fingerprint=JSON.stringify(fields.slice(1).map(k=>b[k])),prior=commands.get(token);
     if(prior) return prior.fingerprint===fingerprint?result(prior.receipt,true):stop('KEY_CONFLICT');
     if(!session || session.assignment!==b.assignment || session.clockIn!==b.clockIn) return stop('DUTY_CHANGED');
     if(b.revision!==revision()) return stop('RUN_CHANGED');
@@ -36,12 +51,46 @@ export function patrolExecution({run,patrol,events},evaluate) {
     const after=start?'In progress':missed.length?'Incomplete':'Complete';
     const receipt={...context,requestId,actor,member:session.member,assignment:session.assignment,
       clockIn:session.clockIn,at:now,op:b.op,before,after,revision:revision()+1,reason:b.reason,missed};
-    evaluate(patrol.site);
-    patrol.state=after;
-    changes.push(receipt);
-    commands.set(token,{fingerprint,receipt});
-    evaluate(patrol.site);
+    await evaluate(patrol.site);
+    if(!await commit({kind:'run',token,fingerprint,receipt})) return stop('FULL');
+    await evaluate(patrol.site);
     return result(receipt);
   }
-  return {timeline,change,started:()=>changes[0]};
+  return {timeline,change,apply,started:()=>changes[0]};
+}
+
+// Signed patrol transitions share the scan stream. Keep the original deadlines
+// and the desk-only demonstration patrols independent of handset proofs.
+export async function bindPatrolRegister(storage,shift,register,advance,clock) {
+  const writers=new Map();
+  const orgOf=p=>register.find(r=>r.site===p.site+1)?.org;
+  function apply(org,e) {
+    const invalid=()=>{throw Error('Patrol register mismatch');};
+    if(e.kind==='seed') {
+      for(const row of e.initial) {
+        const p=shift.patrols.find(p=>p.id===row.id);
+        if(!p || orgOf(p)!==org || row.site!==p.site || row.total!==p.total) invalid();
+        Object.assign(p,{time:row.time,dueAt:row.dueAt});
+      }
+      return;
+    }
+    const p=shift.patrols.find(p=>p.id===e.patrol);
+    if(!p || orgOf(p)!==org || p.scanRequired || e.before!==p.state || e.completed!==p.completed) invalid();
+    if(e.kind==='start' && p.state==='Scheduled') p.state='In progress';
+    else if(e.kind==='checkpoint' && p.state==='In progress' && p.completed<p.total)
+      advance(p,p.completed+1,undefined,e.at);
+    else invalid();
+  }
+  if(storage) for(const org of ['A','B']) {
+    const initial=shift.patrols.filter(p=>orgOf(p)===org).map(({id,site,total,time,dueAt})=>({id,site,total,time,dueAt}));
+    writers.set(org,await storage.openSeeded(org,'runs',initial,e=>apply(org,e)));
+  }
+  return async(p,kind)=>{
+    const org=orgOf(p);
+    const change={kind,at:clock(),actor:'operations-desk',key:randomUUID(),requestId:randomUUID(),
+      patrol:p.id,before:p.state,completed:p.completed};
+    if(storage) return writers.get(org)(change);
+    apply(org,change);
+    return true;
+  };
 }
