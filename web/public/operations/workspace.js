@@ -157,6 +157,80 @@ const content = document.querySelector('#content');
 const dialog = document.querySelector('#detail');
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
 
+function workspaceNavigation() {
+  const rail=document.querySelector('.rail');
+  const menu=rail.querySelector('.drill-menu');
+  const nav=rail.querySelector('nav');
+  const search=rail.querySelector('#find-page');
+  const groups=[...nav.querySelectorAll('.nav-group')];
+  const overview=nav.querySelector('[data-view="overview"]');
+  // Scroll the menu alone, including its newly revealed pages when they fit.
+  function reveal(node) {
+    if(!node || !nav.clientHeight) return;
+    const box=node.getBoundingClientRect(),area=nav.getBoundingClientRect();
+    if(box.top<area.top || box.height>area.height) nav.scrollTop+=box.top-area.top;
+    else if(box.bottom>area.bottom) nav.scrollTop+=box.bottom-area.bottom;
+  }
+  const expand=(group,open)=>{
+    group.firstElementChild.setAttribute('aria-expanded',String(open));
+    group.lastElementChild.hidden=!open;
+  };
+  function update() {
+    const query=search.value.trim().toLowerCase();
+    const matches=node=>node.textContent.toLowerCase().includes(query);
+    overview.hidden=!matches(overview);
+    let found=!overview.hidden;
+    for(const group of groups) {
+      const heading=group.firstElementChild;
+      const selected=group.querySelector('a[aria-current]');
+      const links=[...group.querySelectorAll('a')];
+      for(const link of links) link.classList.toggle('filtered',!matches(heading) && !matches(link));
+      group.hidden=!links.some(a=>!a.hidden && !a.classList.contains('filtered'));
+      if(!group.hidden) found=true;
+      heading.classList.toggle('selected',!!selected);
+      if(selected) document.querySelector('.intro .label').textContent=heading.textContent.toUpperCase();
+      expand(group,!group.hidden && (!!query || !!selected));
+    }
+    if(overview.hasAttribute('aria-current')) document.querySelector('.intro .label').textContent='CONTROL ROOM';
+    rail.querySelector('#no-pages').hidden=found;
+  }
+  function closeMenu() {
+    menu.setAttribute('aria-expanded','false');
+    if(search.value) { search.value=''; update(); }
+  }
+  menu.onclick=()=>{
+    if(menu.getAttribute('aria-expanded')==='true') return closeMenu();
+    menu.setAttribute('aria-expanded','true');
+    reveal(nav.querySelector('a[aria-current]'));
+  };
+  search.oninput=()=>{update();nav.scrollTop=0;};
+  rail.addEventListener('keydown',event=>{
+    if(event.key!=='Escape') return;
+    if(search.value) { search.value=''; update(); search.focus(); }
+    else if(menu.getAttribute('aria-expanded')==='true') { closeMenu(); menu.focus(); }
+  });
+  rail.addEventListener('click',event=>{
+    if(event.target.closest('a')) closeMenu();
+    const heading=event.target.closest('.nav-group button');
+    if(!heading) return;
+    const open=heading.getAttribute('aria-expanded')!=='true';
+    if(!search.value) for(const group of groups) expand(group,false);
+    expand(heading.parentNode,open);
+    if(open) reveal(heading.parentNode);
+  });
+  document.addEventListener('click',e=>{if(!rail.contains(e.target) && menu.getAttribute('aria-expanded')==='true') closeMenu();});
+  let previous;
+  return view=>{
+    if(previous===view) return;
+    previous=view;
+    closeMenu();
+    update();
+    const current=nav.querySelector('a[aria-current]');
+    reveal(current);
+  };
+}
+const syncNavigation=workspaceNavigation();
+
 function metric(label, value, note, symbol) {
   return '<article class="metric"><div>' + label + '</div><i>' + icon(symbol) + '</i><strong>' + value + '</strong><small>' + note + '</small></article>';
 }
@@ -1458,10 +1532,11 @@ function render() {
   if(deskProfiles && requested==='incidents/samples') document.querySelector('#title').textContent='Control room examples';
   if (requested === 'investigations/report') document.querySelector('#title').textContent = 'Follow-up report';
   document.title = document.querySelector('#title').textContent + ' · IEOSUIA Security';
-  document.querySelectorAll('[data-view]').forEach(link => {
+  document.querySelectorAll('#nav a[data-view]').forEach(link => {
     if (link.dataset.view === view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   });
+  syncNavigation(view+'-'+loadState);
   if (savedReport) {
     renderSavedReport(requested.slice('handover/'.length));
     return;
@@ -2753,14 +2828,6 @@ function applyShift(shift) {
   sosProfiles=shift.sosProfiles;
   if(sosProfiles && !document.querySelector('.sos-shortcut')) {
     document.querySelector('.top').insertAdjacentHTML('beforeend','<a class="sos-shortcut" href="#sos">SOS drill</a>');
-    const menu=document.createElement('button');
-    menu.className='drill-menu';
-    menu.textContent='Menu';
-    menu.setAttribute('aria-expanded','false');
-    menu.setAttribute('aria-controls','nav');
-    menu.onclick=()=>menu.setAttribute('aria-expanded',String(menu.getAttribute('aria-expanded')!=='true'));
-    document.querySelector('.rail-group').before(menu);
-    document.querySelector('#nav').addEventListener('click',()=>menu.setAttribute('aria-expanded','false'));
   }
   alertsEnabled = shift.alertQueue === true;
   alertProfiles = shift.alertProfiles;
@@ -3031,6 +3098,7 @@ form.addEventListener('submit', async event => {
   }
 });
 window.addEventListener('hashchange',event => {
+  window.scrollTo(0,0);
   // The live queue can see an incident created after this tab loaded its shift.
   if (api && ['#scans','#runs','#escalations'].includes(new URL(event.oldURL).hash.split('/')[0])) loadShift();
   else if (api && alertsEnabled && new URL(event.oldURL).hash === '#alerts' &&

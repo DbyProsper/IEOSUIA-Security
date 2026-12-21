@@ -1,5 +1,23 @@
 # DELL database checkpoint
 
+## Open the workspace
+
+Start at [IEOSUIA Security](http://127.0.0.1:53400/). Choose **Sign in with IEOSUIA Auth** and **Continue as Operations desk**. This is a simulated account. Do not enter real credentials or operational details. A saved workspace link reopens its page after consent.
+
+Overview stays visible. Open a heading to see its pages, or use **Find a page** to search across sections. On a phone open **Menu** first. **Clients & billing** includes the [client portal](http://127.0.0.1:53402/). Signing out on either surface ends the shared demo session. Sessions expire after 30 minutes or a preview restart. Save work before signing out. Browser-local offline drafts remain on the device.
+
+### SEC-002 local identity boundary
+
+The [DELL client configuration](../backend/scripts/ieosuia-auth.dell.json) registers both callback paths with an in-process simulator. The check suite uses its own ports. The preview uses state, nonce, a one-use code, S256 proof and an ephemeral RS256 key. It checks the issuer, audience and account tuple before creating an opaque HTTP-only session. Both HTTP applications and the live feed require a current demo session. Existing role pickers deliberately simulate multiple people and organizations. This setup is only suitable for fictional data on loopback. Earlier standalone fixture servers and the separate branch development harness retain their own boundaries.
+
+Central IEOSUIA Auth remains `BLOCKED_EXTERNAL` under the [Auth handoff](SEC_001_E5_AUTH_SOURCE_HANDOFF_MAPPING_2026_11_21.md). The local configuration cannot enable an external issuer. Real sign-in needs a Security sandbox registration, approved endpoints and redirects, key and revocation handling, current provider checks, persistent identity links and server-resolved company and site permissions in place of demo actors. SEC-002 acceptance and independent review remain pending.
+
+### Local verification on 21 December 2026
+
+Codex on DELL implemented and tested this checkpoint. The first browser sign-in failed the origin check. The same-origin referrer policy fixed the form submission while retaining the origin check. The final run passed 506 script tests and 19 database checks. In-app browser checks covered the landing pages, signed-out deep link, shared session, search, nine expandable headings, all 49 available grouped operations routes on desktop and phone layouts, Overview, portal access, live feed and sign-out. These were navigation checks, not a full retest of every form. No distinct reviewer has signed off. The local scoped Project Manager helper was unavailable.
+
+## Register checks
+
 Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional data. Connected screens display **MariaDB**. **Saved** appears after the server commits and the page checks the receipt. Hover over the operations badge to see the receipt ID. **Recovered** means the same request returned its earlier receipt. For **Unconfirmed**, recover the original request or check the history before entering a new request.
 
 | Scope | First browser check | Follow-up check |

@@ -58,7 +58,7 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
   }
   function active(client) {
     const {s,ws} = client;
-    if (scope(s.session,s.site)?.identity === s.identity) return true;
+    if (client.authorized() && scope(s.session,s.site)?.identity === s.identity) return true;
     clients.delete(client);
     ws.close(4403);
     return false;
@@ -113,8 +113,10 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
     if (!prior) commands.set(key,{identity:s.identity,id:sample(s.company,s.allowed[0].id)});
     return json(200,{id:commands.get(key).id});
   }
-  function attach(server) {
+  function attach(server,auth) {
     server.on('upgrade',(request,socket,head) => {
+      const authorized=()=>!auth || auth.current(request);
+      if(!authorized()) return socket.destroy();
       if (!request.url.startsWith(path + '?') || clients.size >= 32) return socket.destroy();
       const ws = acceptStream(request,socket,head,'127.0.0.1:' + server.address().port);
       if (!ws) return;
@@ -130,7 +132,7 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
         if (!ws.send(packet(s,rows,i,Math.min(i+pageSize,rows.length),after ? 'replay' : 'snapshot'))) return;
       }
       if (!ws.send(packet(s,rows,rows.length,rows.length,'ready'))) return;
-      const client = {s,ws,rows,socket};
+      const client = {s,ws,rows,socket,authorized};
       clients.add(client);
       socket.on('close',() => clients.delete(client));
     });

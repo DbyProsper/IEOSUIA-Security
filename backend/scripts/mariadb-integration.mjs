@@ -4,11 +4,15 @@ import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {connectPreview,openJournal} from './mariadb-journal.mjs';
 import {startDatabaseDemo} from './mariadb-demo.mjs';
+import {signInPreview} from './preview-login-helper.mjs';
 import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
 const password=readFileSync(0,'utf8').trim();
 const db=await connectPreview('check',password);
-let server,origin,api,shiftId;
+let server,origin,api,shiftId,cookie;
+function authenticated(url,options={}) {
+  return fetch(url,{...options,headers:{...options.headers,cookie}});
+}
 async function restart() {
   if(server) {
     server.close();
@@ -17,10 +21,12 @@ async function restart() {
   server=await startDatabaseDemo('check',password,0);
   origin='http://127.0.0.1:'+server.address().port;
   api=origin+'/api/preview/operations';
-  shiftId=(await (await fetch(api)).json()).shiftId;
+  assert.equal((await fetch(api)).status,401);
+  cookie=await signInPreview(origin);
+  shiftId=(await (await authenticated(api)).json()).shiftId;
 }
 async function call(route,actor,body,key=randomUUID(),expected=200) {
-  const response=await fetch(api+'/'+route,{method:body?'POST':'GET',
+  const response=await authenticated(api+'/'+route,{method:body?'POST':'GET',
     headers:{origin,'X-Demo-Actor':actor,'Content-Type':'application/json','Idempotency-Key':key},
     body:body?JSON.stringify({shiftId,org:'B',...body}):undefined});
   const data=await response.json();
@@ -116,7 +122,7 @@ try {
     assert.equal((await vehicle()).reserved,false);
   });
   async function request(url,actor,{body,key=randomUUID(),headers,expected=200}={}) {
-    const response=await fetch(url,{method:body?'POST':'GET',
+    const response=await authenticated(url,{method:body?'POST':'GET',
       headers:{origin:new URL(url).origin,'X-Demo-Actor':actor,'Content-Type':'application/json',
         'Idempotency-Key':key,...headers},body:body?JSON.stringify(body):undefined});
     const data=await response.json();
@@ -148,7 +154,7 @@ try {
     assert.equal((await report('client-b')).report,undefined);
   });
   await check('SEC-041 analytics persists reports but invalidates old export bindings',async()=>{
-    const {from,to}=(await (await fetch(api)).json()).analyticsWindow;
+    const {from,to}=(await (await authenticated(api)).json()).analyticsWindow;
     const filters='?site=all&from='+from+'&to='+to;
     const report=(action='',suffix='',expected=200)=>request(origin+'/api/preview/analytics'+action+filters+suffix,
       'manager-north',{expected});

@@ -187,6 +187,11 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
     };
     async function serve() {
       if(req.headers.host!=='127.0.0.1:'+server.address().port) return denied();
+      if(storage?.auth) {
+        res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("form-action 'none'","form-action 'self'"));
+        if(await storage.auth.intercept(req,res,true)) return;
+        if(req.url==='/') return send(200,'text/html',storage.auth.decorate(await readFile(new URL('index.html',root),'utf8')));
+      }
       if(req.method!=='GET') return error(405,'READ_ONLY');
       const asset=assets.get(req.url);
       if(asset) return send(200,asset[1],await readFile(new URL(asset[0],root)));

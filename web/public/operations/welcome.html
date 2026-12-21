@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102b25">
+  <title>IEOSUIA Security · {{destination}}</title>
+  <link rel="stylesheet" href="/welcome.css">
+  <script defer src="/welcome.js"></script>
+</head>
+<body data-stage="{{stage}}">
+  <header>
+    <a class="brand" href="/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6c0 5-4.1 8.7-8 11-3.9-2.3-8-6-8-11V5zM7.5 12 12 7l4.5 5m-9 4 4.5-5 4.5 5"/></svg>
+      <span>IEOSUIA<small>SECURITY</small></span>
+    </a>
+    <span class="status">Local demo</span>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="copy">
+        <p class="kicker">{{destination}}</p>
+        <div class="welcome">
+          <h1>{{headline}}</h1>
+          <p>{{summary}}</p>
+          <form method="post" action="/auth/start" id="start">
+            <button>Sign in with IEOSUIA Auth <span aria-hidden="true">→</span></button>
+          </form>
+          <small>Simulated sign-in · Fictional data only</small>
+        </div>
+        <div class="confirm">
+          <h1>IEOSUIA Auth</h1>
+          <p>Continue with the local demo account. This preview uses a simulated identity and never asks for your password.</p>
+          <form method="post" action="/auth/approve?state={{state}}">
+            <button>Continue as Operations desk <span aria-hidden="true">→</span></button>
+          </form>
+          <a href="/">Cancel</a>
+        </div>
+        <div class="expired">
+          <h1>Sign-in unavailable</h1>
+          <p>This sign-in has expired or the account cannot access this workspace.</p>
+          <a href="/">Return to sign-in</a>
+        </div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <svg viewBox="0 0 600 490" preserveAspectRatio="xMidYMid slice" class="map">
+          <defs>
+            <pattern id="blocks" width="159" height="108" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+              <rect width="159" height="108" fill="#21483e"/>
+              <path d="M0 0H159V108H0ZM62 0V108M0 70H159M107 0V70" stroke="#102f29" stroke-width="7" fill="none"/>
+              <path d="M10 10h24v50h-24zM39 10h13v50h-13zM73 10h23v26h-23zM118 11h30v49h-30zM73 82h74v16h-74z" fill="#295046"/>
+            </pattern>
+            <radialGradient id="glow"><stop stop-color="#c5fb8a" stop-opacity=".42"/><stop offset="1" stop-color="#c5fb8a" stop-opacity="0"/></radialGradient>
+            <g id="pin"><circle r="14" fill="#0e3127" stroke="#c5fa86" stroke-width="2"/><path d="m-5 0 4 4 7-8" stroke="#c5fa86" stroke-width="2.5" fill="none"/></g>
+          </defs>
+          <rect width="600" height="490" fill="url(#blocks)"/>
+          <path d="M50 150 230 70 278 174 96 254ZM393 371l163-74 68 139-164 78Z" fill="#265c41"/>
+          <path d="M456-20C310 128 638 161 503 272S219 335 209 520" fill="none" stroke="#367870" stroke-width="44"/>
+          <g fill="none" stroke="#0a2b25" stroke-width="15">
+            <path id="roads" d="M0 297 620 21M2 463 622 187M193-21 435 510M29 0 274 530M459-10 636 356"/>
+          </g>
+          <use href="#roads" stroke="#43695c" stroke-width="2" fill="none"/>
+          <path d="M151 230 279 173 315 252 240 285 258 325 420 253 371 145 495 90" fill="none" stroke="#c5fa86" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 8"/>
+          <use href="#pin" x="151" y="230"/><use href="#pin" x="279" y="173"/><use href="#pin" x="258" y="325"/>
+          <circle cx="495" cy="90" r="10" fill="#14362d" stroke="white" stroke-width="3"/>
+          <g transform="translate(420 253)">
+            <circle r="112" fill="url(#glow)"/>
+            <g stroke="#c5fa86" fill="none"><circle r="83" opacity=".32"/><circle r="47" opacity=".65"/></g>
+            <circle r="22" fill="#cdf99d"/>
+            <path d="m-11 8 9-20 12 18-11-3Z" fill="#12392d" transform="rotate(23)"/>
+          </g>
+          <text x="243" y="140">Gate 02</text><text x="127" y="201">Reception</text><text x="410" y="65">North exit</text>
+        </svg>
+        <div class="route"><span class="pulse"></span><div>Perimeter patrol<small>3 of 5 checkpoints visited</small></div><b>60%</b></div>
+      </div>
+    </section>
+    <section class="features" aria-label="Workspace features">
+      <article><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg><div><h2>Control room</h2><p>See alerts and coordinate responses.</p></div></article>
+      <article><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h10a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h10"/></svg><div><h2>Patrols &amp; sites</h2><p>Plan routes and check progress.</p></div></article>
+      <article><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/></svg><div><h2>People &amp; shifts</h2><p>Manage staffing, schedules and leave.</p></div></article>
+    </section>
+  </main>
+</body>
+</html>

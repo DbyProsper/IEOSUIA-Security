@@ -1,0 +1,16 @@
+{
+  "environment": "local-simulator",
+  "status": "BLOCKED_EXTERNAL",
+  "issuer": "https://ieosuia-auth.invalid",
+  "clientId": "ieosuia-security-dell-preview",
+  "method": "S256",
+  "algorithm": "RS256",
+  "redirectUris": [
+    "http://127.0.0.1:53400/auth/callback",
+    "http://127.0.0.1:53402/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+    "http://127.0.0.1:53400/",
+    "http://127.0.0.1:53402/"
+  ]
+}

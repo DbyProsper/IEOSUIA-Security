@@ -4,6 +4,10 @@ body,h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
 .wrap{max-width:1240px;margin:auto;padding-inline:clamp(16px,4vw,48px)}
 header{background:#142b23;color:white}
+.bar .logout {order:2}
+.bar .logout button {background:transparent;border:1px solid #ffffff4a;color:white;border-radius:7px;padding:8px 12px}
+.bar .logout button:hover {background:#ffffff21}
+@media print {.logout{display:none}}
 .bar,.brand,.row,.intro,.controls,.profile,button,.subhead,footer,.support{display:flex;align-items:center;gap:12px}
 .bar{min-height:76px;gap:24px;padding-block:14px;flex-wrap:wrap}
 .brand{font-weight:750;font-size:18px;line-height:1;letter-spacing:.065em}

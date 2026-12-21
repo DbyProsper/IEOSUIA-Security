@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#132821">
   <title>Operations overview · IEOSUIA Security</title>
   <link rel="stylesheet" href="./workspace.css">
+  <link rel="stylesheet" href="./navigation.css">
   <script defer src="./example.cjs"></script>
   <script defer src="./workspace.js"></script>
 </head>
@@ -14,60 +15,111 @@
   <div class="shell">
     <aside class="rail">
       <a class="brand" href="#overview" aria-label="IEOSUIA Security overview"><span class="crest" data-icon="shield"></span><span>IEOSUIA<small>SECURITY</small></span></a>
-      <div class="rail-group"><p class="label">WORKSPACE</p><nav id="nav" aria-label="Workspace">
-        <a href="#overview" data-view="overview"><i data-icon="dashboard"></i>Overview</a>
-        <a href="#analytics" data-view="analytics" hidden><i data-icon="analytics"></i>Analytics</a>
-        <a href="#settings" data-view="settings" hidden><i data-icon="settings"></i>Company settings</a>
-        <a href="#customers" data-view="customers" hidden><i data-icon="customers"></i>Customers</a>
-        <a href="#contracts" data-view="contracts" hidden><i data-icon="contracts"></i>Contracts</a>
-        <a href="#billing" data-view="billing" hidden><i data-icon="billing"></i>Client billing</a>
-        <a href="#subscriptions" data-view="subscriptions" hidden><i data-icon="subscriptions"></i>Subscription</a>
-        <a href="#stream" data-view="stream" hidden><i data-icon="pulse"></i>Live feed</a>
-        <a href="#sos" data-view="sos" hidden><i data-icon="alert"></i>SOS drill</a>
-        <a href="#alerts" data-view="alerts" hidden><i data-icon="bell"></i>Alert queue</a>
-        <a href="#responses" data-view="responses" hidden><i data-icon="people"></i>Response drill</a>
-        <a href="#communications" data-view="communications" hidden><i data-icon="chat"></i>Messages &amp; radio</a>
-        <a href="#notifications" data-view="notifications" hidden><i data-icon="notifications"></i>SMS &amp; push</a>
-        <a href="#outbox" data-view="outbox" hidden><i data-icon="outbox"></i>Outbox</a>
-        <a href="#sites" data-view="sites"><i data-icon="sites"></i>Sites</a>
-        <a href="#posts" data-view="posts" hidden><i data-icon="posts"></i>Guard posts</a>
-        <a href="#zones" data-view="zones" hidden><i data-icon="zones"></i>Geofences</a>
-        <a href="#maps" data-view="maps" hidden><i data-icon="maps"></i>Site map</a>
-        <a href="#offline" data-view="offline" hidden><i data-icon="offline"></i>Offline queue</a>
-        <a href="#privacy" data-view="privacy" hidden><i data-icon="privacy"></i>Location privacy</a>
-        <a href="#sla" data-view="sla" hidden><i data-icon="sla"></i>SLA rules</a>
-        <a href="#readiness" data-view="readiness" hidden><i data-icon="readiness"></i>Readiness</a>
-        <a href="#inspections" data-view="inspections" hidden><i data-icon="inspect"></i>Inspections</a>
-        <a href="#visitors" data-view="visitors" hidden><i data-icon="pass"></i>Visitor log</a>
-        <a href="#equipment" data-view="equipment" hidden><i data-icon="equipment"></i>Equipment</a>
-        <a href="#vehicles" data-view="vehicles" hidden><i data-icon="vehicles"></i>Vehicles</a>
-        <a href="#trips" data-view="trips" hidden><i data-icon="route"></i>Vehicle trips</a>
-        <a href="#staff" data-view="staff" hidden><i data-icon="people"></i>Guard profiles</a>
-        <a href="#certifications" data-view="certifications" hidden><i data-icon="certificate"></i>Licences &amp; training</a>
-        <a href="#devices" data-view="devices" hidden><i data-icon="phone"></i>Device enrollment</a>
-        <a href="#staffing" data-view="staffing" hidden><i data-icon="staffing"></i>Post staffing</a>
-        <a href="#schedule" data-view="schedule" hidden><i data-icon="schedule"></i>Shift schedule</a>
-        <a href="#swaps" data-view="swaps" hidden><i data-icon="swaps"></i>Shift swaps</a>
-        <a href="#attendance" data-view="attendance" hidden><i data-icon="attendance"></i>Attendance</a>
-        <a href="#corrections" data-view="corrections" hidden><i data-icon="corrections"></i>Corrections</a>
-        <a href="#timesheets" data-view="timesheets" hidden><i data-icon="timesheets"></i>Timesheets</a>
-        <a href="#leave" data-view="leave" hidden><i data-icon="calendar"></i>Leave &amp; availability</a>
-        <a href="#incidents" data-view="incidents"><i data-icon="alert"></i>Incident log</a>
-        <a href="#board" data-view="board"><i data-icon="board"></i>Incident board</a>
-        <a href="#activity" data-view="activity"><i data-icon="activity"></i>Incident activity</a>
-        <a href="#investigations" data-view="investigations" hidden><i data-icon="investigate"></i>Investigations</a>
-        <a href="#follow-ups" data-view="follow-ups" hidden><i data-icon="tasks"></i>Follow-ups</a>
-        <a href="#patrols" data-view="patrols"><i data-icon="route"></i>Patrols</a>
-        <a href="#routes" data-view="routes" hidden><i data-icon="route"></i>Patrol routes</a>
-        <a href="#runs" data-view="runs" hidden><i data-icon="route"></i>Patrol execution</a>
-        <a href="#escalations" data-view="escalations" hidden><i data-icon="alert"></i>Patrol escalations</a>
-        <a href="#scans" data-view="scans" hidden><i data-icon="scans"></i>Checkpoint scanner</a>
-        <a href="#qr" data-view="qr" hidden><i data-icon="qr"></i>QR credentials</a>
-        <a href="#occurrence-book" data-view="occurrence-book" hidden><i data-icon="book"></i>Occurrence book</a>
-        <a href="#handover" data-view="handover"><i data-icon="handover"></i>Shift handover</a>
-        <a href="#report" data-view="report"><i data-icon="report"></i>Shift report</a>
-      </nav></div>
-      <div class="rail-bottom"><span class="avatar">OD</span><div>Operations desk<small>Local workspace</small></div></div>
+      <button type="button" class="drill-menu" aria-expanded="false" aria-controls="navigation">Menu</button>
+      <div class="rail-group" id="navigation">
+        <label class="nav-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input id="find-page" type="search" aria-label="Find a page" placeholder="Find a page" autocomplete="off"></label>
+        <nav id="nav" aria-label="Workspace">
+          <a href="#overview" data-view="overview"><i data-icon="dashboard"></i>Overview</a>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-0"><i data-icon="pulse"></i>Control room</button>
+            <div id="pages-0" hidden>
+              <a href="#stream" data-view="stream" hidden><i data-icon="pulse"></i>Live feed</a>
+              <a href="#alerts" data-view="alerts" hidden><i data-icon="bell"></i>Alert queue</a>
+              <a href="#sos" data-view="sos" hidden><i data-icon="alert"></i>SOS drill</a>
+              <a href="#responses" data-view="responses" hidden><i data-icon="people"></i>Response drill</a>
+              <a href="#communications" data-view="communications" hidden><i data-icon="chat"></i>Messages &amp; radio</a>
+              <a href="#occurrence-book" data-view="occurrence-book" hidden><i data-icon="book"></i>Occurrence book</a>
+              <a href="#handover" data-view="handover"><i data-icon="handover"></i>Shift handover</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-1"><i data-icon="alert"></i>Incidents</button>
+            <div id="pages-1" hidden>
+              <a href="#incidents" data-view="incidents"><i data-icon="alert"></i>Incident log</a>
+              <a href="#board" data-view="board"><i data-icon="board"></i>Incident board</a>
+              <a href="#activity" data-view="activity"><i data-icon="activity"></i>Incident activity</a>
+              <a href="#investigations" data-view="investigations" hidden><i data-icon="investigate"></i>Investigations</a>
+              <a href="#follow-ups" data-view="follow-ups" hidden><i data-icon="tasks"></i>Follow-ups</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-2"><i data-icon="route"></i>Patrols</button>
+            <div id="pages-2" hidden>
+              <a href="#patrols" data-view="patrols"><i data-icon="route"></i>Patrols</a>
+              <a href="#routes" data-view="routes" hidden><i data-icon="route"></i>Patrol routes</a>
+              <a href="#runs" data-view="runs" hidden><i data-icon="route"></i>Patrol execution</a>
+              <a href="#scans" data-view="scans" hidden><i data-icon="scans"></i>Checkpoint scanner</a>
+              <a href="#escalations" data-view="escalations" hidden><i data-icon="alert"></i>Patrol escalations</a>
+              <a href="#qr" data-view="qr" hidden><i data-icon="qr"></i>QR credentials</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-3"><i data-icon="sites"></i>Sites & access</button>
+            <div id="pages-3" hidden>
+              <a href="#sites" data-view="sites"><i data-icon="sites"></i>Sites</a>
+              <a href="#posts" data-view="posts" hidden><i data-icon="posts"></i>Guard posts</a>
+              <a href="#zones" data-view="zones" hidden><i data-icon="zones"></i>Geofences</a>
+              <a href="#maps" data-view="maps" hidden><i data-icon="maps"></i>Site map</a>
+              <a href="#inspections" data-view="inspections" hidden><i data-icon="inspect"></i>Inspections</a>
+              <a href="#visitors" data-view="visitors" hidden><i data-icon="pass"></i>Visitor log</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-4"><i data-icon="people"></i>People & shifts</button>
+            <div id="pages-4" hidden>
+              <a href="#staff" data-view="staff" hidden><i data-icon="people"></i>Guard profiles</a>
+              <a href="#certifications" data-view="certifications" hidden><i data-icon="certificate"></i>Licences &amp; training</a>
+              <a href="#staffing" data-view="staffing" hidden><i data-icon="staffing"></i>Post staffing</a>
+              <a href="#schedule" data-view="schedule" hidden><i data-icon="schedule"></i>Shift schedule</a>
+              <a href="#swaps" data-view="swaps" hidden><i data-icon="swaps"></i>Shift swaps</a>
+              <a href="#leave" data-view="leave" hidden><i data-icon="calendar"></i>Leave &amp; availability</a>
+              <a href="#attendance" data-view="attendance" hidden><i data-icon="attendance"></i>Attendance</a>
+              <a href="#corrections" data-view="corrections" hidden><i data-icon="corrections"></i>Corrections</a>
+              <a href="#timesheets" data-view="timesheets" hidden><i data-icon="timesheets"></i>Timesheets</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-5"><i data-icon="vehicles"></i>Fleet & assets</button>
+            <div id="pages-5" hidden>
+              <a href="#vehicles" data-view="vehicles" hidden><i data-icon="vehicles"></i>Vehicles</a>
+              <a href="#trips" data-view="trips" hidden><i data-icon="route"></i>Vehicle trips</a>
+              <a href="#equipment" data-view="equipment" hidden><i data-icon="equipment"></i>Equipment</a>
+              <a href="#devices" data-view="devices" hidden><i data-icon="phone"></i>Device enrollment</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-6"><i data-icon="customers"></i>Clients & billing</button>
+            <div id="pages-6" hidden>
+              <a href="#customers" data-view="customers" hidden><i data-icon="customers"></i>Customers</a>
+              <a href="#contracts" data-view="contracts" hidden><i data-icon="contracts"></i>Contracts</a>
+              <a href="#billing" data-view="billing" hidden><i data-icon="billing"></i>Client billing</a>
+              <!-- client-portal -->
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-7"><i data-icon="analytics"></i>Reports</button>
+            <div id="pages-7" hidden>
+              <a href="#analytics" data-view="analytics" hidden><i data-icon="analytics"></i>Analytics</a>
+              <a href="#report" data-view="report"><i data-icon="report"></i>Shift report</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <button type="button" aria-expanded="false" aria-controls="pages-8"><i data-icon="settings"></i>Settings</button>
+            <div id="pages-8" hidden>
+              <a href="#settings" data-view="settings" hidden><i data-icon="settings"></i>Company settings</a>
+              <a href="#subscriptions" data-view="subscriptions" hidden><i data-icon="subscriptions"></i>Subscription</a>
+              <a href="#sla" data-view="sla" hidden><i data-icon="sla"></i>SLA rules</a>
+              <a href="#notifications" data-view="notifications" hidden><i data-icon="notifications"></i>SMS &amp; push</a>
+              <a href="#outbox" data-view="outbox" hidden><i data-icon="outbox"></i>Outbox</a>
+              <a href="#offline" data-view="offline" hidden><i data-icon="offline"></i>Offline queue</a>
+              <a href="#privacy" data-view="privacy" hidden><i data-icon="privacy"></i>Location privacy</a>
+              <a href="#readiness" data-view="readiness" hidden><i data-icon="readiness"></i>Readiness</a>
+            </div>
+          </div>
+        </nav>
+        <p id="no-pages" role="status" hidden>No matching pages</p>
+      </div>
+      <div class="rail-bottom"><span class="avatar">OD</span><div>Operations desk<small>Local workspace</small></div><!-- session --></div>
     </aside>
     <div class="body">
       <header class="top"><div>Workspace <span>/</span> <b id="crumb">Overview</b></div><div class="preview"><span></span>Design preview</div></header>

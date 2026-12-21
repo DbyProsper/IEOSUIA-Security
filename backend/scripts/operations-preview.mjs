@@ -172,6 +172,7 @@ const shiftTime = new Intl.DateTimeFormat('en-GB', {
 const assets = new Map([
   ['index.html', 'text/html'],
   ['workspace.css', 'text/css'],
+  ['navigation.css', 'text/css'],
   ['shift-handovers.js','text/javascript'],
   ['shift-handovers.css','text/css'],
   ['incident-desk.js','text/javascript'],
@@ -541,6 +542,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.method === 'POST' && request.headers.origin !== 'http://' + authority) {
       return json(403, { error: 'Same origin required' });
     }
+    if(storage?.auth && !planningKey) {
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy').replace("form-action 'none'","form-action 'self'"));
+      try { if(await storage.auth.intercept(request,response)) return; }
+      catch {return json(503,{code:'SIGN_IN_UNAVAILABLE'});}
+    }
     const runRegister=handle=>storage?storage.run(request,json,handle):handle();
     if (request.url.startsWith(reportPath)) return runRegister(()=>analytics(request,json));
     if (request.url === api+'/notifications') return runRegister(()=>notifications(request,json));
@@ -730,7 +736,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     try {
       let body = await readFile(new URL(key, root), 'utf8');
       if (key === 'index.html') {
-        if(storage?.portalPort) body=body.replace('<a href="#analytics"', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/"><i data-icon="analytics"></i>Client portal ↗</a><a href="#analytics"');
+        if(storage?.auth) body=storage.auth.decorate(body);
+        if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
         if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
@@ -743,11 +750,12 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   server.once('close',sos.dispose);
   if(storage) server.finishPlanning=()=>{leave.finishPlanning();planningKey=null;};
   server.once('close',sla.dispose);
-  stream.attach(server);
+  stream.attach(server,storage?.auth);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
+  storage?.auth?.register(server.address().port);
   const timer=setInterval(()=>{
     if(planningKey) return;
     policyStore.tick?.();
