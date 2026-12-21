@@ -102,6 +102,7 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember,storage
     const s=samples.find(r=>r.sample===sample)??samples[0];
     return `<label>GPS scenario<select id="at-sample">${samples.map(r=>`<option value="${r.sample}" ${s===r?'selected':''}>${esc(r.label)}</option>`).join('')}</select></label>
       ${map(s)}
+      ${offline?'':`<security-map data-site="${m.site}" data-route="attendance" data-actor="${esc(actor.id)}"></security-map>`}
       <div class="sf-line"><label class="sf-accept"><input type="checkbox" id="at-offline" ${offline?'checked':''}> Simulate offline</label>
       ${button('clock',opLabel(session?'out':'in'),true)}</div>
       ${session && actor.id==='guard-'+actor.org && document.querySelector('a[data-view="occurrence-book"][data-duty]')?
@@ -128,6 +129,14 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember,storage
         ${guard && m.policy.consentId?button('withdraw','Withdraw consent'):''}</div></section>
       <aside class="panel"><h2>Attendance history</h2>${events.filter(e=>guard || !outstanding(e)).map(history).join('')||
         '<p>No accepted or reviewed events yet.</p>'}</aside></div>`;
+    const context=work.querySelector('security-map');
+    if(context){
+      const handset=actor;
+      context.proof=async()=>{
+        const key=crypto.randomUUID();
+        return {'Idempotency-Key':key,...await appProof(shiftId,handset,null,key)};
+      };
+    }
   }
   async function send(route,body=null,key=crypto.randomUUID()) {
     storageStatus?.(root,body?'Saving':'Loading');
@@ -215,7 +224,7 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember,storage
   root.onchange=e=>{
     if(e.target===profile) run('refresh');
     if(e.target.id==='at-sample') {sample=e.target.value;status('');draw();find('#at-sample').focus({preventScroll:true});}
-    if(e.target.id==='at-offline') offline=e.target.checked;
+    if(e.target.id==='at-offline') {offline=e.target.checked;draw();find('#at-offline').focus({preventScroll:true});}
   };
   root.onclick=e=>{
     const control=e.target.closest('[data-action]');

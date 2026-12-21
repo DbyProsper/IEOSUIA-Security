@@ -639,7 +639,8 @@ function overview() {
     metric('Active incidents', incidents.filter(isActive).length, incidents.filter(r => isActive(r) && r.priority === 'High').length + ' high priority', 'alert') +
     metric('Patrols in progress', patrols.filter(p => p.state === 'In progress').length, patrols.length + ' planned this shift', 'route') +
     '</div><div class="columns"><section class="panel">' + head('Site coverage','sites','View sites') +
-    '<div class="map"><canvas aria-hidden="true"></canvas>' + pins + '</div><div class="map-key"><span><i class="dot"></i>Normal</span><span><i class="dot amber"></i>Needs attention</span></div></section>' +
+    '<div class="map"><canvas aria-hidden="true"></canvas>' + pins + '</div><div class="map-key"><span><i class="dot"></i>Normal</span><span><i class="dot amber"></i>Needs attention</span></div>' +
+    (mapActors?'<a class="link" href="#maps">Open site map →</a>':'')+'</section>' +
     '<section class="panel">' + head('Incident log','incidents','View all') + '<div class="incident-list">' + latest + '</div></section></div>' +
     '<section class="panel below">' + head('Shift patrols','patrols','View patrols') + patrolTable() + '</section>';
 }

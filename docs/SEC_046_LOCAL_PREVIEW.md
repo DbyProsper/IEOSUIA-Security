@@ -1,5 +1,7 @@
 # SEC-046 · Maps and geocoding provider adapter
 
+The authenticated DELL workspace now also offers [opt-in Google Maps site references and Linda navigation](GOOGLE_AND_LINDA.md). The walkthrough below describes the local provider simulation.
+
 DELL web checkpoint, 16 December 2026. Codex implemented and tested this local preview. Independent review and formal acceptance are pending. The scoped Project Manager helper was unavailable on DELL. The 11 December workflow snapshot lists SEC-046-WEB as PROPOSED v1. Live state is unverified and no PM records changed.
 
 [SEC-046](PROJECT_FEATURE_INVENTORY.md#sec-046-maps-and-geocoding-provider-adapter) is F4 Integration, medium risk. SEC-010 is the prerequisite.

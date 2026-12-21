@@ -134,6 +134,7 @@ export function mountRoutes(root,actors,shiftId,esc,selection,storageStatus) {
       <div class="sf-grid">
         <section class="panel"><div class="sf-line"><h2>Route preview</h2><small>${draft?'Editing draft':'v'+version.number+' · '+version.state}</small></div>
           <div id="pr-plan"></div><div id="pr-detail"></div>
+          <security-map data-site="${site.site}" data-route="patrol-routes" data-actor="${esc(selection.actor)}"></security-map>
         </section>
         <section class="panel"><div class="sf-line"><h2>Checkpoint order</h2>${draft && m.points.length<16?button('add','+ Add checkpoint','sf-link'):''}</div>
           <div id="pr-order"></div>

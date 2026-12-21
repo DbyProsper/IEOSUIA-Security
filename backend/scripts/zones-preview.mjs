@@ -1,7 +1,7 @@
 // SEC-010. Fixed fictional references, unrelated to the percentage pins used by Demo Atlas.
 import {randomUUID} from 'node:crypto';
 
-const anchors=new Map([[1,{lat:-26.201,lng:28.042}],[2,{lat:-26.174,lng:28.018}],[4,{lat:-26.183,lng:28.053}]]);
+export const anchors=new Map([[1,{lat:-26.201,lng:28.042}],[2,{lat:-26.174,lng:28.018}],[4,{lat:-26.183,lng:28.053}]]);
 const samples={near:[35,5,5],edge:[100,5,5],far:[160,8,5],poor:[35,95,5],stale:[35,5,180],outlier:[2500,5,5]};
 const radians=Math.PI/180,earth=6371000;
 const exact=(v,fields)=>v && typeof v==='object' && !Array.isArray(v) &&

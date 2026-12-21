@@ -113,7 +113,8 @@ export function mountZones(root,actors,shiftId,esc,initial,remember,requested,st
     const last=s.history.find(h=>h.check?.version===s.active?.version && h.check)?.check;
     body.innerHTML=`<div class="zn-layout">
       <section class="panel zn-plan"><div class="zn-row"><h2>${esc(s.name)}</h2><a href="#posts/${s.site}">Guard posts →</a></div>
-      <div id="zn-chart">${diagram(s,s.draft,last,false)}</div></section>
+      <div id="zn-chart">${diagram(s,s.draft,last,false)}</div>
+      ${s.mapAvailable?`<security-map data-site="${s.site}" data-route="zones" data-actor="${esc(profile.value)}"></security-map>`:''}</section>
       <section class="panel zn-current"><h3>${s.active?'Effective zone · v'+s.active.version:'No effective zone'}</h3>
         ${s.active?`<p class="zn-value">${s.active.radius} m <span>radius</span></p><small>${coords(s.active)}</small>`:''}
         <div id="zn-controls" class="zn-row">${controls(model.role==='operations_manager')}</div></section>

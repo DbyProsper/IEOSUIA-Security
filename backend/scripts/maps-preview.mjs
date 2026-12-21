@@ -83,7 +83,7 @@ function simulate(db,row,sample,now) {
   return receive(db,row,packet(db,row,sample,now),now);
 }
 
-function project(db,row,now) {
+export function project(db,row,now) {
   const empty={state:'DEGRADED',tiles:null,site:null,reading:null,fix:null,cached:false};
   if (!row.configured) return {...empty,state:'NOT_CONFIGURED',reason:'NOT_CONFIGURED'};
   if (!row.consent) return {...empty,reason:'NO_CONSENT'};

@@ -30,8 +30,9 @@ import { contractsPreview,contractRegister } from './contracts-preview.mjs';
 import { postsPreview,bindPosts,postRegister,operationsManagers } from './posts-preview.mjs';
 import { staffingPreview } from './staffing-preview.mjs';
 import { schedulePreview } from './schedule-preview.mjs';
+import {readBrowserKey,serveGoogleFrame,siteContext} from './google-maps-preview.mjs';
 import { mapsPreview,mapsExample } from './maps-preview.mjs';
-import { zonesPreview } from './zones-preview.mjs';
+import { anchors,zonesPreview } from './zones-preview.mjs';
 import { offlineExample,offlinePreview } from './offline-preview.mjs';
 import {bindHandsets} from './handset-register.mjs';
 import { devicesPreview } from './devices-preview.mjs';
@@ -181,6 +182,8 @@ const assets = new Map([
   ['incident-desk.css','text/css'],
   ['site-evidence.js','text/javascript'],
   ['site-investigations.js','text/javascript'],
+  ['linda.js', 'text/javascript'],
+  ['linda.css', 'text/css'],
   ['workspace.js', 'text/javascript'],
   ['evidence.js', 'text/javascript'],
   ['investigations.js', 'text/javascript'],
@@ -204,6 +207,7 @@ const assets = new Map([
   ['billing.css', 'text/css'],
   ['subscriptions.js', 'text/javascript'],
   ['subscriptions.css', 'text/css'],
+  ['site-map.js','text/javascript'],
   ['maps.js', 'text/javascript'],
   ['maps.css', 'text/css'],
   ['offline.js', 'text/javascript'],
@@ -590,6 +594,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify(value));
     }
+    const dellMaps=storage?.auth && server.address().port===53400 && !planningKey;
+    // This separate loopback origin serves only the empty renderer. It has no
+    // session cookies, keys, site coordinates or access to the workspace DOM.
+    if(dellMaps && request.headers.host==='localhost:53400' && request.method==='GET' &&
+       request.url==='/google-map-frame')return serveGoogleFrame(response,json,'http://'+authority);
     if (request.headers.host !== authority) return json(403, { error: 'Unexpected host' });
     // Only the fixture builder may use the temporary roster clock.
     if(planningKey && request.headers['x-demo-planning']!==planningKey)
@@ -602,6 +611,16 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       try { if(await storage.auth.intercept(request,response)) return; }
       catch {return json(503,{code:'SIGN_IN_UNAVAILABLE'});}
     }
+    const browserKey=dellMaps && request.method==='GET' && request.headers['x-site-map']?await readBrowserKey():null;
+    // An explicit map GET uses the same scoped handler as a regular refresh.
+    const mapReply=(status,model)=>{
+      const id=request.headers['x-site-map'];
+      if(request.method!=='GET' || id===undefined || status!==200)return json(status,model);
+      const route=request.url.slice(api.length+1).split('/')[0];
+      const context=browserKey && /^[1-9]$/.test(id) && model.actor===request.headers['x-demo-actor']
+        ?siteContext(route,model,Number(id),atlas,drillClock()):null;
+      return context?json(200,{...context,browserKey}):json(403,{code:'MAP_UNAVAILABLE'});
+    };
     const runRegister=handle=>storage?storage.run(request,json,handle):handle();
     if (request.url.startsWith(reportPath)) return runRegister(()=>analytics(request,json));
     if (request.url === api+'/notifications') return runRegister(()=>notifications(request,json));
@@ -611,7 +630,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (shift.runDemo && scans && request.url === api+'/patrol-runs') return runRegister(()=>scans(request,json,true));
     if (request.url === api+'/billing-integration') return runRegister(()=>billing(request,json));
     if (request.url === api+'/subscriptions') return runRegister(()=>subscriptions(request,json));
-    if (request.url === api+'/maps') return runRegister(()=>maps(request,json));
+    if (request.url === api+'/maps') return runRegister(()=>maps(request,mapReply));
     if (request.url === api+'/staff') return runRegister(()=>staff.handle(request,json));
     if (request.url === api+'/certifications') return runRegister(()=>certifications.handle(request,json));
     if (request.url === api+'/offline-sync') return runRegister(()=>offline(request,json));
@@ -623,15 +642,15 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/customers') return runRegister(()=>customers(request,json));
     if (request.url === api+'/contracts') return runRegister(()=>contracts(request,json));
     if (request.url === api+'/posts') return runRegister(()=>posts(request,json));
-    if (request.url === api+'/patrol-routes') return runRegister(()=>routes.handle(request,json));
+    if (request.url === api+'/patrol-routes') return runRegister(()=>routes.handle(request,mapReply));
     if (request.url === api+'/staffing') return runRegister(()=>staffing.handle(request,json));
     if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
     if (request.url === api+'/shift-swaps') return runRegister(()=>schedule.swaps(request,json));
-    if (request.url === api+'/attendance') return runRegister(()=>clockAttendance(request,json));
+    if (request.url === api+'/attendance') return runRegister(()=>clockAttendance(request,mapReply));
     if (request.url === api+'/attendance-exceptions') return runRegister(()=>attendance.corrections(request,json));
     if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
       return runRegister(()=>timesheets(request,json,request.url===api+'/payroll-exports'));
-    if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
+    if (request.url === api+'/zones') return runRegister(()=>zones(request,mapReply));
     if (request.url === api + '/sos-drill') return runRegister(()=>sos.handle(request,json));
     if (request.url === api + '/alerts') return runRegister(()=>alerts.handle(request,json));
     if (storage && access.desk && request.url === api+'/site-overview') return runRegister(()=>access.desk.overview(request,json));
@@ -640,7 +659,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const custodyRoute=/^\/api\/preview\/operations\/site-incidents\/(INC-\d{4,})\/evidence$/.exec(request.url);
     if(access.desk?.custody && custodyRoute) return runRegister(()=>access.desk.custody.handle(request,json,custodyRoute[1]));
     if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return runRegister(()=>stream.handle(request,json));
-    if (request.url === api + '/response-drill') return responses?runRegister(()=>responses.handle(request,json)):json(404,{error:'Unavailable'});
+    if (request.url === api + '/response-drill') return responses?runRegister(()=>responses.handle(request,mapReply)):json(404,{error:'Unavailable'});
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
     if (inspectionSite) return runRegister(()=>inspections(request,Number(inspectionSite[1])-1,json));
     const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);
@@ -650,7 +669,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const fleetBranch = /^\/api\/preview\/operations\/vehicles\/([a-z]+)$/.exec(request.url);
     if (fleetBranch) return runRegister(()=>vehicles.handle(request,fleetBranch[1],json));
     const tripBranch = /^\/api\/preview\/operations\/trips\/([a-z]+)$/.exec(request.url);
-    if (tripBranch) return runRegister(()=>trips(request,tripBranch[1],json));
+    if (tripBranch) return runRegister(()=>trips(request,tripBranch[1],mapReply));
     const leaveBranch = /^\/api\/preview\/operations\/leave\/([a-z]+)$/.exec(request.url);
     if (leaveBranch) return runRegister(()=>leave(request,leaveBranch[1],json));
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
@@ -798,6 +817,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       let body = await readFile(new URL(key, root), 'utf8');
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
+        if(dellMaps) {
+          const enabled=!!await readBrowserKey();
+          if(enabled) response.setHeader('Content-Security-Policy',
+            response.getHeader('Content-Security-Policy')+"; frame-src http://localhost:53400");
+          body=body.replace('</head>','<meta name="google-site-map" data-sites="'+[...anchors.keys()].join(',')+'" content="'+(enabled?'ready':'off')+
+            '"><script type="module" src="/site-map.js"></script></head>');
+        }
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
         if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="overview inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups sos alerts responses communications stream certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');

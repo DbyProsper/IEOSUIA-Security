@@ -77,6 +77,7 @@ export function mountMaps(root,actors,drawMap,esc,storageStatus) {
       <div class="geo-head"><div><small>${esc(s.area)} · ${s.state==='NOT_CONFIGURED'?'No provider':esc(m.provider)}</small><h2>${esc(s.name)}</h2></div>
         <b class="geo-state ${s.state}">${states[s.state]}</b></div>
       ${chart(s)}
+      ${s.consent && s.site && !s.cached && !s.tiles.stale?`<security-map data-site="${s.id}" data-route="maps" data-actor="${esc(actor.value)}"></security-map>`:''}
       <div class="geo-legend"><span class="${s.site?'':'absent'}">${s.cached?'Cached site':'Site pin'}${s.site?'':' hidden'}</span>
       <span class="blue ${s.fix?'':'absent'}">Sample overlay${s.fix?'':' hidden'}</span></div>
       <p class="geo-message ${s.state}" role="status" tabindex="-1">${reasons[s.reason]}</p></section>

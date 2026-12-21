@@ -97,6 +97,7 @@ export function mountResponses(root,{api,shiftId,storageStatus=()=>{},sites,esca
       <div class="rd-map" role="img" aria-label="Fictional site map for ${esc(site.name)}">
         <canvas aria-hidden="true"></canvas><span style="left:${site.x}%;top:${site.y}%">${icon('sites')}</span>
         <small>Demo site only</small></div>
+      ${profiles?`<security-map data-site="${data.site}" data-route="response-drill" data-actor="${esc(actor)}"></security-map>`:''}
       <div class="rd-meta"><div>Responder<strong>${label(row.responder)}</strong></div>
         <div>ETA<strong>Unavailable</strong><small>${esc(row.etaSource)}</small></div></div>
     </article>

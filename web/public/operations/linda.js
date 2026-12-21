@@ -1,0 +1,261 @@
+// Only catalog entries can become destinations. Text never becomes markup or a URL.
+// Public demo deep links. The signed-in menu remains the source for active pages.
+export const destinations = {
+  'overview':'Overview',
+  'stream':'Live feed',
+  'alerts':'Alert queue',
+  'sos':'SOS drill',
+  'responses':'Response drill',
+  'communications':'Messages & radio',
+  'occurrence-book':'Occurrence book',
+  'handover':'Shift handover',
+  'incidents':'Incident log',
+  'board':'Incident board',
+  'activity':'Incident activity',
+  'investigations':'Investigations',
+  'follow-ups':'Follow-ups',
+  'patrols':'Patrols',
+  'routes':'Patrol routes',
+  'runs':'Patrol execution',
+  'escalations':'Patrol escalations',
+  'qr':'QR credentials',
+  'sites':'Sites',
+  'posts':'Guard posts',
+  'zones':'Geofences',
+  'maps':'Site map',
+  'inspections':'Inspections',
+  'visitors':'Visitor log',
+  'staff':'Guard profiles',
+  'certifications':'Licences & training',
+  'staffing':'Post staffing',
+  'schedule':'Shift schedule',
+  'swaps':'Shift swaps',
+  'leave':'Leave & availability',
+  'attendance':'Attendance',
+  'corrections':'Corrections',
+  'timesheets':'Timesheets',
+  'vehicles':'Vehicles',
+  'trips':'Vehicle trips',
+  'equipment':'Equipment',
+  'devices':'Device enrollment',
+  'customers':'Customers',
+  'contracts':'Contracts',
+  'billing':'Client billing',
+  'analytics':'Analytics',
+  'report':'Shift report',
+  'settings':'Company settings',
+  'subscriptions':'Subscription',
+  'sla':'SLA rules',
+  'notifications':'SMS & push',
+  'outbox':'Outbox',
+  'offline':'Offline queue',
+  'privacy':'Location privacy',
+  'readiness':'Readiness',
+  'incidents/new':'New incident',
+};
+const aliases = {
+  overview:'home dashboard sign in login demo start',
+  stream:'realtime live feed events updates', alerts:'alarm acknowledge acknowledgement alerts queue',
+  sos:'emergency panic sos distress', responses:'dispatch responder response eta',
+  communications:'messaging chat radio messages', 'occurrence-book':'ob occurrence book logbook',
+  handover:'handoff hand over briefing handover', incidents:'incidents cases evidence custody attachments',
+  'incidents/new':'report incident new incident create incident log incident raise incident',
+  board:'kanban board following', activity:'history activity audit', investigations:'investigate inquiry',
+  'follow-ups':'actions tasks follow up', patrols:'round patrol patrols', routes:'routes setup checkpoint stops',
+  runs:'execute start patrol scan scanner progress', scans:'scan scanner', escalations:'missed late overdue',
+  qr:'qr codes tokens', sites:'locations premises sites', posts:'buildings posts property',
+  zones:'geofence geofences zones radius boundary perimeter', maps:'google map maps gps location',
+  inspections:'inspection supervisor checklist', visitors:'visit visitor access contractors',
+  staff:'guard staff employee profile officer', certifications:'licence license psira renewal expiry training documents',
+  staffing:'templates requirements coverage staffing', schedule:'roster rota shifts schedule scheduling conflict',
+  swaps:'swap replace replacement', leave:'vacation absence availability time off',
+  attendance:'clock in clock out check in check out attendance', corrections:'exception correct correction',
+  timesheets:'payroll hours timesheet', vehicles:'fleet vehicle car maintenance', trips:'trip tracking telematics journey',
+  equipment:'kit equipment inventory assets return issue', devices:'device phone enrol enroll revoke',
+  customers:'clients customer contact', contracts:'agreement contract terms', billing:'accounting invoices charges',
+  analytics:'analytics statistics metrics performance reports', report:'summary shift report',
+  settings:'preferences company configuration', subscriptions:'payment payos plan subscription',
+  sla:'sla automation deadlines', notifications:'sms push notify notifications', outbox:'delivery retries outbox',
+  offline:'sync conflicts offline', privacy:'consent retention privacy lawful', readiness:'backup restore disaster recovery readiness',
+  portal:'client portal', platform:'features modules platform capabilities', workflow:'tour how it works',
+  teams:'teams roles', faq:'faqs questions pricing', site:'site location', week:'date period week',
+  view:'report metrics sla coverage', filter:'activity events filter', export:'download export csv'
+};
+const phrases = [
+  [/\b(new|create|report|file|raise|add|log) (an? )?incident\b/, 'incidents/new'],
+  [/\b(clock|check|sign) (in|out)\b/, 'attendance'],
+  [/\b(shift swap|swap shifts?|replacement)\b/, 'swaps'],
+  [/\b(incident|case) (log|history|details|evidence)\b/, 'incidents'],
+  [/\b(patrol routes?|route setup|add checkpoints?)\b/,'routes'],
+  [/\b(start (a )?patrol|scan|scanner)\b/,'runs'],
+  [/\b(late|missed|overdue) patrols?\b/,'escalations'],
+  [/\b(client portal|customer portal)\b/,'portal'],
+  [/\b(site map|google maps?)\b/,'maps'],
+  [/\b(shift handover|hand over)\b/,'handover'],
+  [/\b(time off|request leave)\b/,'leave']
+];
+const hints = {
+  incidents:'Choose an incident to see its case details and available evidence actions.',
+  'incidents/new':'Open the incident form. You decide when to submit it.',
+  alerts:'Select an alert to review its status and available acknowledgement actions.',
+  attendance:'Select your shift to check the available clock actions.',
+  maps:'Choose a site and check the provider and reading time before using the map.',
+  schedule:'Choose a site and week to review coverage and scheduling conflicts.',
+  routes:'Select a site to review routes and ordered checkpoints.',
+  handover:'Check open items and occurrence book entries before handing over.'
+};
+const normalize = text=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+export function answer(input,pages) {
+  const query=normalize(input);
+  const urgent=/\b(panic|sos|emergency|distress)\b/.test(query);
+  const words=[...new Set(query.split(' ').filter(t=>t.length>1 && !/^(i|me|my|to|it|go|in|on|an|the|where|can|is|do|how|please|show|take|find|open|for|want|need|with|linda)$/.test(t)))];
+  const preferred=urgent?'sos':phrases.find(([regex])=>regex.test(query))?.[1];
+  const stem=t=>t.replace(/s$/,'');
+  const results=pages.map(p=>{
+    const label=normalize(p.label);
+    const terms=new Set((label+' '+(aliases[p.id]||'')).split(' ').map(stem));
+    let score=words.reduce((s,t)=>s+Number(terms.has(stem(t))),0);
+    if (label===query) score+=20;
+    else if ((' '+query+' ').includes(' '+label+' ')) score+=4;
+    if (p.id===preferred) score+=12;
+    if (p.id==='incidents/new' && preferred!==p.id) score=0;
+    return {p,score};
+  }).filter(r=>r.score).sort((a,b)=>b.score-a.score);
+  const top=results[0];
+  const choices=results.filter(r=>r.score>=top.score/2).slice(0,4).map(r=>r.p);
+  const text=urgent?'This demo cannot send help or dispatch a response. For a real emergency, contact local emergency services.':
+    !top?'Try a page name or browse the shortcuts. I can guide you without changing records.':
+    choices.length>1?'Which of these pages do you need?':
+    hints[top.p.id] || 'Choose '+top.p.label+' to continue.';
+  return {text,choices};
+}
+
+function mountLinda() {
+  const nav=document.querySelector('#nav');
+  const landing=document.querySelector('#start');
+  const local=(id,label)=>({id,label,local:true});
+  function pages(){
+    if(landing) return [
+      local('platform','Platform'),local('workflow','How it works'),local('teams','For teams'),local('faq','FAQs'),
+      ...Object.entries(destinations).map(([id,label])=>({id,label:id==='overview'?'Sign in':label}))
+    ];
+    if(!nav) return [local('site','Contracted site'),local('week','Reporting week'),local('view','Site report'),
+      local('filter','Approved activity'),local('export','Download report')].filter(p=>{
+      const el=document.getElementById(p.id);
+      return el && !el.hidden && !el.disabled;
+    });
+    const items=Array.from(nav.querySelectorAll('a:not([hidden])'),link=>({
+      id:link.dataset.view||'portal',label:link.textContent.trim(),link,
+      group:link.closest('.nav-group')?.querySelector('button').textContent.trim()
+    }));
+    if(document.querySelector('meta[name="operations-api"]') && items.some(p=>p.id==='incidents'))
+      items.push({id:'incidents/new',label:'New incident',group:'Incidents'});
+    return items;
+  }
+  const host=document.createElement('div');
+  document.body.append(host);
+  const ui=host.attachShadow({mode:'open'});
+  ui.innerHTML='<link rel="stylesheet" href="/linda.css">'+
+    '<button id="launcher" aria-expanded="false" aria-controls="panel"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 17a9 9 0 1 1 5 3l-6 1zM8 10h8m-8 4h5"/></svg>Ask Linda</button>'+
+    '<div id="panel" hidden role="dialog" aria-label="Linda">'+
+    '<div class="top"><b aria-hidden="true">L</b><div>Linda<small>Navigation guide · Local</small></div>'+
+    '<button id="reset" aria-label="Start over" title="Start over">↺</button><button id="close" aria-label="Close Linda">×</button></div>'+
+    '<div id="log" role="log" aria-label="Conversation"></div>'+
+    '<form><input aria-label="Ask Linda a question" maxlength="180" autocomplete="off" placeholder="Where do I clock in?" required><button aria-label="Send question">↑</button></form>'+
+    '<small>Navigation only · Leave out private details</small></div>';
+  const el=s=>ui.querySelector(s);
+  const log=el('#log'), panel=el('#panel'), launcher=el('#launcher'), input=el('input');
+  if(!nav)input.placeholder=landing?'How does it work?':'Where is my report?';
+  function close(){
+    panel.hidden=true;
+    launcher.hidden=false;
+    launcher.setAttribute('aria-expanded','false');
+    launcher.focus({preventScroll:true});
+  }
+  function navigate(id){
+    const page=pages().find(p=>p.id===id);
+    if(!page) return reply('That page is unavailable here. Choose another destination.',[]);
+    close();
+    if(page.local){
+      const target=document.getElementById(id);
+      target.scrollIntoView({block:'start'});
+      if(target.tabIndex<0)target.tabIndex=-1;
+      target.focus({preventScroll:true});
+    }else if(landing){
+      landing.action='/auth/start?page='+encodeURIComponent(id);
+      landing.requestSubmit();
+    }else if(page.link) page.link.click();
+    else location.hash=id;
+  }
+  function message(text,byUser=false){
+    const row=document.createElement('div');
+    row.className=byUser?'mine':'reply';
+    row.textContent=text;
+    log.append(row);
+    while(log.childElementCount>24)log.firstChild.remove();
+    return row;
+  }
+  function reply(text,options){
+    log.querySelectorAll('button').forEach(button=>button.remove());
+    const row=message(text);
+    function add(label,click){
+      const button=document.createElement('button');
+      button.textContent=label;
+      button.onclick=click;
+      row.append(button);
+    }
+    for(const p of options) add((landing&&!p.local&&p.id!=='overview'?'Sign in for ':'')+p.label+' →',()=>navigate(p.id));
+    if(options.length && nav){
+      add('Browse sections ›',()=>{
+        message('Browse sections',true);
+        reply('Which part of the workspace do you need?',[]);
+        input.focus();
+      });
+    }
+    if(!options.length){
+      const items=pages();
+      for(const group of new Set(items.map(p=>p.group).filter(Boolean))){
+        add(group+' ›',()=>{
+          message(group,true);
+          reply('Choose a page in '+group+'.',pages().filter(p=>p.group===group));
+          input.focus();
+        });
+      }
+      add('Show shortcuts',reset);
+    }
+    log.scrollTop=Math.max(0,row.offsetTop-48);
+  }
+  function reset(){
+    log.replaceChildren();
+    input.value='';
+    const initial=nav?['maps','incidents','attendance']:landing?['workflow','platform','faq','overview']:null;
+    reply('Hi, I’m Linda. Ask me where to go, or choose a shortcut.',pages().filter(p=>!initial||initial.includes(p.id)));
+    input.focus();
+  }
+  launcher.onclick=()=>{
+    launcher.hidden=true;
+    launcher.setAttribute('aria-expanded','true');
+    panel.hidden=false;
+    if(!log.querySelector('.mine'))reset();
+    input.focus();
+  };
+  el('#close').onclick=close;
+  el('#reset').onclick=reset;
+  ui.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){e.stopPropagation();close();}
+  });
+  el('form').onsubmit=e=>{
+    e.preventDefault();
+    e.stopPropagation();
+    const query=input.value.trim();
+    if(!query)return;
+    input.value='';
+    const result=answer(query,pages());
+    message(query,true);
+    reply(result.text,result.choices);
+    input.focus();
+  };
+  window.addEventListener('pagehide',()=>{log.replaceChildren();input.value='';close();});
+}
+
+if(typeof document!=='undefined')mountLinda();

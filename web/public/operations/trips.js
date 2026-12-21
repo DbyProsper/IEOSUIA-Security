@@ -72,6 +72,7 @@ export function mountTrips(root,{storageStatus,api,shiftId,sites,escapeText:e,ba
         </svg>
         <span class="tr-key">Simulated map</span>
       </div>
+      ${scoped?[a,b].map((stop,i)=>stop.id?`<security-map data-site="${stop.id}" data-route="trips/${branch()}" data-actor="${e(actor.id)}" label="Google Maps · ${i?'B':'A'}"></security-map>`:'').join(''):''}
       <div class="tr-pad"><h3>${route(t)}</h3>
         <p>${m?'Last reported position · '+m.progress+'% along the planned route.':'Dashed line shows the planned journey.'} ${!t.consent?'Manual trip.':t.state==='Started'&&!m?'No position available.':''}</p>
         ${t.state==='Planned' && t.vehicleState!=='Active'?'<p>Start unavailable until the vehicle is active.</p>':''}
