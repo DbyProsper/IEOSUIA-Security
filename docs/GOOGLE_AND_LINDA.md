@@ -15,7 +15,13 @@ Edit only `.local/google.json` in the repository root. This local plaintext file
 3. Set `GOOGLE_MAPS_BROWSER_KEY`, save and refresh the workspace. Keep using `127.0.0.1` for sign-in. Only the isolated map frame uses `localhost`. It sends the origin as the referrer. A different deployment needs its own allowed origin and configuration.
 4. For future use, open [Google AI Studio API keys](https://aistudio.google.com/apikey). If needed, use **Dashboard → Projects → Import projects** to select your Cloud project. Create a separate key for the Gemini API using [Google's key guide](https://ai.google.dev/gemini-api/docs/api-key). Reserve `GEMINI_API_KEY` for server use. Saving it does not activate AI or send messages to Google.
 
-Google [deprecated Gemini 2.5 Flash](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models) and routes that identifier to Gemini 3.5 Flash-Lite at its rates as of 1 December 2026. Confirm the model, pricing and permitted message content before enabling any future server integration.
+## Linda model selection
+
+On 22 December 2026 the owner selected [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) for Linda. Use the explicit model ID `gemini-3.5-flash-lite` for the server integration. Linda remains rule-based until the keys are in place and the integration is connected.
+
+For the DELL in-app browser check, use a fictional navigation question such as “Where can I see which guards are scheduled next week?” Verify a Gemini response and follow the suggested button to the schedule. Check that only available destinations can appear and that local shortcuts still work during a provider outage. Keep credentials, staff records, location history and incident details out of prompts. Record any local fallback separately from a successful Gemini response.
+
+For Google Maps, verify actual tiles and the fictional site marker, then pan and zoom. Check that closing the map restores the local view. A successful local illustration alone leaves the Google rendering check pending.
 
 ## Check the map
 
