@@ -18,7 +18,8 @@ function browserKey(id,candidate) {
   });
 }
 export async function appProof(shiftId,{org,site,device,id},body,key,pair,at=Date.now(),nonce=crypto.randomUUID()) {
-  const slot=JSON.stringify([shiftId,org,site,device]);
+  const epoch=globalThis.document?.querySelector('meta[name="device-epoch"]')?.content??shiftId;
+  const slot=JSON.stringify([epoch,org,site,device]);
   pair??=await browserKey(slot)??await browserKey(slot,await createAppKey());
   const data=JSON.stringify([shiftId,org,site,device,id,body?key:null,nonce,at,body]);
   const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(data));

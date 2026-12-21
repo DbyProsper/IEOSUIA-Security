@@ -1968,7 +1968,7 @@ async function renderPrivacy() {
   try {
     if (!privacyActors) throw new Error();
     const {mountPrivacy}=await import('./privacy.js');
-    if (root.isConnected) unmountPrivacy=mountPrivacy(root,privacyActors,shiftId,sites,escapeText,privacyProfile);
+    if (root.isConnected) unmountPrivacy=mountPrivacy(root,privacyActors,shiftId,sites,escapeText,privacyProfile,storageStatus);
   } catch {
     root.innerHTML='<p role="alert">Location notice unavailable. Reload the local preview.</p>';
   }
@@ -2001,7 +2001,7 @@ async function renderOffline() {
       queueProfile=a.id;
       selectedDevice=a.device;
       deviceProfile=deviceActors?.find(d=>d.role===a.role && d.org===a.org)?.id;
-    });
+    },databaseRegisters?.includes('offline')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Queue unavailable. Reload the local preview.</p>';
   }
@@ -2013,7 +2013,7 @@ async function renderMaps() {
   try {
     if (!mapActors) throw new Error();
     const {mountMaps}=await import('./maps.js');
-    if (root.isConnected) unmountMaps=mountMaps(root,mapActors,drawMap,escapeText);
+    if (root.isConnected) unmountMaps=mountMaps(root,mapActors,drawMap,escapeText,databaseRegisters?.includes("maps")?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Map unavailable. Reload the local preview.</p>';
   }
@@ -2025,7 +2025,7 @@ async function renderSubscriptions() {
   try {
     if (!subscriptionActors) throw new Error();
     const {mountSubscriptions}=await import('./subscriptions.js');
-    if(root.isConnected) unmountSubscriptions=mountSubscriptions(root,subscriptionActors,location.hash.split('/')[1]);
+    if(root.isConnected) unmountSubscriptions=mountSubscriptions(root,subscriptionActors,location.hash.split('/')[1],databaseRegisters?.includes('subscriptions')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Subscription unavailable. Reload the local preview.</p>';
   }
@@ -2037,7 +2037,7 @@ async function renderBilling() {
   try {
     if (!billingActors) throw new Error();
     const {mountBilling}=await import('./billing.js');
-    if(root.isConnected) unmountBilling=mountBilling(root,billingActors);
+    if(root.isConnected) unmountBilling=mountBilling(root,billingActors,databaseRegisters?.includes('billing')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Billing unavailable. Reload the local preview.</p>';
   }

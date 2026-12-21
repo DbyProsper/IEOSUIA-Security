@@ -1,4 +1,4 @@
-// SEC-045 • In-memory IEOSUIA platform subscription drill. No payment links or network calls.
+// SEC-045 • Local IEOSUIA platform subscription drill. No payment links or network calls.
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 
 const plans=[{id:'core',name:'Core',cents:49000},{id:'plus',name:'Plus',cents:89000}];
@@ -33,7 +33,7 @@ export function mockPayos() {
   return {
     contract:'mock-v1',
     deliver(a,sample,now) {
-      if (sample==='duplicate') return a.last;
+      if (sample==='duplicate') return {body:a.last.body,signature:mac(a.last.body)};
       if (sample==='timeout') return null;
       const target=callbackTarget(a,sample);
       const body={id:randomUUID(),issuer:'demo-payOS',product:'SECURITY_OS',account:a.id,org:a.org,
@@ -149,8 +149,26 @@ export function subscriptionSummary(db,org,now) {
   return {access:access(account,now),plan:plans.find(p=>p.id===latest(account)?.plan)?.name??null};
 }
 
-export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample()) {
-  const {actors,accounts,provider}=db;
+export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample(),storage) {
+  const {actors,accounts,provider}=db,writers=new Map();
+  if(storage) for(const [org,a] of accounts) {
+    writers.set(org,storage.open(org,'company',({command,fingerprint,event,intent,termChange,suspended,callback})=>{
+      if(event.org!==org || event.version!==a.version+1 || a.commands.has(command))
+        throw Error('Subscription history mismatch');
+      if(callback) {
+        if(callback.sequence!==a.sequence+1 || callback.org!==org || callback.account!==a.id ||
+           a.accepted.has(callback.id)) throw Error('Subscription callback mismatch');
+        a.sequence=callback.sequence;
+        a.accepted.set(callback.id,JSON.stringify(callback));
+        a.last={body:callback};
+      }
+      if(termChange?.refunded) Object.assign(a.terms.find(t=>t.id===termChange.id),termChange);
+      else if(termChange) a.terms.unshift(termChange);
+      Object.assign(a,{intent,suspended,version:event.version});
+      a.events.push(event);
+      a.commands.set(command,{fingerprint,event});
+    },'subscriptions'));
+  }
   shift.subscriptionActors=actors.map(({id,label})=>({id,label}));
   return async (req,json)=>{
     const requestId=randomUUID();
@@ -182,21 +200,29 @@ export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample
         (op==='propose' && !plans.some(p=>p.id===plan)) || (op==='simulate' && typeof sample!=='string') ||
         Object.keys(body).length!==fields.length || fields.some(f=>!Object.hasOwn(body,f))) return invalid();
     if (a.id!==id || (op==='simulate')!==(actor.role==='platform_admin')) return deny();
-    if (shiftId!==shift.shiftId) return fail(409,'REFRESH');
+    if (!storage && shiftId!==shift.shiftId) return fail(409,'REFRESH');
     const command=actor.id+'/'+key;
     const fingerprint=JSON.stringify(fields.map(f=>body[f]));
     const prior=a.commands.get(command);
     if (prior) return prior.fingerprint===fingerprint?result(prior.event,true):fail(409,'KEY_CONFLICT');
-    if (version!==a.version) return fail(409,'REFRESH');
+    if (shiftId!==shift.shiftId || version!==a.version) return fail(409,'REFRESH');
     if (a.commands.size>=300) return fail(409,'PREVIEW_FULL');
     const before=snapshot(a,now),previous=a.intent;
-    const change=transition(a,body,now,provider);
+    const draft=storage?{...a,intent:structuredClone(a.intent),terms:structuredClone(a.terms),accepted:new Map(a.accepted)}:a;
+    const change=transition(draft,body,now,provider);
     if (!change) return fail(409,'INVALID_TRANSITION');
     const details=typeof change==='string'?{outcome:change}:change;
-    const target=a.terms.find(t=>t.id===details.target)??a.intent??previous;
+    const target=draft.terms.find(t=>t.id===details.target)??draft.intent??previous;
     const event={requestId,actor:actor.id,by:actor.label,org:a.org,at:now,op,sample,
       intent:target?.id,plan:target?.plan,cents:target?.cents,...details,
-      version:++a.version,before,after:snapshot(a,now)};
+      version:++draft.version,before,after:snapshot(draft,now)};
+    if(storage) {
+      const termChange=['VERIFIED','REFUNDED'].includes(event.outcome)?target:undefined;
+      const callback=draft.sequence!==a.sequence?draft.last.body:undefined;
+      const saved=await writers.get(a.org)({key:requestId,command,fingerprint,event,at:now,
+        intent:draft.intent,termChange,suspended:draft.suspended,callback});
+      return saved?result(event):fail(503,'STORAGE_UNAVAILABLE');
+    }
     a.events.push(event);
     a.commands.set(command,{fingerprint,event});
     return result(event);

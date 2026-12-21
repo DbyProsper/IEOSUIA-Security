@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {connectPreview,openJournal} from './mariadb-journal.mjs';
 import {startDatabaseDemo} from './mariadb-demo.mjs';
+import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
 const password=readFileSync(0,'utf8').trim();
 const db=await connectPreview('check',password);
@@ -212,6 +213,124 @@ try {
     assert.equal(after.points[0].version,point.version);
     assert.equal(after.points[0].events.filter(e=>e.requestId===saved.receipt.requestId).length,1);
   });
+  await check('SEC-044 lost invoice lookup restores one source and receipt',async()=>{
+    const billing=(actor,options)=>request(api+'/billing-integration',actor,options);
+    const initial=await billing('owner-B');
+    let charge=initial.charges.find(c=>c.eligible);
+    assert(charge);
+    const {id}=charge;
+    const apply=async(op,extra={})=>{
+      const result=await billing(op==='approve'?'owner-B':'finance-B',
+        {body:{shiftId,id,version:charge.version,op,...extra}});
+      charge=result.charges.find(c=>c.id===id);
+    };
+    if(!charge.approved) await apply('approve');
+    if(charge.state==='DRAFT') await apply('send',{sample:'lost'});
+    await restart();
+    if(charge.state==='SENT') await apply('lookup');
+    if(charge.state==='CONFIRMED') await apply('reconcile');
+    const saved=(await billing('finance-B')).charges.find(c=>c.id===id);
+    assert.equal(saved.state,'RECONCILED');
+    assert.equal(saved.receipt.amount,saved.source.total);
+    assert.equal(saved.events.filter(e=>e.op==='send').length,1);
+    assert(!(await billing('finance-A')).charges.some(c=>c.id===id));
+  });
+  await check('SEC-045 only verified callbacks change access and repeats cannot extend terms',async()=>{
+    const sub=(actor,options)=>request(api+'/subscriptions',actor,options);
+    let account=await sub('owner-B');
+    const apply=async(op,extra={})=>{
+      account=await sub(op==='simulate'?'admin-B':'owner-B',
+        {body:{id:account.id,shiftId,version:account.version,op,...extra}});
+    };
+    if(!account.terms.length) {
+      if(!account.intent) await apply('propose',{plan:'core'});
+      if(account.intent.state==='PROPOSED') await apply('authorize');
+      if(account.intent.state==='AUTHORIZED') await apply('checkout');
+      if(!account.intent.returned) await apply('return');
+      await apply('simulate',{sample:'forged'});
+      assert.equal(account.access,'INACTIVE');
+      await apply('simulate',{sample:'paid'});
+      assert.equal(account.access,'ACTIVE');
+    }
+    const {terms,callback}=account;
+    await restart();
+    await apply('simulate',{sample:'duplicate'});
+    assert.equal(account.receipt.outcome,'DUPLICATE');
+    assert.deepEqual(account.terms,terms);
+    assert.deepEqual(account.callback,callback);
+  });
+  await check('SEC-046 outage and original geocode age survive replay',async()=>{
+    const maps=options=>request(api+'/maps','operator-B',options);
+    const site=(await maps()).sites[0],key=randomUUID();
+    const current=await maps({body:{shiftId,id:site.id,version:site.version,sample:'current'}});
+    const body={shiftId,id:site.id,version:current.sites[0].version,sample:'outage'};
+    const saved=await maps({body,key});
+    await restart();
+    const replay=await maps({body,key});
+    assert(replay.replay);
+    assert.deepEqual(replay.receipt,saved.receipt);
+    assert.deepEqual(replay.sites[0].site,current.sites[0].site);
+    assert.equal(replay.sites[0].fix,null);
+    assert.equal(replay.sites[0].reason,'OFFLINE');
+    await maps({body,expected:409});
+  });
+  await check('SEC-047 handset proof, single delivery and original conflict decision persist',async()=>{
+    const sync=(actor,options)=>request(api+'/offline-sync',actor,options);
+    const actor={id:'guard-B',org:'B',device:'Demo handset B',site:4};
+    const pair=await createAppKey(),review=()=>sync('supervisor-B');
+    const before=await review();
+    if(!before.rows.length) {
+      const event={id:randomUUID(),seq:1,at:Date.now(),kind:'clock'};
+      const send=async()=>{
+        const body={shiftId,device:actor.device,site:4,op:'sync',event};
+        const headers=await appProof(shiftId,actor,body,event.id,pair);
+        return sync(actor.id,{body,headers,key:event.id});
+      };
+      const saved=await send();
+      await restart();
+      const replay=await send();
+      assert(replay.replay);
+      assert.deepEqual(replay.receipt,saved.receipt);
+    }
+    const model=await review(),first=model.rows[0];
+    assert.equal(first.receipt.reason,'MISSING_EVIDENCE');
+    if(!first.review) await sync('supervisor-B',{body:{shiftId,device:actor.device,site:4,
+      version:model.version,op:'resolve',target:first.event.id,decision:'retain'}});
+    await restart();
+    const after=await review();
+    assert.deepEqual(after.delivery,{through:1,applied:0,open:0,retained:1,excluded:0});
+    assert.deepEqual(after.rows[0].receipt,first.receipt);
+    const headers=await appProof(shiftId,actor,null,null,await createAppKey());
+    assert.equal((await sync(actor.id,{headers,expected:403})).code,'WRONG_APP');
+  });
+  await check('SEC-048 withdrawal, one-time disclosure and removal without sample copies',async()=>{
+    const policy=(actor,options)=>request(api+'/location-policy',actor,options);
+    let g=await policy('guard-B');
+    const apply=async(actor,op)=>{g=await policy(actor,{body:{shiftId,site:4,version:g.version,op}});};
+    if(g.consent==='ended') await apply('company_admin-B','assign');
+    if(g.consent!=='allowed') await apply('guard-B','allow');
+    await apply('guard-B','sample');
+    await apply('guard-B','withdraw');
+    const deadline=g.nextExpiry;
+    await restart();
+    g=await policy('guard-B');
+    assert.equal(g.consent,'withdrawn');
+    assert.equal(g.nextExpiry,deadline);
+    const body={shiftId,site:4,version:g.version,op:'export',purpose:'duty-compliance'},key=randomUUID();
+    const saved=await policy('auditor-B',{body,key});
+    const sample=saved.report.records[0].id;
+    const replay=await policy('auditor-B',{body,key});
+    assert(replay.replay && replay.report===null);
+    await apply('company_admin-B','advance');
+    await restart();
+    g=await policy('guard-B');
+    assert.equal(g.count,0);
+    assert(g.audit.some(e=>e.op==='purge'));
+    assert(g.access.some(e=>e.requestId===saved.requestId));
+    assert.equal((await db.query("SELECT org FROM preview_location_samples WHERE org='B'")).length,0);
+    const logs=await db.query("SELECT payload FROM preview_events WHERE module_id='privacy'");
+    assert(!logs.some(e=>e.payload.includes(sample) || /"records":|"report":|"accuracyMeters":/.test(e.payload)));
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -220,6 +339,9 @@ try {
     // The check-only single writer above owns this session.
     await db.query('KILL CONNECTION '+id);
     await fleet(null,undefined,503);
+    for(const [route,actor] of [['billing-integration','owner-B'],['subscriptions','owner-B'],
+      ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B']])
+      await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();
     assert.deepEqual(await vehicle(),prior);

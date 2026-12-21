@@ -45,7 +45,7 @@ function historyPanel(s,esc) {
       '<p>Run a demo lookup to record the result here.</p>'}</section>`;
 }
 
-export function mountMaps(root,actors,drawMap,esc) {
+export function mountMaps(root,actors,drawMap,esc,storageStatus) {
   if (!document.querySelector('#maps-style')) {
     const link=document.createElement('link');
     link.id='maps-style';
@@ -139,7 +139,8 @@ export function mountMaps(root,actors,drawMap,esc) {
         throw new Error(m.code);
       }
       if (m.actor!==id || m.contract!=='mock-v1' || m.external!=='BLOCKED_EXTERNAL' || (request && !m.receipt)) throw new Error();
-      if (request || pending.get(id)?.input.shiftId!==m.shiftId) pending.delete(id);
+      if (request || (!storageStatus && pending.get(id)?.input.shiftId!==m.shiftId)) pending.delete(id);
+      storageStatus?.(root,m.receipt?(m.replay?'Recovered':'Saved'):'local demo',m.receipt?.requestId);
       const s=selected?m.sites.find(r=>String(r.id)===selected):m.sites[0];
       site.innerHTML=(s?'':'<option value="">Choose a site</option>')+
         m.sites.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
@@ -166,6 +167,7 @@ export function mountMaps(root,actors,drawMap,esc) {
     } catch (error) {
       if (!active()) return;
       clear();
+      storageStatus?.(root,pending.has(id)?'Unconfirmed':'Unavailable');
       status(pending.has(id)?'Result unknown. Recover the same request.':error.message==='REFRESH'?
         'Site changed. Refresh before continuing.':'Map unavailable. Refresh to try again.');
     } finally {

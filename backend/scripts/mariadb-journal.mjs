@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import mariadb from 'mariadb';
+import {streamCount} from './mariadb-streams.mjs';
 
 const limit=4*1024*1024;
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -24,7 +25,7 @@ export async function connectPreview(mode,password) {
 // writer per database and serialize version checks through commit and publish.
 export async function openJournal(mode,password) {
   const db=await connectPreview(mode,password);
-  const streams=new Map();
+  const streams=new Map(),liveSamples=new Map();
   let failed=false,tail=Promise.resolve(),pending=0;
   db.on('error',()=>{ failed=true; });
   const heads='SELECT org,module_id,scope_id,version,digest FROM preview_streams';
@@ -37,9 +38,15 @@ export async function openJournal(mode,password) {
       return row.owned===1 && s && row.version===s.version && row.digest===s.digest;
     }));
   }
-  async function append(s,change,apply) {
+  async function append(s,change,apply,samples) {
     requireValid(!failed);
     const event={...change,org:s.org,site:s.site,module:s.module,prev:s.digest,seq:s.version+1};
+    const privacy=s.module==='privacy';
+    const current=privacy?JSON.stringify(samples):null;
+    if(privacy) {
+      requireValid(Array.isArray(samples) && samples.length<=100);
+      event.samplesDigest=hash(current);
+    }
     const payload=JSON.stringify(event),digest=hash(payload);
     const size=s.size+Buffer.byteLength(payload);
     if(size>limit) return false;
@@ -52,6 +59,10 @@ export async function openJournal(mode,password) {
       requireValid(updated.affectedRows===1);
       await db.query('INSERT INTO preview_events (org,module_id,scope_id,seq,digest,command_id,actor_id,request_id,event_utc,payload) VALUES (?,?,?,?,?,?,?,?,?,?)',
         [...scope,event.seq,digest,...fields(event),payload]);
+      if(privacy) {
+        await db.query('DELETE FROM preview_location_samples WHERE org=?',[s.org]);
+        if(samples.length) await db.query('INSERT INTO preview_location_samples(org,samples) VALUES (?,?)',[s.org,current]);
+      }
       await db.commit();
       s.version=event.seq;
       s.digest=digest;
@@ -68,7 +79,7 @@ export async function openJournal(mode,password) {
     const [lease]=await db.query('SELECT GET_LOCK(DATABASE(),0) acquired');
     requireValid(lease.acquired===1);
     const rows=await db.query(heads);
-    requireValid(rows.length===32);
+    requireValid(rows.length===streamCount);
     for(const {org,module_id:module,scope_id:id,version,digest} of rows) {
       const site=/^\d+$/.test(id)?Number(id):id;
       const s={org,module,site,version:0,digest:null,size:0,events:[]};
@@ -88,9 +99,17 @@ export async function openJournal(mode,password) {
         s.events.push(e);
       }
       requireValid(version===s.version && digest===s.digest);
+      if(module==='privacy') {
+        const [row]=await db.query('SELECT samples FROM preview_location_samples WHERE org=?',[org]);
+        const data=row?.samples??'[]';
+        requireValid(version?hash(data)===s.events.at(-1).samplesDigest:!row);
+        const records=JSON.parse(data);
+        requireValid(Array.isArray(records) && records.length<=100);
+        liveSamples.set(org,records);
+      }
     }
     await checkHeads();
-    for(const s of streams.values()) if(s.module==='vehicle' && !s.version) {
+    for(const s of streams.values()) if(['vehicle','maps','offline'].includes(s.module) && !s.version) {
       requireValid(await append(s,{kind:'seed',at:new Date().toISOString(),key:randomUUID(),
         actor:'fixture',requestId:randomUUID()},e=>s.events.push(e)));
     }
@@ -103,6 +122,7 @@ export async function openJournal(mode,password) {
     if(!pending && !failed) db.ping().catch(()=>{ failed=true; });
   },60000).unref();
   return {
+    liveSamples,
     validateBindings() {
       // Inspections use the three staffed sites. The other two site
       // registers cover all six fixture sites, including unstaffed sites.
@@ -116,7 +136,7 @@ export async function openJournal(mode,password) {
       requireValid(s && s.events && s.site===site);
       for(const e of s.events) apply(e);
       s.events=null;
-      return change=>append(s,change,apply);
+      return (change,samples)=>append(s,change,apply,samples);
     },
     run(request,json,handle) {
       const unavailable=()=>json(503,{requestId:randomUUID(),code:'STORAGE_UNAVAILABLE',

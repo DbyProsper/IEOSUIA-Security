@@ -106,7 +106,27 @@ function project(db,row,now) {
 }
 const snapshot=({state,reason,cached,fix})=>({state,reason,cached,visible:!!fix});
 
-export function mapsPreview(shift,readForm,clock,db=mapsExample(shift.sites,clock())) {
+export function mapsPreview(shift,readForm,clock,db=mapsExample(shift.sites,clock()),storage) {
+  // Replay fixture scenarios at their original times. No coordinates or signing keys in the log.
+  const writers=new Map();
+  if(storage) for(const org of ['A','B']) {
+    writers.set(org,storage.open(org,'company',({kind,at,event,command,fingerprint})=>{
+      if(kind==='seed') {
+        for(const row of db.rows.filter(r=>r.org===org)) {
+          Object.assign(row,{sequence:0,lastId:null,cache:null});
+          row.outcome=simulate(db,row,'current',Date.parse(at));
+        }
+        return;
+      }
+      const row=db.rows.find(r=>r.org===org && r.id===event.id);
+      if(!row || event.org!==org || event.version!==row.version+1 || row.commands.has(command) ||
+          simulate(db,row,event.sample,at)!==event.outcome) throw Error('Atlas history mismatch');
+      if(event.outcome!=='DUPLICATE') row.outcome=event.outcome;
+      row.version=event.version;
+      row.events.push(event);
+      row.commands.set(command,{fingerprint,event});
+    },'maps'));
+  }
   shift.mapActors=db.actors.map(({id,label})=>({id,label}));
   return async (req,json)=>{
     const requestId=randomUUID();
@@ -130,20 +150,25 @@ export function mapsPreview(shift,readForm,clock,db=mapsExample(shift.sites,cloc
         !keyPattern.test(key??'') || !Number.isSafeInteger(body.id) || !Number.isSafeInteger(body.version) ||
         typeof body.shiftId!=='string' || !samples.includes(body.sample)) return fail(400,'INVALID_COMMAND');
     const {id,version,shiftId,sample}=body;
-    const row=scope.find(r=>r.id===id);
+    let row=scope.find(r=>r.id===id);
     if (!row) return fail(403,'UNAVAILABLE');
-    if (shiftId!==shift.shiftId) return fail(409,'REFRESH');
+    if (!storage && shiftId!==shift.shiftId) return fail(409,'REFRESH');
     const command=actor.org+'/'+actor.id+'/'+key;
     const fingerprint=JSON.stringify([shiftId,id,version,sample]);
     const prior=db.rows.find(r=>r.commands.has(command))?.commands.get(command);
     if (prior) return prior.fingerprint===fingerprint?result(prior.event,true):fail(409,'KEY_CONFLICT');
-    if (version!==row.version) return fail(409,'REFRESH');
+    if (shiftId!==shift.shiftId || version!==row.version) return fail(409,'REFRESH');
     if (row.commands.size>=300) return fail(409,'PREVIEW_FULL');
+    if(storage) row={...row};
     const before=snapshot(project(db,row,now));
     const outcome=simulate(db,row,sample,now);
     if (outcome!=='DUPLICATE') row.outcome=outcome;
     const event={requestId,org:row.org,id,actor:actor.id,by:actor.label,at:now,sample,outcome,
       version:++row.version,before,after:snapshot(project(db,row,now))};
+    if(storage) {
+      const saved=await writers.get(actor.org)({key:requestId,at:now,command,fingerprint,event});
+      return saved?result(event):fail(503,'STORAGE_UNAVAILABLE');
+    }
     row.events.push(event);
     row.commands.set(command,{fingerprint,event});
     return result(event);

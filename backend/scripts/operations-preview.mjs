@@ -31,7 +31,9 @@ import { schedulePreview } from './schedule-preview.mjs';
 import { mapsPreview,mapsExample } from './maps-preview.mjs';
 import { zonesPreview } from './zones-preview.mjs';
 import { offlineExample,offlinePreview } from './offline-preview.mjs';
+import {bindHandsets} from './handset-register.mjs';
 import { devicesPreview } from './devices-preview.mjs';
+import {privacyRegister} from './privacy-register.mjs';
 import { privacyExample,privacyPreview } from './privacy-preview.mjs';
 import { attendancePreview } from './attendance-preview.mjs';
 import { slaPreview } from './sla-preview.mjs';
@@ -455,20 +457,24 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);
   const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references);
   const billingData=billingExample(portal.contracts);
-  const billing = billingPreview(shift,readForm,drillClock,portal.contracts,billingData);
+  const billing = billingPreview(shift,readForm,drillClock,portal.contracts,billingData,storage);
   const accounts = subscriptionExample();
-  const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts);
+  const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts,storage);
   const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()));
   const atlas=mapsExample(shift.sites,drillClock());
-  const maps = mapsPreview(shift,readForm,drillClock,atlas);
+  const maps = mapsPreview(shift,readForm,drillClock,atlas,storage);
   const zones=zonesPreview(shift,readForm,drillClock,register,managers,atlas);
   const handsets=offlineExample(drillClock());
-  const devices=devicesPreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive);
+  const deviceCommands=new Map();
+  const devices=devicesPreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive,deviceCommands);
+  bindHandsets(storage,handsets,deviceCommands);
   const offline = offlinePreview(shift,readForm,drillClock,handsets,staff.handsetActive);
   const policies=privacyExample(drillClock());
-  const privacy = privacyPreview(shift,readForm,drillClock,policies);
+  const policyStore=privacyRegister(storage,policies,shift,drillClock);
+  const privacy=policyStore.wrap(privacyPreview(shift,readForm,drillClock,policies));
   const attendance=attendancePreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive,
     schedule.attendanceRoster,zones.effective,policies);
+  const clockAttendance=policyStore.wrap(attendance);
   const timesheets=timesheetsPreview(shift,readForm,drillClock,staffGroups,billingData.actors,
     schedule.timesheetRoster,attendance.timesheetSources);
   // Older demo shifts store the checkpoint counts in their display string.
@@ -542,17 +548,17 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/qr-adapter') return runRegister(()=>qr(request,json));
     if (scans && request.url === api+'/checkpoint-scans') return runRegister(()=>scans(request,json));
     if (shift.runDemo && scans && request.url === api+'/patrol-runs') return runRegister(()=>scans(request,json,true));
-    if (request.url === api+'/billing-integration') return billing(request,json);
-    if (request.url === api+'/subscriptions') return subscriptions(request,json);
-    if (request.url === api+'/maps') return maps(request,json);
+    if (request.url === api+'/billing-integration') return runRegister(()=>billing(request,json));
+    if (request.url === api+'/subscriptions') return runRegister(()=>subscriptions(request,json));
+    if (request.url === api+'/maps') return runRegister(()=>maps(request,json));
     if (request.url === api+'/staff') return staff.handle(request,json);
     if (request.url === api+'/certifications') return certifications.handle(request,json);
-    if (request.url === api+'/offline-sync') return offline(request,json);
-    if (request.url === api+'/devices') return devices(request,json);
-    if (request.url === api+'/location-policy') return privacy(request,json);
+    if (request.url === api+'/offline-sync') return runRegister(()=>offline(request,json));
+    if (request.url === api+'/devices') return runRegister(()=>devices(request,json));
+    if (request.url === api+'/location-policy') return runRegister(()=>privacy(request,json));
     if (request.url === api+'/automation-rules') return sla.handle(request,json);
     if (request.url === api+'/readiness') return readiness(request,json);
-    if (request.url === api+'/settings') return settings.handle(request,json);
+    if (request.url === api+'/settings') return runRegister(()=>settings.handle(request,json));
     if (request.url === api+'/customers') return customers(request,json);
     if (request.url === api+'/contracts') return contracts(request,json);
     if (request.url === api+'/posts') return posts(request,json);
@@ -560,11 +566,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/staffing') return staffing.handle(request,json);
     if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
     if (request.url === api+'/shift-swaps') return runRegister(()=>schedule.swaps(request,json));
-    if (request.url === api+'/attendance') return attendance(request,json);
+    if (request.url === api+'/attendance') return runRegister(()=>clockAttendance(request,json));
     if (request.url === api+'/attendance-exceptions') return attendance.corrections(request,json);
     if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
       return timesheets(request,json,request.url===api+'/payroll-exports');
-    if (request.url === api+'/zones') return zones(request,json);
+    if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
     if (request.url === api + '/sos-drill') return sos.handle(request,json);
     if (request.url === api + '/alerts') return alerts.handle(request,json);
     if (access.desk && request.url === api+'/site-incidents') return access.desk.handle(request,json);
@@ -725,7 +731,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       let body = await readFile(new URL(key, root), 'utf8');
       if (key === 'index.html') {
         if(storage?.portalPort) body=body.replace('<a href="#analytics"', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/"><i data-icon="analytics"></i>Client portal ↗</a><a href="#analytics"');
-        if(storage) body=body.replace('</head>', '<meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
@@ -744,6 +750,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   });
   const timer=setInterval(()=>{
     if(planningKey) return;
+    policyStore.tick?.();
     outbox.tick();
     certifications.tick();
   },500).unref();

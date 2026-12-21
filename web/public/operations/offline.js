@@ -58,7 +58,7 @@ function queue(key,change=()=>{}) {
   });
 }
 
-export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
+export function mountOffline(root,actors,shiftId,sites,esc,initial,remember,storageStatus) {
   if (!document.querySelector('#offline-style')) {
     const link=document.createElement('link');
     link.rel='stylesheet';
@@ -94,6 +94,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
     if (data.shiftId!==shiftId) throw new Error('SHIFT_CHANGED');
     if (data.actor!==actor.id || data.device!==actor.device || data.site!==actor.site ||
         !Array.isArray(data.rows) || (command && !data.receipt)) throw new Error();
+    storageStatus?.(root,command?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
     return data;
   }
 
@@ -161,7 +162,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
       ${!guard() && server?`<details class="oq-card oq-device"><summary>Demo device settings</summary>
       <p>${esc(actor.device)}${server.expires?' · Expires '+stamp(server.expires):''}</p>
       ${server.revocation?`<p>Revoked by ${esc(server.revocation.by)} · ${stamp(server.revocation.at)}</p>`:
-        blocked && !['EMPLOYMENT','LOST'].includes(blocked)?'':'<p>Revocation blocks this handset until the demo server restarts.</p><button data-action="revoke">Revoke demo device</button>'}</details>`:''}`;
+        blocked && !['EMPLOYMENT','LOST'].includes(blocked)?'':'<p>Revocation blocks this handset.</p><button data-action="revoke">Revoke demo device</button>'}</details>`:''}`;
   }
 
   async function sync(mode) {
@@ -182,7 +183,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
       const row=model.rows.find(r=>r.event.id===event.id);
       if (!same(row?.event,event) || !model.receipt.requestId || row.receipt.requestId!==model.receipt.requestId ||
           model.receipt.actor!==actor.id || model.receipt.device!==actor.device || model.receipt.site!==actor.site ||
-          model.receipt.shiftId!==shiftId || !['APPLIED','CONFLICT'].includes(model.receipt.after) ||
+          (model.receipt.shiftId!==shiftId && !(storageStatus && model.replay && row.receipt.shiftId===model.receipt.shiftId)) || !['APPLIED','CONFLICT'].includes(model.receipt.after) ||
           model.receipt.target!==event.id || model.receipt.seq!==event.seq) throw new Error();
       device=await queue(key,d=>{
         d.events=d.events.filter(e=>!same(e,event));
@@ -204,7 +205,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
       if (action==='open') {
         actor=actors.find(a=>a.id===profile.value);
         remember?.(actor);
-        key=[shiftId,actor.id,actor.device,actor.site].join('/');
+        key=[document.querySelector('meta[name="device-epoch"]')?.content??shiftId,actor.id,actor.device,actor.site].join('/');
         server=device=null;
         main.textContent='Loading…';
         if (guard()) {
@@ -222,6 +223,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
           d.events.push({id:crypto.randomUUID(),seq:++d.cursor,at:Date.now(),kind});
           added=true;
         });
+        if(added) storageStatus?.(root,'Unconfirmed');
         status(added?kinds[kind]+' queued on this device. Delivery unconfirmed.':'Capture unavailable.',!added);
       } else if (action==='sync') await sync($('#oq-mode').value);
       else if (action==='disconnect') {
@@ -241,6 +243,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember) {
     } catch (err) {
       if (!root.isConnected) return;
       server=null;
+      storageStatus?.(root,err.message==='LOST' || device?.events.length?'Unconfirmed':'Unavailable');
       status(errors[err.message]??'Connection interrupted. Check the server before retrying.',true);
       if (guard() && device) draw();
       else main.innerHTML='<button data-action="open">Refresh</button>';

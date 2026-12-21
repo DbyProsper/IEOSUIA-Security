@@ -27,7 +27,7 @@ function download(report) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
+export function mountPrivacy(root,actors,shiftId,sites,esc,initial,storageStatus) {
   if (!document.querySelector('#privacy-style')) {
     const link=document.createElement('link');
     link.id='privacy-style';
@@ -154,6 +154,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
       let message='',warning=false;
       try {
         state=await request(post);
+        storageStatus?.(root,post?(state.replay?'Recovered':'Saved'):'local demo',state.receipt?.requestId);
         if (state.report) {
           const {report}=state;
           delete state.report;
@@ -165,6 +166,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
         message=errors[err.message]??'Outcome unconfirmed. Check the history before trying again.';
         warning=true;
         state=await request(false);
+        storageStatus?.(root,errors[err.message]?'Rejected':'Unconfirmed');
       }
       if (life.signal.aborted) return;
       render(actor);
@@ -177,6 +179,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial) {
       state=null;
       body.replaceChildren();
       status.className='lp-warning';
+      storageStatus?.(root,post?'Unconfirmed':'Unavailable');
       status.textContent=errors[err.message]??'Policy unavailable. Refresh to check the outcome before continuing.';
     } finally {
       busy=false;

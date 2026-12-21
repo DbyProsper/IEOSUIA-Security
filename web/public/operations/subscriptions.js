@@ -90,7 +90,7 @@ function history(m) {
     '<h3>Activity</h3>'+(events||'<p>Checkout attempts and provider events will appear here.</p>')+'</section>';
 }
 
-export function mountSubscriptions(root,actors,org) {
+export function mountSubscriptions(root,actors,org,storageStatus) {
   if (!document.querySelector('#subscriptions-style')) {
     const style=document.createElement('link');
     style.id='subscriptions-style';
@@ -149,13 +149,15 @@ export function mountSubscriptions(root,actors,org) {
       }
       if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request && !data.receipt)) throw new Error();
       const event=data.receipt;
-      if (event || pending.get(id)?.input.shiftId!==data.shiftId) pending.delete(id);
+      if (event || (!storageStatus && pending.get(id)?.input.shiftId!==data.shiftId)) pending.delete(id);
+      storageStatus?.(root,event?(data.replay?'Recovered':'Saved'):'local demo',event?.requestId);
       draw(data);
       if (pending.has(id)) status('Recover the previous result to continue.',true);
       else if (event) status((data.replay?'Previous result · ':'')+messages[event.outcome],warnings.includes(event.outcome));
     } catch (error) {
       if (!active()) return;
       work.replaceChildren();
+      storageStatus?.(root,pending.has(id)?'Unconfirmed':'Unavailable');
       status(errors[error.message]??(pending.has(id)?'Result unknown. Recover the same request.':'Subscription unavailable. Refresh to try again.'),true);
     } finally {
       if (active()) {

@@ -1,4 +1,4 @@
-import {createPublicKey,randomUUID,verify} from 'node:crypto';
+import {createHash,createPublicKey,randomUUID,verify} from 'node:crypto';
 
 const uuid=/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const exact=(obj,keys)=>obj && typeof obj==='object' && !Array.isArray(obj) &&
@@ -56,8 +56,8 @@ function actions(g,actor,now,active) {
   return state==='ENROLLED' && active?['activate','lost']:['lost'];
 }
 
-export function devicesPreview(shift,readForm,clock,groups,staff,active) {
-  const actors=[],commands=new Map();
+export function devicesPreview(shift,readForm,clock,groups,staff,active,commands=new Map()) {
+  const actors=[];
   for(const primary of groups.slice()) {
     const {org,site,owner}=primary;
     const company=staff.find(c=>c.org===org);
@@ -104,7 +104,7 @@ export function devicesPreview(shift,readForm,clock,groups,staff,active) {
     if(!uuid.test(key) || typeof b?.op!=='string' || !Object.hasOwn(fields,b.op) ||
       !exact(b,['shiftId','device','org','site','op','version','staffVersion',...fields[b.op]]) ||
       !Number.isSafeInteger(b.version) || !Number.isSafeInteger(b.staffVersion)) return invalid();
-    const g=visible.find(x=>x.device===b.device && x.site===b.site && x.org===b.org);
+    let g=visible.find(x=>x.device===b.device && x.site===b.site && x.org===b.org);
     if(!g || (guard && !['request','activate','lost'].includes(b.op)) ||
       (!guard && ['request','activate'].includes(b.op))) return deny();
     if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
@@ -120,13 +120,14 @@ export function devicesPreview(shift,readForm,clock,groups,staff,active) {
       if(error) return fail(403,error);
     }
     const command=[org,id,b.op,key].join('/');
-    const payload=JSON.stringify([g.device,b.version,b.staffVersion,...fields[b.op].map(k=>b[k]),
-      signed?req.headers['x-app-key']:null]);
+    const payload=createHash('sha256').update(JSON.stringify([g.device,b.version,b.staffVersion,
+      ...fields[b.op].map(k=>b[k]),signed?req.headers['x-app-key']:null])).digest('hex');
     const prior=commands.get(command);
     if(prior) return prior.payload===payload?result(prior.receipt,true):fail(409,'KEY_CONFLICT');
     if(g.version!==b.version || member.version!==b.staffVersion) return fail(409,'STALE');
     if(!actions(g,actor,now,enabled).includes(b.op)) return fail(409,'STATE');
     if(g.history.length>=100 && ['request','approve'].includes(b.op)) return fail(409,'FULL');
+    if(g.saveDevice) g={...g};
     const before=deviceState(g,now);
     if(b.op==='request') {
       g.appKey=req.headers['x-app-key'];
@@ -148,6 +149,11 @@ export function devicesPreview(shift,readForm,clock,groups,staff,active) {
     const receipt={requestId,actor:id,by:actor.label,org,site:g.site,shiftId:shift.shiftId,
       device:g.device,owner:member.id,guardian:g.guardian,expires:g.expires,at:now,
       version:++g.version,before,after:g.state,reason:b.reason?.trim()};
+    if(g.saveDevice) {
+      const saved=await g.saveDevice({kind:'enroll',at:now,actor:id,requestId,command,payload,
+        auditReceipt:receipt,expires:g.expires,publicKey:g.appKey});
+      return saved?result(receipt):fail(503,'STORAGE_UNAVAILABLE');
+    }
     if(b.op==='revoke') g.revocation=receipt;
     else g.history.push(receipt);
     commands.set(command,{payload,receipt});

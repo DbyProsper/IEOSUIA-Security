@@ -90,7 +90,12 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     const prior=g.commands.get(command);
     if (prior) return prior.payload===payload?result(prior.receipt,true):fail(409,'KEY_CONFLICT');
     if (g.commands.size>=600) return fail(409,'PREVIEW_FULL');
-    const remember=(receipt,replay=false)=>{
+    const remember=async(receipt,replay=false)=>{
+      if(g.saveDevice) {
+        const saved=await g.saveDevice({kind:b.op,at:now,actor:id,requestId,command,payload,
+          auditReceipt:receipt,retry:replay,upload:e,publicKey:g.appKey??(guard?req.headers['x-app-key']:undefined)});
+        return saved?result(receipt,replay):fail(503,'STORAGE_UNAVAILABLE');
+      }
       g.commands.set(command,{payload,receipt});
       return result(receipt,replay);
     };
@@ -105,6 +110,7 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
       const reason=classify(g.rows,e,now);
       const receipt={...audit,target:e.id,seq:e.seq,before:'QUEUED',after:reason?'CONFLICT':'APPLIED',reason};
       // Only the original demo fixtures start active without a key. Pin on first accepted upload.
+      if(g.saveDevice) return remember(receipt);
       g.appKey??=req.headers['x-app-key'];
       g.rows.push({event:e,receipt,review:null});
       g.version++;
@@ -115,13 +121,17 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     if (g.version!==b.version) return fail(409,'REFRESH');
     if (b.op==='revoke') {
       if (blocked && !['EMPLOYMENT','LOST'].includes(blocked)) return fail(409,'DEVICE_INACTIVE');
-      g.revocation={...audit,before:g.state,after:'REVOKED',reason:'Revoked from offline queue'};
+      const revoked={...audit,before:g.state,after:'REVOKED',reason:'Revoked from offline queue'};
+      if(g.saveDevice) return remember(revoked);
+      g.revocation=revoked;
       g.version++;
       return remember(g.revocation);
     }
     if (row.receipt.after!=='CONFLICT' || row.review) return fail(409,'NOT_OPEN');
     // Neither choice converts quarantined evidence into attendance or patrol credit.
-    row.review={...audit,target:b.target,before:'CONFLICT',after:b.decision==='retain'?'RETAINED':'REJECTED'};
+    const review={...audit,target:b.target,before:'CONFLICT',after:b.decision==='retain'?'RETAINED':'REJECTED'};
+    if(g.saveDevice) return remember(review);
+    row.review=review;
     g.version++;
     return remember(row.review);
   };

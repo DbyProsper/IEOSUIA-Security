@@ -109,7 +109,10 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
       const flags=[...evidence.flags];
       if(now>=a.end) flags.push('Received after shift');
       const status=flags.length?'Exception':'Accepted';
-      if(!g.appKey) {
+      if(!g.appKey && g.saveDevice) {
+        if(!await g.saveDevice({kind:'bind',at:now,actor:id,requestId,publicKey:req.headers['x-app-key']}))
+          return fail(503,'STORAGE_UNAVAILABLE');
+      } else if(!g.appKey) {
         g.appKey=req.headers['x-app-key'];
         g.version++;
       }

@@ -83,7 +83,7 @@ function history(c) {
       '</p>'+variance(e.after.variance)+'<p>Request '+esc(e.requestId)+'</p></details>').join(''):'<p>No activity yet for '+esc(c.id)+'.</p>')+'</section>';
 }
 
-export function mountBilling(root,actors) {
+export function mountBilling(root,actors,storageStatus) {
   if (!document.querySelector('#billing-style')) {
     const style=document.createElement('link');
     style.id='billing-style';
@@ -140,10 +140,11 @@ export function mountBilling(root,actors) {
       if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request && !data.receipt)) throw new Error();
       model=data;
       const event=data.receipt;
+      storageStatus?.(root,event?(data.replay?'Recovered':'Saved'):'local demo',event?.requestId);
       if (event) {
         selected=event.id;
         pending.delete(id);
-      } else if (pending.has(id) && pending.get(id).input.shiftId!==data.shiftId) pending.delete(id);
+      } else if (!storageStatus && pending.has(id) && pending.get(id).input.shiftId!==data.shiftId) pending.delete(id);
       draw();
       if (pending.has(id)) status('Recover the original request before continuing.',true);
       else if (event) status((data.replay?'Previous result · ':'')+results[event.outcome],
@@ -152,6 +153,7 @@ export function mountBilling(root,actors) {
     } catch (error) {
       if (!active()) return;
       charge.replaceChildren();
+      storageStatus?.(root,pending.has(id)?'Unconfirmed':'Unavailable');
       work.replaceChildren();
       status(errors[error.message]??(pending.has(id)?'Result unknown. Recover the same request.':'Cannot load billing. Refresh to try again.'),true);
     } finally {

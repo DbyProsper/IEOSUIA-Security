@@ -1,4 +1,4 @@
-// SEC-044. Synthetic daily charges only. All provider operations stay in memory.
+// SEC-044. Synthetic daily charges only. No external provider calls.
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {baseRates,schedule,termsOn} from './contract-terms.mjs';
@@ -24,8 +24,7 @@ function priced(fields,policy) {
 
 // One business source per company, contract and service day, independent of
 // browser command keys, policy revision or retries. No callback or payment input.
-export function mockInvoices() {
-  const invoices=new Map();
+export function mockInvoices(invoices=new Map()) {
   return {
     contract:'mock-v1',
     send(source,sample) {
@@ -143,8 +142,25 @@ function transition(row,op,sample,provider,actor,at) {
 const snapshot=row=>({state:row.state,by:row.approval?.by??null,policy:row.source.policy,variance:row.variance??null,
   total:row.source.total,receipt:row.receipt?.id??null,invoice:row.receipt?.invoice??null,credit:row.credit?.id??null});
 
-export function billingPreview(shift,readForm,clock,contracts,db=billingExample(contracts)) {
+export function billingPreview(shift,readForm,clock,contracts,db=billingExample(contracts),storage) {
   const {actors,rows,commands,provider}=db;
+  const writers=new Map(),invoices=new Map();
+  if(storage) for(const [org,tag] of [[1,'A'],[2,'B']]) {
+    writers.set(org,storage.open(tag,'company',({key,commandId=key,event,charge,invoice,fingerprint})=>{
+      const row=rows.find(r=>r.id===event.id && r.source.org===org);
+      const command=[org,event.actor,commandId].join('/');
+      if(!row || event.org!==org || charge.source.key!==row.source.key ||
+        !actors.some(a=>a.org===org && a.id===event.actor && a.role===roles[event.op]) ||
+        commands.has(command) || event.version!==row.version+1 || !equal(snapshot(row),event.before) ||
+        !equal(snapshot(charge),event.after) || (invoice && !matches(charge.source,invoice)) ||
+        (invoices.has(row.source.key) && !equal(invoices.get(row.source.key),invoice)))
+        throw new Error('Invalid billing history');
+      if(invoice) invoices.set(row.source.key,invoice);
+      Object.assign(row,charge,{version:event.version});
+      row.events.push(event);
+      commands.set(command,{fingerprint,event});
+    },'billing'));
+  }
   shift.billingActors=actors.map(({id,label})=>({id,label}));
   return async (req,json)=>{
     const requestId=randomUUID();
@@ -174,25 +190,35 @@ export function billingPreview(shift,readForm,clock,contracts,db=billingExample(
     if (typeof op!=='string' || !Object.hasOwn(roles,op) || typeof id!=='string' || typeof shiftId!=='string' ||
         !Number.isSafeInteger(version) || (op==='send' && !samples.includes(sample)) ||
         fields.length!==Object.keys(body).length || fields.some(f=>!Object.hasOwn(body,f))) return invalid();
-    const row=scoped.find(r=>r.id===id);
+    let row=scoped.find(r=>r.id===id);
     if (!row || actor.role!==roles[op]) return deny();
-    if (shiftId!==shift.shiftId) return fail(409,'REFRESH');
+    if (!storage && shiftId!==shift.shiftId) return fail(409,'REFRESH');
     const command=[actor.org,actor.id,key].join('/');
     const fingerprint=JSON.stringify(fields.map(f=>body[f]));
     const prior=commands.get(command);
     if (prior) return prior.fingerprint===fingerprint?result(prior.event,true):fail(409,'KEY_CONFLICT');
-    if (version!==row.version) return fail(409,'REFRESH');
+    if (shiftId!==shift.shiftId || version!==row.version) return fail(409,'REFRESH');
     if (commands.size>=500) return fail(409,'PREVIEW_FULL');
     const before=snapshot(row),at=clock();
+    // Keep the mock provider's original response even when the UI loses
+    // confirmation or sees a mismatched amount. Publish both atomically.
+    const draft=storage && new Map(invoices);
+    if(storage) row={...row};
     let outcome;
     try {
-      outcome=transition(row,op,sample,provider,actor,at);
+      outcome=transition(row,op,sample,storage?mockInvoices(draft):provider,actor,at);
     } catch {
       return fail(503,'CONTRACT_UNAVAILABLE');
     }
     if (!outcome) return fail(409,'INVALID_TRANSITION');
     const event={requestId,id,op,sample,outcome,at,by:actor.label,actor:actor.id,org:actor.org,
       before,after:snapshot(row),version:++row.version};
+    if(storage) {
+      const {source,approval,receipt,credit,variance,state}=row;
+      if(!await writers.get(actor.org)({key:requestId,commandId:key,at,event,fingerprint,invoice:draft.get(source.key),
+        charge:{source,approval,receipt,credit,variance,state}})) return fail(503,'STORAGE_UNAVAILABLE');
+      return result(event);
+    }
     row.events.push(event);
     commands.set(command,{fingerprint,event});
     return result(event);

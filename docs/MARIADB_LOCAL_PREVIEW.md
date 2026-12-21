@@ -14,6 +14,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-041 Analytics](http://127.0.0.1:53400/#analytics) | Generate a scoped operations report | Regenerate with the same filters and unchanged sources, compare receipt IDs and export CSV |
 | [SEC-042 SMS and push](http://127.0.0.1:53400/#notifications) | Choose the lost confirmation simulation and recover the original receipt | Check the single charge and try a retrying push in [Outbox](http://127.0.0.1:53400/#outbox) |
 | [SEC-043 QR credentials](http://127.0.0.1:53400/#qr) | Revoke a demo credential and reload | Issue, verify and activate a replacement and inspect the history |
+| [SEC-044 Client billing](http://127.0.0.1:53400/#billing) | Approve a charge as Company owner · A | As Finance · A choose Lost response, send, reload, look up the receipt and reconcile |
+| [SEC-045 Subscription](http://127.0.0.1:53400/#subscriptions) | Review Core, authorize and open demo checkout, then simulate browser success | Confirm access stays inactive. As Platform admin · A simulate Payment verified, then repeat the callback |
+| [SEC-046 Site map](http://127.0.0.1:53400/#maps) | Run Reading expires in 5 seconds and reload after expiry | The overlay stays hidden. Try Provider outage to see the cached site |
+| [SEC-047 Offline queue](http://127.0.0.1:53400/#offline) | Queue a clock-in as Guard · A and sync with Lose first receipt | Reload and reconnect in sequence. As Supervisor · A keep the conflict as evidence and refresh |
+| [SEC-048 Location privacy](http://127.0.0.1:53400/#privacy) | Allow a sample as Guard · A, capture it, withdraw and try again | Check the refusal. As Company admin · A advance 24 hours, then check the purge and the audit history |
 
 ## Running locally
 
@@ -21,7 +26,7 @@ From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
 
-Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older 22-stream installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Each transaction adds missing company streams under the writer lock and verifies the total of 32. Both databases on DELL have already been upgraded. Keep the existing data directory.
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 42. Both databases on DELL have already been upgraded. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -47,6 +52,14 @@ The original standalone exercises remain separate. SEC-037 and SEC-038 already h
 - SMS and push save consent changes, template approvals, simulated charges, delivery history and queued jobs together. The journal uses a command ID derived from the channel, actor and request key. The outbox resumes pending jobs with their original expiry. Only the mock provider runs.
 - QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. Expired credentials need revocation and replacement. This does not preserve external proofs or patrol progress.
 
+## SEC-044 through SEC-048 storage boundaries
+
+- Billing persists the source quote, approval, simulated provider response, credit and reconciliation. Contract changes keep their existing lifetime. The first lost response can be recovered by looking up its source.
+- Subscriptions persist the checkout intent, terms, accepted callback bodies, sequence and suspension. A new in-memory mock signing key is used on restart. Repeating a simulation signs the stored body again. Only verified provider events grant access.
+- Maps rebuild synthetic packets from scoped scenarios and original timestamps. Freshness still runs while the app is closed. No device coordinates or provider secrets are stored.
+- Offline capture stays in IndexedDB until the server returns a matching receipt. Keep the same browser profile and port. The database preserves public key bindings, expiry after binding, enrollment, revocation, queue decisions and delivery order. Each restart still requires fresh signed proofs. Browser storage from older shift-only demos remains separate. Losing the browser key requires enrolling a spare. The check suite uses the primary B handset for its temporary signing key, so use A for manual queue tests on the check server.
+- Location privacy persists policy, duty, consent, simulated time, disclosure decisions and refusals. Current synthetic samples, including attendance samples, live in a separate deletable table with a digest checked on startup. Each change commits that company's current set and audit entry together. Expiry runs while the app is active and on policy access. Reports are generated once. Downloads, database backups and physical media erasure are outside this demo. Attendance sessions and roster fixtures retain their existing lifetimes.
+
 ## Local evidence · 21 December 2026
 
 Codex implemented and tested the preview on DELL. The five first checks used separate application restarts, including one full database restart. The second five used reloads. The in-app browser showed the saved actions and the vehicle reservation. Tests used the separate check database. No real visitors, guards, provider calls or dispatches were involved.
@@ -60,5 +73,7 @@ For the second batch, Codex tested each module in the DELL in-app browser agains
 The first new QR integration assertion incorrectly expected a rejected scan to advance the credential version. The corrected test checks unchanged state and one audit event after replay. All 14 database checks passed, including stale export rejection, outbox recovery, old-shift rejection and job processing across restarts.
 
 After the startup clock fix, all 502 script tests passed again. The DELL restart preserved the client report and QR credential IDs. Operations analytics reconciled nine rows and used a new snapshot ID. Rebuilt roster assignments can change the source digest even when the totals match. Historical snapshots remain in MariaDB. The UI only shows the current authorised projection.
+
+For the third batch, Codex tested SEC-044 through SEC-048 in order in the in-app browser, restarting the check application between each initial write and recovery check. Finance recovered and reconciled INV-201-20261215. A browser success left access inactive and a repeated verified callback left the next sequence at 2. An expired overlay stayed hidden. A lost clock-in receipt recovered once, with one item kept as evidence and zero applied. Withdrawal blocked the second sample and advancing the demo clock removed one sample while keeping the refusal. All 502 script tests passed. All 19 database checks passed twice, including loss of the writer connection and verification of sample deletion. An old test tab pointed at the stopped check port and showed connection refused. A fresh tab on port 53400 verified the MariaDB badge and controls on all five screens.
 
 The live scoped Project Manager helper was unavailable here. Independent review and original runtime acceptance remain pending. This checkpoint integrates the existing local Node preview. It does not mark the production NestJS modules or source acceptance criteria complete.
