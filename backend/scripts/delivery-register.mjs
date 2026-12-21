@@ -1,5 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
-import {notificationsPreview,rates} from './notifications-preview.mjs';
+import {notificationsPreview,rates,maxAttempts} from './notifications-preview.mjs';
 import {outboxPreview} from './outbox-preview.mjs';
 
 // The simulator and Outbox share balances, recipients and provider receipts.
@@ -31,8 +31,9 @@ function apply(org,{company,queue},e) {
   }
   for(const [rows,updated] of [[company.commands,d.commands],[queue.commands,d.requests]]) {
     for(const [id,row] of updated) {
-      requireMatch(!rows.has(id) && id.startsWith(e.actor+'/') && row.receipt.requestId===e.requestId);
-      rows.set(id,row);
+      const normalized=id.toLowerCase();
+      requireMatch(!rows.has(normalized) && id.startsWith(e.actor+'/') && row.receipt.requestId===e.requestId);
+      rows.set(normalized,row);
     }
   }
   let {credit,quota}=company;
@@ -44,10 +45,32 @@ function apply(org,{company,queue},e) {
         company.templates.some(t=>t.id===row.templateId) &&
         (!prior || !different(prior.events,row.events.slice(0,prior.events.length))));
       if(rows===queue.jobs) requireMatch(row.org===org);
-      else if(row.providerRef && !prior?.providerRef) {
-        requireMatch(row.charged===rates[row.channel]);
-        credit-=row.charged;
-        quota--;
+      else {
+        const target=company.recipients.find(r=>r.id===row.recipient);
+        const template=company.templates.find(t=>t.id===row.templateId);
+        const last=row.events.at(-1);
+        requireMatch(['sms','push'].includes(row.channel) && template.approved &&
+          template.version===row.templateVersion && row.fee===rates[row.channel] &&
+          row.message===template.body.replace('{site}',target.siteName) &&
+          row.version===(prior?.version??0)+1 && last.state===row.state &&
+          (!prior || ['recipient','templateId','channel','consentVersion'].every(k=>row[k]===prior[k])));
+        if(row.state==='RECEIPT_CONFIRMED') {
+          // Consent may have changed since acceptance. A receipt is never a new attempt.
+          requireMatch(prior?.state==='SENT' && row.attempts===prior.attempts &&
+            prior.providerRef===row.providerRef && last.providerRef===row.providerRef && row.charged===prior.charged);
+        } else {
+          const sent=row.state==='SENT';
+          requireMatch((!prior || prior.state==='FAILED') && (sent || row.state==='FAILED') &&
+            target.valid && target[row.channel] && target.consentVersions[row.channel]===row.consentVersion &&
+            last.consent===true && last.consentVersion===row.consentVersion &&
+            row.attempts===(prior?.attempts??0)+1 && row.attempts<=maxAttempts && last.attempt===row.attempts &&
+            Boolean(row.providerRef)===sent && last.providerRef===row.providerRef &&
+            last.charged===row.charged && row.charged===(sent?row.fee:0));
+          if(sent) {
+            credit-=row.charged;
+            quota--;
+          }
+        }
       }
       rows.set(id,row);
     }
@@ -70,6 +93,9 @@ export function deliveryRegister(shift,readForm,clock,db,storage) {
   const queueFor=(org,draft)=>new Map([[org,draft.queue]]);
   function route(channel) {
     return async (req,json)=>{
+      for(const header of ['idempotency-key','x-demo-confirmation']) {
+        if(typeof req.headers[header]==='string') req.headers[header]=req.headers[header].toLowerCase();
+      }
       const actor=db.actors.find(a=>a.id===req.headers['x-demo-actor']);
       if(req.method!=='POST' || !actor) return read[channel](req,json);
       const {org,id}=actor,before=current(org),draft=structuredClone(before);

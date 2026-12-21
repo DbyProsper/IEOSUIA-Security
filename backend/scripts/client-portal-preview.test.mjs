@@ -6,10 +6,10 @@ const menu='/api/preview/client-portal';
 const path='/api/preview/client-reports/';
 const site=path+'1/2026-12-07', old=path+'1/2026-11-30';
 const event=site+'/events/IR-101', file=event+'/files/F-1';
-async function setup(t,beforeRead) {
+async function setup(t,beforeRead,storage) {
   const db=portalExample();
   let now=Date.parse('2026-12-16T12:00:00Z');
-  const server=await startClientPreview(0,{db,clock:()=>now,beforeRead});
+  const server=await startClientPreview(0,{db,clock:()=>now,beforeRead,storage});
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const url='http://127.0.0.1:'+server.address().port;
   async function get(resource,actor='client-a',method='GET') {
@@ -134,4 +134,19 @@ test('SEC-040 failed read returns a safe correlated error',async t=>{
   const response=await get(site);
   assert.equal(response.status,503);
   assert.equal(JSON.parse(response.body).code,'PREVIEW_UNAVAILABLE');
+});
+
+test('SEC-040 portal withholds a committed report if the client loses access during save',async t=>{
+  let committed=false;
+  const {db,denied}=await setup(t,null,{
+    run:(_req,_error,serve)=>serve(),
+    open:(_org,_scope,publish)=>async event=>{
+      publish(event);
+      committed=true;
+      db.actors.get('client-a').sites=[];
+      return true;
+    }
+  });
+  await denied(site);
+  assert.equal(committed,true);
 });

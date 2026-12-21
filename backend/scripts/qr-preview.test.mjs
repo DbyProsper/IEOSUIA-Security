@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {startOperationsPreview} from './operations-preview.mjs';
-import {qrExample,qrPreview} from './qr-preview.mjs';
+import {qrExample,qrPreview,restoreQr} from './qr-preview.mjs';
 
 async function fixture(t) {
   let now = Date.UTC(2026,11,16,9);
@@ -177,4 +177,31 @@ test('SEC-043 adapter rechecks signature, revoked identities, handset and contra
   db.provider.contract=null;
   assert.equal((await run()).status,503);
   assert.equal(p.events.length,2);
+});
+
+test('SEC-043 restore checks scan outcomes at scan time, even after expiry',async()=>{
+  const shift={shiftId:randomUUID(),sites:[{name:'Example'}],patrols:[{id:'PAT-001',site:0,total:1,completed:0,name:'Example'}]};
+  let now=Date.UTC(2026,11,16,9);
+  const clock=()=>now,events=[];
+  const start=async()=>{
+    const db=qrExample(shift,clock);
+    await restoreQr(db,{open(org,scope,apply) {
+      for(const event of events) apply(structuredClone(event));
+      return async payload=>{
+        const event={seq:events.length+1,...structuredClone(payload)};
+        events.push(event);
+        apply(structuredClone(event));
+        return true;
+      };
+    }},clock);
+    return db;
+  };
+  const db=await start(),point=db.points.values().next().value;
+  const handler=qrPreview(shift,()=>({input:{...scan(point),shiftId:db.shifts.get('A')}}),clock,db);
+  await handler({method:'POST',headers:{'x-demo-actor':'guard-A','idempotency-key':randomUUID()}},
+    (status,data)=>assert.equal(data.receipt.outcome,'VALID'));
+  now+=86400000;
+  assert.equal((await start()).points.get(point.id).events.at(-1).outcome,'VALID');
+  events.at(-1).receipt.outcome='UNKNOWN';
+  await assert.rejects(start,/Invalid QR register/);
 });

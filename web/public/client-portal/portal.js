@@ -28,8 +28,9 @@ function reset(clearChoices) {
 }
 
 async function read(ctx,path,asFile=false) {
-  const response=await fetch(path,{signal:ctx.controller.signal,cache:'no-store',headers:{'X-Demo-Actor':ctx.actor}});
-  if(!response.ok) throw new Error(response.status===403?'denied':'failed');
+  const response=await fetch(path,{signal:ctx.controller.signal,cache:'no-store',headers:{'X-Demo-Actor':ctx.actor,
+    ...(ctx.record?{'X-Demo-Report':ctx.record}:{})}});
+  if(!response.ok) throw new Error(response.status===403?'denied':response.status===409?'changed':'failed');
   const result=asFile?await response.blob():await response.json();
   if(current!==ctx) throw new Error('stale');
   return result;
@@ -75,6 +76,7 @@ async function load(change) {
     ctx.week=data.week;
     ctx.contract=data.contract;
     ctx.report=data.report;
+    ctx.record=data.record?.id;
     const remaining=data.expiresAt-Date.now();
     if(remaining<=0) throw new Error('denied');
     expiry=setTimeout(()=>load('refresh'),Math.min(remaining,2147483647));

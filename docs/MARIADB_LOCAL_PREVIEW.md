@@ -29,11 +29,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-036 Equipment](http://127.0.0.1:53400/#equipment) | Select the Northbank radio EQ-A-101 as Logistics A | Check Returned and the four signed steps for loan 1 |
 | [SEC-037 Vehicles](http://127.0.0.1:53400/#vehicles) | Open DEMO-101 as the A North fleet officer | Check both inspections, the workshop record and the next service at 56,700 km or 21 March 2027 |
 | [SEC-038 Trips](http://127.0.0.1:53400/#trips) | Select TR-A-001 in A North | Compare source and receipt times, the duplicate and the older point. Check the vehicle is released after completion |
-| [SEC-039 Leave](http://127.0.0.1:53400/#leave) | As Guard 13 in A North, request leave for tomorrow | As the A North manager, review coverage, approve and refresh |
+| [SEC-039 Leave](http://127.0.0.1:53400/#leave) | As the A North manager, open LV-A-N001 for 22 Dec | Confirm both assignments remain and only one guard is available. For a new request, use a different open date |
 | [SEC-040 Client portal](http://127.0.0.1:53402/) | Read Client A's Northbank SLA report | Reload to verify the same report ID, then switch to Client B and check site access |
 | [SEC-041 Analytics](http://127.0.0.1:53400/#analytics) | Generate a scoped operations report | Regenerate with the same filters and unchanged sources, compare receipt IDs and export CSV |
-| [SEC-042 SMS and push](http://127.0.0.1:53400/#notifications) | Choose the lost confirmation simulation and recover the original receipt | Check the single charge and try a retrying push in [Outbox](http://127.0.0.1:53400/#outbox) |
-| [SEC-043 QR credentials](http://127.0.0.1:53400/#qr) | Revoke a demo credential and reload | Issue, verify and activate a replacement and inspect the history |
+| [SEC-042 SMS and push](http://127.0.0.1:53400/#notifications) | As Operator A, inspect the SMS and push delivery history | Check the single SMS charge and two push attempts. For another simulation choose Lose confirmation after acceptance, reload and recover |
+| [SEC-043 QR credentials](http://127.0.0.1:53400/#qr) | Inspect North perimeter checkpoint 01 as Company admin A | As Guard A, compare the active and revoked samples. After eight hours replace the expired demo credential first |
 | [SEC-044 Client billing](http://127.0.0.1:53400/#billing) | Approve a charge as Company owner · A | As Finance · A choose Lost response, send, reload, look up the receipt and reconcile |
 | [SEC-045 Subscription](http://127.0.0.1:53400/#subscriptions) | Review Core, authorize and open demo checkout, then simulate browser success | Confirm access stays inactive. As Platform admin · A simulate Payment verified, then repeat the callback |
 | [SEC-046 Site map](http://127.0.0.1:53400/#maps) | Run Reading expires in 5 seconds and reload after expiry | The overlay stays hidden. Try Provider outage to see the cached site |
@@ -146,10 +146,10 @@ The MariaDB workspace now uses the existing company response stream for the five
 
 ## SEC-039 through SEC-043 storage boundaries
 
-- Leave history retains requests and decisions by company, branch and guard. Startup rebuilds the sample roster before applying approved absences. The queue worker waits until the real clock resumes.
-- The portal saves published SLA reports for the existing demo contracts. Analytics saves scoped summaries, rows and a source digest. Opening a report can save a new snapshot. Reuse requires the current profile and matching data. Permissions are checked again for drill-down and export. After restart generate a fresh export binding. Underlying contract, publication and operational fixtures keep their existing lifetimes.
-- SMS and push save consent changes, template approvals, simulated charges, delivery history and queued jobs together. The journal uses a command ID derived from the channel, actor and request key. The outbox resumes pending jobs with their original expiry. Only the mock provider runs.
-- QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. Expired credentials need revocation and replacement. External proofs stay outside this preview. SEC-021 preserves scan receipts separately.
+- Leave history retains requests and decisions by company, branch and guard. Startup rebuilds the sample roster before applying approved absences. Recovery checks dates against the request calendar and validates the staffing impact and acknowledgement recorded at approval. The queue worker waits until the real clock resumes.
+- The portal saves published SLA reports for the existing demo contracts. Analytics saves scoped summaries, rows and a source digest. Opening a report can save a new snapshot. Reuse requires the current profile and matching data. Permissions are checked again for drill-down and export. Portal evidence and downloads carry the displayed report ID. A changed publication requires refresh. Analytics rechecks both saved periods against the stored source rows. After restart generate a fresh export binding. Underlying contract, publication and operational fixtures keep their existing lifetimes.
+- SMS and push save consent changes, template approvals, simulated charges, delivery history and queued jobs together. The journal uses a command ID derived from the channel, actor and request key. Recovery checks consent versions, approved templates, retry order and charges. The outbox resumes pending jobs with their original expiry. Only the mock provider runs.
+- QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. An isolated simulator checks recorded outcomes at the original event times. Expired credentials need revocation and replacement. External proofs stay outside this preview. SEC-021 preserves scan receipts separately.
 
 ## SEC-049, SEC-050, SEC-005, SEC-007 and SEC-008 storage boundaries
 
@@ -282,3 +282,17 @@ All 49 isolated MariaDB checks passed, including refusal of reads on loss of the
 The initial equipment test stalled when the holder comparison omitted the roster prefix. Correcting the mapping restored the signed workflow. An inspection test then exposed an exact-case comparison on replay. New receipts retain the original UUID spelling and comparisons accept either case. The first focused run passed 72 of 73 before that comparison was fixed. A browser reload during preview startup showed Trips unavailable. Signing in again after startup recovered the saved trip.
 
 Codex operated the simulated roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.
+
+## SEC-039 through SEC-043 verification on 21 December 2026
+
+Codex implemented and tested the changes locally on DELL. Each checkpoint used the in-app browser, a restart of the MariaDB-backed preview and a fresh simulated sign-in before moving on. The database service stayed running.
+
+1. SEC-039 recovered approved leave LV-A-N001 for 22 December. Northbank retained Guard 11 and Guard 13 with one of two available. Approval required review of the staffing impact.
+2. SEC-040 recovered report 908dcf45 for Client A. Coverage was 13 of 14, with a gap on Wednesday night. Client B saw Westgate Logistics instead. A revoked profile lost access.
+3. SEC-041 generated and reused dbb1b79c with 10 rows across two periods. The browser verified and downloaded the CSV. After restart the same report showed three of five positions filled and two of two in the previous period.
+4. SEC-042 recovered NT-001-1aeb16e8 after loss of the simulated acceptance response and a restart. Credit fell from R12.00 to R11.65 once. A follow-up push outage retained quota, then a retry on NT-002-f86d3d89 consumed one message. Both confirmed deliveries survived another restart with R11.65 and 23 messages remaining.
+5. SEC-043 replaced expired QR-01B4F839 at North perimeter 01. Guard A saw a valid replacement QR-C73D6F01, an unknown rejection and a revoked rejection. All eight admin history entries including setup survived restart.
+
+All 523 script tests and 49 isolated MariaDB checks passed. The first run with the new SMS recovery test passed 11 of 12 because the test expected a return value from a callback-based handler. Capturing its response in the callback fixed the test and all 12 passed.
+
+The profiles, recipients, charges and QR credentials are fictional. Codex operated all demo roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.

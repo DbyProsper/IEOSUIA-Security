@@ -211,9 +211,17 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       const c=sites.find(row=>String(row.site)===id);
       if(!c || !weeks.includes(week)) return denied();
       let report=publication(db,c,week),record;
-      if(capture && report && !operation) {
-        const saved=await capture(req.headers['x-demo-actor'],{org:c.org===1?'A':'B',client:user.client,
-          site:c.site,contract:c.number,week,report},requestId);
+      const expectedId=req.headers['x-demo-report'];
+      if(capture && report && (!operation || expectedId!==undefined)) {
+        const actor=req.headers['x-demo-actor'];
+        const projection={org:c.org===1?'A':'B',client:user.client,site:c.site,contract:c.number,week,report};
+        const saved=await capture(actor,projection,requestId,operation?expectedId:undefined);
+        // Permission or the publication can change while the writer commits.
+        const current=access(db,actor,clock());
+        if(!current?.sites.includes(c) || current.user.client!==projection.client) return denied();
+        if(!saved || c.number!==projection.contract || c.site!==projection.site ||
+          JSON.stringify(publication(db,c,week))!==JSON.stringify(saved.data.report))
+          return error(409,'REPORT_CHANGED');
         report=saved.data.report;
         record=saved.record;
       }

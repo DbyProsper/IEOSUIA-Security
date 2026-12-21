@@ -86,6 +86,10 @@ export async function restoreQr(db,storage,clock) {
   const {actors,points,commands,provider}=db;
   db.writers=new Map();
   db.shifts=new Map();
+  // Historical checks use an isolated simulator and the recorded time. They
+  // cannot issue a presentation on the active guard's handset.
+  const historical=mockQrProvider();
+  const ids=new Set();
   const requireMatch=value=>{if(!value) throw new Error('Invalid QR register');};
   for(const [org,log] of commands) {
     const scoped=[...points.values()].filter(p=>p.binding.org===org);
@@ -97,10 +101,13 @@ export async function restoreQr(db,storage,clock) {
           const seed=e.seed[i];
           requireMatch(p.id===seed.id && p.binding.site===seed.site);
           p.binding.shiftId=e.shiftId;
+          requireMatch(seed.events.length<=1);
           p.events=seed.events;
           p.version=seed.events.length;
           p.rows=seed.events.map(event=>{
-            requireMatch(event.op==='seed' && event.after==='ACTIVE');
+            requireMatch(event.op==='seed' && event.after==='ACTIVE' && keyFormat.test(event.requestId) &&
+              Number.isSafeInteger(event.at) && !ids.has(event.id));
+            ids.add(event.id);
             const row={...p.binding,id:event.id,state:event.after,issued:event.at,expires:event.at+lifetime};
             return {...row,signature:provider.issue(row)};
           });
@@ -108,20 +115,27 @@ export async function restoreQr(db,storage,clock) {
         return;
       }
       const r=e.receipt,p=points.get(r.point),actor=actors.find(a=>a.id===r.actor && a.org===org);
-      const command=r.actor+'/'+e.key;
+      const command=r.actor+'/'+e.key.toLowerCase();
+      requireMatch(keyFormat.test(e.key) && keyFormat.test(r.requestId) && Number.isSafeInteger(r.at) &&
+        r.device===actor?.device && typeof r.id==='string' && r.id.startsWith('QR-') && keyFormat.test(r.id.slice(3)));
       requireMatch(actor && p?.binding.org===org && !log.has(command) && e.at===new Date(r.at).toISOString() &&
         r.shiftId===db.shifts.get(org) && actions.includes(r.op) &&
         (actor.admin?r.op!=='scan':r.op==='scan' && actor.route===p.binding.route));
       let row=p.rows.find(v=>v.id===r.id);
       if(r.op==='issue') {
-        requireMatch(!row && (!p.rows.length || p.rows[0].state==='REVOKED') && r.before===null && r.after==='CANDIDATE');
+        requireMatch(!ids.has(r.id) && !row && (!p.rows.length || p.rows[0].state==='REVOKED') && r.before===null && r.after==='CANDIDATE');
+        ids.add(r.id);
         row={...p.binding,id:r.id,issued:r.at,expires:r.at+lifetime,state:r.after};
         row.signature=provider.issue(row);
         p.rows.unshift(row);
       } else {
         requireMatch(row && row.state===r.before);
-        if(r.op==='scan') requireMatch(r.after===r.before && samples.includes(r.sample) &&
-          (r.outcome!=='VALID' || (r.before==='ACTIVE' && r.at<row.expires && r.sample==='current')));
+        if(['scan','verify','activate'].includes(r.op)) {
+          const original={...row,signature:historical.issue(row)};
+          requireMatch(r.outcome===historical.check(original,p.binding,r.at,
+            r.op==='scan'?r.sample:'current',r.op==='scan'?actor:undefined));
+        }
+        if(r.op==='scan') requireMatch(r.after===r.before && samples.includes(r.sample));
         else {
           requireMatch(row===p.rows[0] && r.before!=='REVOKED');
           if(r.op==='revoke') requireMatch(r.after==='REVOKED' && reasons.includes(r.reason));
@@ -175,7 +189,7 @@ export function qrPreview(shift,readForm,clock,db = qrExample(shift,clock)) {
     if (provider.contract!=='mock-v1') return fail(503,'CONTRACT_UNAVAILABLE');
     if (!form) return result();
     const body = form.input;
-    const key = req.headers['idempotency-key'];
+    const key = req.headers['idempotency-key']?.toLowerCase();
     const invalid = ()=>fail(400,'INVALID_COMMAND');
     if (!keyFormat.test(key??'') || !body || typeof body!=='object' || Array.isArray(body)) return invalid();
     const {op,point,version,id,shiftId,sample,reason} = body;

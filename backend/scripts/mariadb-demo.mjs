@@ -4,6 +4,7 @@ import {startAttendanceDemo} from './attendance-demo.mjs';
 import {openJournal} from './mariadb-journal.mjs';
 import {siteClientExample} from './site-client-demo.mjs';
 import {startClientPreview} from './client-portal-preview.mjs';
+import {validateAnalyticsSnapshot} from './analytics-preview.mjs';
 import {reportSnapshots} from './report-snapshots.mjs';
 import {createPreviewAuth} from './security-auth-preview.mjs';
 
@@ -15,7 +16,7 @@ export async function startDatabaseDemo(mode,password,port,vault) {
   try {
     store.vaultKey=Buffer.from(vault,'hex');
     store.auth=createPreviewAuth({testPorts:mode==='check'});
-    store.analytics=reportSnapshots(store,'analytics');
+    store.analytics=reportSnapshots(store,'analytics',validateAnalyticsSnapshot);
     portal=await startClientPreview(port?port+2:0,{db:await siteClientExample(),storage:store});
     store.portalPort=portal.address().port;
     store.auth.register(store.portalPort);

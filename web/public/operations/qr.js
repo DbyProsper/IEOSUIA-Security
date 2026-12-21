@@ -130,6 +130,7 @@ export function mountQr(root,actors,storageStatus) {
     refresh.disabled=actor.disabled=!!request;
     recover.hidden=true;
     work.inert=true;
+    storageStatus?.(root,request?'Saving…':'Loading…');
     status();
     if (!request) work.textContent='Loading checkpoints…';
     try {
@@ -143,9 +144,13 @@ export function mountQr(root,actors,storageStatus) {
         throw new Error(data.code);
       }
       if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request && !data.receipt)) throw new Error();
-      model=data;
       const e=data.receipt;
-      storageStatus?.(root,e?(data.replay?'Recovered':'Saved'):'local demo',e?.requestId);
+      if(request && (e.actor!==id || e.op!==request.input.op || e.point!==request.input.point ||
+        e.shiftId!==request.input.shiftId || (request.input.id && e.id!==request.input.id) ||
+        !data.points.some(p=>p.id===e.point && p.events.some(event=>event.requestId===e.requestId &&
+          event.id===e.id && event.outcome===e.outcome && event.after===e.after)))) throw new Error();
+      model=data;
+      storageStatus?.(root,e?(data.replay?'Recovered':'Saved'):'Ready',e?.requestId);
       if (e) {
         point=e.point;
         selected=e.id;

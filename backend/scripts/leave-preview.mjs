@@ -9,6 +9,24 @@ const overlap=(a,b)=>a.from<=b.to && a.to>=b.from;
 const state=(r,today)=>r.status!=='Approved'?r.status:
   today>r.to?'Completed':today>=r.from?'Active':'Approved';
 
+function validLeaveRecord(row,receipt,team) {
+  const {kind,impact,acknowledged,retroactive,at,requestId}=receipt;
+  const time=Date.parse(at);
+  if(!uuid.test(requestId) || !Number.isFinite(time) || retroactive!==(row.from<sast(time))) return false;
+  if(kind==='request') {
+    const dates=Array.from({length:28},(_,i)=>sast(time+(i-7)*day));
+    if(!dates.includes(row.from) || !dates.includes(row.to) || row.from>row.to ||
+      team.rows.some(r=>r.guard===row.guard && r.status!=='Denied' && overlap(r,row))) return false;
+  }
+  if(kind!=='approve') return ['request','deny'].includes(kind) && impact===undefined && acknowledged===undefined;
+  // A later roster change must never rewrite the original decision's coverage.
+  return Array.isArray(impact) && acknowledged===(impact.length>0 || retroactive) &&
+    new Set(impact.map(s=>s.shift)).size===impact.length &&
+    impact.every(s=>s.shift && s.from<=s.to && overlap(s,row) &&
+      [s.before,s.after,s.required].every(Number.isSafeInteger) && s.required>0 &&
+      s.after>=0 && [0,1].includes(s.before-s.after));
+}
+
 function roster(shift,branch,dates) {
   const north=branch==='north';
   const guards=(north?['Guard 11','Guard 12','Guard 13']:['Guard 21','Guard 22','Guard 23']);
@@ -58,7 +76,8 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups,storag
     const previous=team?.rows.find(r=>r.id===row.id);
     if(storage && (!team || !team.guards.includes(guard) || grant?.org!==org || grant.branch!==branch ||
       row.company!==grant.company || row.branch!==branch || row.guard!==guard || row.id!==receipt.id ||
-      row.status!==receipt.after || receipts.has(org+'/'+key) ||
+      row.status!==receipt.after || !uuid.test(key) || receipts.has(org+'/'+key.toLowerCase()) ||
+      receipt.before!==(previous?.status??null) || !validLeaveRecord(row,receipt,team) ||
       (kind==='request' ? previous || grant.guard!==guard || row.status!=='Requested' :
         grant.role==='guard' || previous?.status!=='Requested' || previous.guard!==guard ||
         previous.from!==row.from || previous.to!==row.to || row.status!==({approve:'Approved',deny:'Denied'})[kind])))
@@ -67,7 +86,7 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups,storag
     const next={...row,history:[...(previous?.history??[]),receipt]};
     if(previous) team.rows[team.rows.indexOf(previous)]=next;
     else team.rows.push(next);
-    receipts.set(org+'/'+key,{fingerprint,receipt});
+    receipts.set(org+'/'+key.toLowerCase(),{fingerprint,receipt});
   }
   if(storage) for(const org of ['A','B']) writers.set(org,storage.open(org,'company',e=>{
     if(e.receipt.org!==org || e.receipt.at!==e.at) throw new Error('Leave scope mismatch');
@@ -149,7 +168,7 @@ export function leavePreview(shift,readForm,clock,staff,readRoster,groups,storag
     let row=submit?null:team.rows.find(r=>r.id===b.id && visible(r));
     if (!submit && !row) return deny();
     const fingerprint=JSON.stringify([owner,branch,actor.id,actor.role,actor.guard,...fields.filter(k=>!storage || k!=='shiftId').map(k=>b[k])]);
-    const token=storage?org+'/'+key:groups?scope+'/'+actor.id+'/'+key:key;
+    const token=storage?org+'/'+key.toLowerCase():groups?scope+'/'+actor.id+'/'+key:key;
     if (!storage && b.shiftId!==shift.shiftId) return conflict();
     const prior=receipts.get(token);
     if (prior) return prior.fingerprint===fingerprint?result(prior.receipt,true):conflict();

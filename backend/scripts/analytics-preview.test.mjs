@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {fixture as patrolFixture} from './patrol-test-fixture.mjs';
-import {analyticsPreview,operationsArchive,operationsScope,reportPath} from './analytics-preview.mjs';
+import {validateAnalyticsSnapshot,analyticsPreview,operationsArchive,operationsScope,reportPath} from './analytics-preview.mjs';
 import {portalExample,startClientPreview} from './client-portal-preview.mjs';
 import {startOperationsPreview} from './operations-preview.mjs';
 
@@ -287,4 +287,29 @@ test('SEC-041 client access is rechecked when an in-flight export resumes',async
   const download=await get('/export',{site:1,snapshot});
   assert.equal(download.status,403);
   assert.equal(download.csv,undefined);
+});
+
+test('SEC-041 recovery reconciles both periods and rejects a mismatched saved site',async()=>{
+  const archive=operationsArchive(portalExample());
+  let saved;
+  const handle=analyticsPreview(actor=>operationsScope(archive,actor),async(actor,data)=>{
+    saved=structuredClone(data);
+    return {data};
+  });
+  await handle({url:path('',{site:'1'}),method:'GET',headers:{'x-demo-actor':'manager-north'}},
+    status=>assert.equal(status,200));
+  validateAnalyticsSnapshot(saved);
+  const changed=structuredClone(saved);
+  changed.summary.previous.totals.coverage.actual++;
+  assert.throws(()=>validateAnalyticsSnapshot(changed),/Invalid analytics/);
+  saved.rows[0].site=4;
+  assert.throws(()=>validateAnalyticsSnapshot(saved),/Invalid analytics/);
+});
+
+test('SEC-041 duplicate earlier revisions fail even when a newer revision arrived first',()=>{
+  const {archive,get}=fixture();
+  const source=archive.rows.find(r=>r.site===1);
+  archive.rows.unshift({...source,revision:3});
+  archive.rows.push({...source});
+  assert.equal(get().status,503);
 });

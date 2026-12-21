@@ -239,10 +239,15 @@ try {
     const review=await call(route,hr);
     await call(route,hr,{branch:'north',today,revision:review.revision,kind:'deny',id:receipt.id,acknowledged:false});
     await restart();
-    const again=await call(route,guard,form,key);
+    const again=await call(route,guard,form,key.toUpperCase());
     assert.equal(again.replay,true);
     assert.deepEqual(again.receipt,receipt);
-    assert.equal(again.rows.find(r=>r.id===receipt.id).status,'Denied');
+    const row=again.rows.find(r=>r.id===receipt.id);
+    assert.equal(row.status,'Denied');
+    assert.deepEqual(row.history.map(h=>h.after),['Requested','Denied']);
+    assert.ok(row.history.every(h=>!('impact' in h) && !('actor' in h)));
+    await call(route,guard,{...form,to:again.dates.at(-1)},key,409);
+    await call(route,'hr-B-south',undefined,undefined,403);
   });
   await check('SEC-040 portal reuses a published SLA snapshot only within current access',async()=>{
     const report=actor=>request('http://127.0.0.1:'+server.portalPort+'/api/preview/client-reports/1/2026-12-07',
@@ -254,6 +259,13 @@ try {
     assert.equal(saved.record.id,original.record.id);
     assert.deepEqual(saved.report,original.report);
     assert.equal((await report('client-b')).report,undefined);
+    const detail='http://127.0.0.1:'+server.portalPort+'/api/preview/client-reports/1/2026-12-07/sla/coverage';
+    const headers={'X-Demo-Report':saved.record.id};
+    const {evidence}=await request(detail,'client-a',{headers});
+    assert.equal(evidence.rows.length,7);
+    assert.deepEqual(evidence.metric,saved.report.metrics.find(m=>m.key==='coverage'));
+    await request(detail,'client-b',{headers,expected:403});
+    await request(detail,'client-a',{headers:{'X-Demo-Report':randomUUID()},expected:409});
   });
   await check('SEC-041 analytics persists reports but invalidates old export bindings',async()=>{
     const {from,to}=(await (await authenticated(api)).json()).analyticsWindow;
@@ -267,6 +279,13 @@ try {
     const rows=await db.query("SELECT request_id FROM preview_events WHERE module_id='analytics' AND request_id=?",[first.record.id]);
     assert.equal(rows.length,1);
     await report('/export','&snapshot='+first.snapshot,409);
+    const current=await report();
+    assert.equal(current.records,[current.selected,current.previous].flatMap(period=>
+      Object.values(period.totals)).reduce((n,m)=>n+m.records,0));
+    const file=await report('/export','&snapshot='+current.snapshot);
+    assert.equal(file.records,current.records);
+    assert.equal(file.csv.trimEnd().split('\r\n').length,current.records+1);
+    await request(origin+'/api/preview/analytics'+filters.replace('site=all','site=4'),'manager-north',{expected:403});
   });
   await check('SEC-042 consent and actor-bound confirmation survive restart',async()=>{
     const route='notifications',actor='admin-b',id='B4-01',key=randomUUID();
@@ -275,12 +294,30 @@ try {
     const body={op:'consent',id,shiftId,version:before.consentVersions.sms,enabled:!before.sms,channel:'sms'};
     const saved=await request(api+'/'+route,actor,{key,body});
     await restart();
-    const headers={'X-Demo-Confirmation':key};
+    const headers={'X-Demo-Confirmation':key.toUpperCase()};
     const after=await request(api+'/'+route,actor,{headers});
     assert.deepEqual(after.receipt,saved.receipt);
     assert.equal(target(after).sms,!before.sms);
     assert.equal(target(after).consentVersions.sms,body.version+1);
     await request(api+'/'+route,'admin-a',{headers,expected:404});
+    // Check schemas retain history across runs. Reuse the first acceptance to preserve quota.
+    const existing=after.history.find(j=>j.id.startsWith('NT-') && j.channel==='push' && j.recipient===id);
+    if(existing) {
+      assert.equal(existing.attempts,1);
+      assert.equal(existing.charged,0);
+      assert.equal(existing.state,'SENT');
+      return;
+    }
+    const push={op:'send',id:'B-shift',version:1,recipient:id,channel:'push',outcome:'lost',shiftId};
+    const ticket=randomUUID();
+    const lost=await request(api+'/'+route,actor,{body:push,key:ticket,expected:503});
+    assert.equal(lost.code,'CONFIRMATION_LOST');
+    const recovered=await request(api+'/'+route,actor,{headers:{'X-Demo-Confirmation':ticket}});
+    assert.equal(recovered.quota,after.quota-1);
+    assert.equal(recovered.credit,after.credit);
+    const duplicate=await request(api+'/'+route,actor,{body:push,key:ticket.toUpperCase()});
+    assert.deepEqual(duplicate.receipt,recovered.receipt);
+    assert.equal(duplicate.quota,recovered.quota);
   });
   await check('SEC-042 outbox restart recovers an existing job and blocks new stale commands',async()=>{
     const actor='admin-b',key=randomUUID();
@@ -314,9 +351,11 @@ try {
     const saved=await request(api+'/'+route,actor,{key,body});
     assert.equal(saved.receipt.outcome,'UNKNOWN');
     await restart();
-    const after=await request(api+'/'+route,actor,{key,body});
+    const after=await request(api+'/'+route,actor,{key:key.toUpperCase(),body});
     assert.equal(after.replay,true);
     assert.deepEqual(after.receipt,saved.receipt);
+    await request(api+'/'+route,actor,{key,body:{...body,sample:'current'},expected:409});
+    await request(api+'/'+route,'guard-A',{key,body,expected:403});
     // An unsuccessful scan adds evidence without changing credential state.
     assert.equal(after.points[0].version,point.version);
     assert.equal(after.points[0].events.filter(e=>e.requestId===saved.receipt.requestId).length,1);
@@ -1096,7 +1135,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['inspections/4','staffing-B-4'],['visitors/4-main','guard-B'],['equipment/4','logistics-B'],['vehicles/north','fleet-B-north'],['trips/north','fleet-B-north'],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['inspections/4','staffing-B-4'],['visitors/4-main','guard-B'],['equipment/4','logistics-B'],['vehicles/north','fleet-B-north'],['trips/north','fleet-B-north'],['leave/north','hr-B-north'],['notifications','admin-b'],['outbox','admin-b'],['qr-adapter','guard-B'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

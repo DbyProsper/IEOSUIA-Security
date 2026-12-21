@@ -214,3 +214,34 @@ test('SEC-042 repeat checks cover contract, consent, template, quota, balance an
   assert.equal((await post(attempt,key)).status,403);
   assert.equal(company.audit.length,2);
 });
+
+test('SEC-042 a lost SMS confirmation survives recovery once and requires matching consent evidence',async()=>{
+  const {deliveryRegister}=await import('./delivery-register.mjs');
+  const events=[];
+  function start() {
+    const shift=example();
+    shift.shiftId='local';
+    return deliveryRegister(shift,req=>({input:req.body}),Date.now,notificationExample(shift),{
+      open(org,scope,apply) {
+        if(org==='A') for(const e of events) apply(structuredClone(e));
+        return async event=>{events.push(structuredClone(event));apply(event);return true;};
+      }
+    }).notifications;
+  }
+  const key=randomUUID();
+  const call=async(handle,post)=>{
+    let result;
+    await handle({method:post?'POST':'GET',body:{...send,shiftId:'local',outcome:'lost'},
+    headers:{'x-demo-actor':'operator-a','idempotency-key':key,'x-demo-confirmation':key.toUpperCase()}},
+      (status,body)=>{result={status,...body};});
+    return result;
+  };
+  assert.equal((await call(start(),true)).code,'CONFIRMATION_LOST');
+  const result=await call(start(),false);
+  assert.equal(result.replay,true);
+  assert.equal(result.credit,1165);
+  assert.equal(result.quota,24);
+  assert.equal(result.history.length,1);
+  events[0].delivery.jobs[0][1].events.at(-1).consent=false;
+  assert.throws(start,/Invalid notification history/);
+});

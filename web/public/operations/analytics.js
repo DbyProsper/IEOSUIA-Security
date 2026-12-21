@@ -110,6 +110,7 @@ export function mountAnalytics(root,{actors,client,org,analyticsWindow,storageSt
     const {actor,site:id,from,to}=client??{actor:$('#an-role').value,site:site.value,from:$('#an-from').value,to:$('#an-to').value};
     const c={actor,params:{site:id,from,to},controller:new AbortController(),page:0,period:'selected'};
     ctx=c;
+    storageStatus?.(root,'Reconciling…');
     status.textContent='Checking access and reconciling records…';
     try {
       const data=await read(c);
@@ -216,14 +217,15 @@ export function mountAnalytics(root,{actors,client,org,analyticsWindow,storageSt
       const data=await read(c,'/export',{snapshot:c.data.snapshot});
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data.csv));
       if(!active(c)) return;
-      if(data.snapshot!==c.data.snapshot || Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==data.sha256)
+      if(data.records!==c.data.records || data.snapshot!==c.data.snapshot || Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==data.sha256)
         throw new Error('RECONCILIATION_FAILED');
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv'}));
       a.download=['analytics',c.actor,c.params.site,c.params.from,c.params.to].join('-')+'.csv';
       a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),10000);
-      status.textContent='CSV verified · '+c.data.records+' rows · All measures for both periods';
+      status.textContent='CSV verified · '+c.data.records+' rows · All measures for both periods'+
+        (c.data.record?' · MariaDB report '+c.data.record.id.slice(0,8):'');
     } catch(err) {fail(c,err);}
     finally {if(active(c)) save.removeAttribute('aria-disabled');}
   };

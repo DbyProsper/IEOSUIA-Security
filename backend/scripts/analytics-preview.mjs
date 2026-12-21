@@ -146,6 +146,26 @@ function rollup(rows,keys,start,length) {
   return {from,to,totals,days,siteDays};
 }
 
+// Reconcile historical snapshots against their own frozen rows. Current access
+// and live totals are calculated separately for every request.
+export function validateAnalyticsSnapshot({site,from,to,summary,rows}) {
+  const start=Date.parse(from),length=1+(Date.parse(to)-start)/day;
+  const keys=Object.keys(summary.selected.totals);
+  const sites=new Map(summary.sites.map(s=>[String(s.site),s.name]));
+  const count=site==='all'?sites.size:Number(sites.has(site));
+  const earlier=start-length*day;
+  if(!valid(from) || !valid(to) || length<1 || length>31 || !count || sites.size!==summary.sites.length ||
+    !keys.length || keys.some(k=>!metrics.includes(k)) || summary.records!==rows.length ||
+    summary.expectedSiteDays!==count*length || rows.some(r=>
+      !valid(r.date) || r.date<iso(earlier) || r.date>to || !keys.includes(r.metric) ||
+      !sites.has(String(r.site)) || sites.get(String(r.site))!==r.name || (site!=='all' && site!==String(r.site)) ||
+      !Number.isSafeInteger(r.revision) || r.revision<1 || !Number.isSafeInteger(r.actual) ||
+      !Number.isSafeInteger(r.total) || r.actual<0 || r.actual>r.total) ||
+    JSON.stringify(rollup(rows,keys,start,length))!==JSON.stringify(summary.selected) ||
+    JSON.stringify(rollup(rows,keys,earlier,length))!==JSON.stringify(summary.previous))
+    throw new Error('Invalid analytics snapshot');
+}
+
 function csvCell(value) {
   const text=String(value);
   return '"'+(/^\s*[=+@-]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
@@ -182,12 +202,13 @@ export function analyticsPreview(resolve,capture) {
       if(!sites.length || !scope.metrics.length) return denied();
       const names=new Map(sites.map(s=>[s.site,s.name]));
       // Apply latest revisions before the date filter so a moved or reversed row cannot reappear.
-      const latest=new Map();
+      const latest=new Map(),revisions=new Set();
       for(const r of scope.rows) {
         if(r.org!==scope.org || !names.has(r.site) || !scope.metrics.includes(r.metric)) continue;
         const key=JSON.stringify([r.site,r.metric,r.sourceId??[r.date,r.ref]]);
         const previous=latest.get(key);
-        if(!Number.isSafeInteger(r.revision) || r.revision<1 || previous?.revision===r.revision) throw new Error('Ambiguous source');
+        if(!Number.isSafeInteger(r.revision) || r.revision<1 || revisions.has(key+'/'+r.revision)) throw new Error('Ambiguous source');
+        revisions.add(key+'/'+r.revision);
         if(!previous || previous.revision<r.revision) latest.set(key,r);
       }
       const first=iso(earlier);
@@ -243,7 +264,7 @@ export function analyticsPreview(resolve,capture) {
       }
       const csv=lines.map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n';
       if(Buffer.byteLength(csv)>512*1024) return error(413,'EXPORT_LIMIT');
-      return json(200,{csv,sha256:createHash('sha256').update(csv).digest('hex'),snapshot:binding,requestId});
+      return json(200,{csv,records:rows.length,sha256:createHash('sha256').update(csv).digest('hex'),snapshot:binding,requestId});
     } catch {return error(503,'RECONCILIATION_FAILED');}
   };
 }

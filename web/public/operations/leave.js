@@ -151,6 +151,7 @@ export function mountLeave(root,{storageStatus,persistent,api,shiftId,escapeText
   async function load(focus) {
     if (busy) return;
     busy=true;
+    storageStatus?.(root,command?'Saving…':'Loading…');
     root.innerHTML='<p role="status">Updating leave calendar…</p>';
     try {
       const headers={'X-Demo-Actor':actor.id};
@@ -171,8 +172,11 @@ export function mountLeave(root,{storageStatus,persistent,api,shiftId,escapeText
       if (!res.ok || fresh.actor!==actor.id || fresh.branch!==actor.branch || fresh.shiftId!==shiftId ||
           (scoped && (fresh.org!==actor.org || (command && (h?.org!==actor.org || h.branch!==actor.branch || h.actor!==actor.id)))) ||
           (command && (h?.kind!==command.body.kind || (command.body.id && h.id!==command.body.id)))) throw new Error();
+      if(persistent && command && (!h.requestId || !fresh.rows.some(r=>r.id===h.id && r.guard===h.guard &&
+        r.history.some(event=>event.at===h.at && event.after===h.after &&
+          (!reviewer() || event.requestId===h.requestId))))) throw new Error();
       data=fresh;
-      storageStatus?.(root,h?(fresh.replay?'Recovered':'Saved'):'local demo',h?.requestId);
+      storageStatus?.(root,h?(fresh.replay?'Recovered':'Saved'):'Ready',h?.requestId);
       command=null;
       if (h) selected=h.id;
       if (!current()) selected=(data.rows.find(pending)??data.rows[0])?.id;

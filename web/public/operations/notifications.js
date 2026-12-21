@@ -173,6 +173,7 @@ export function mountNotifications(root,actors,initial,remember=()=>{},storageSt
     remember(id);
     const active=()=>!signal.aborted && root.isConnected && actor.value===id;
     work.inert=true;
+    storageStatus?.(root,write?'Saving…':request?'Recovering…':'Loading…');
     recover.hidden=true;
     refresh.disabled=actor.disabled=!!request;
     message(write?'Recording demo action…':request?'Looking up the original result…':'Checking profile and delivery history…');
@@ -190,9 +191,17 @@ export function mountNotifications(root,actors,initial,remember=()=>{},storageSt
       }
       if(data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || (request && !data.receipt)) throw new Error();
       if(data.contract!=='mock-v1') throw new Error('CONTRACT_UNAVAILABLE');
-      if(request) savePending(id,null);
+      if(request) {
+        const r=data.receipt;
+        const evidence=r.channel?data.recipients.find(person=>person.id===r.id)?.changes:
+          r.state==='APPROVED'?[data.templates.find(t=>t.id===r.id)?.approval]:
+          data.history.find(row=>row.id===r.id)?.events;
+        if(!r.requestId || !evidence?.some(event=>event?.requestId===r.requestId && event.actor===id))
+          throw new Error();
+        savePending(id,null);
+      }
       else restorePending(id,data.shiftId,!!storageStatus);
-      storageStatus?.(root,data.receipt?(data.replay?"Recovered":"Saved"):pending.has(id)?"Unconfirmed":"local demo",data.receipt?.requestId);
+      storageStatus?.(root,data.receipt?(data.replay?"Recovered":"Saved"):pending.has(id)?"Unconfirmed":"Ready",data.receipt?.requestId);
       model=data;
       draw();
       const r=data.receipt;

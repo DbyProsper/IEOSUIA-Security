@@ -169,3 +169,24 @@ test('SEC-039 suspension blocks self-service and approval and keeps the open pos
   assert.equal(result.rows[0].impact[0].before,0);
   assert.equal(result.rows[0].impact[0].after,0);
 });
+
+test('SEC-039 recovered approvals require the original staffing acknowledgement',async()=>{
+  const {leavePreview}=await import('./leave-preview.mjs');
+  const at='2026-12-20T12:00:00Z',from=at.slice(0,10);
+  const row={company:'demo-company-b',branch:'north',guard:'B-0001',from,to:from,id:'LV-B-N001'};
+  const groups=[{org:'B',rows:[{id:row.guard,name:'Guard 31',branch:'North',state:'Active'}]}];
+  const replay=acknowledged=>leavePreview({},null,()=>Date.parse(at),null,null,groups,{
+    open(org,scope,publish) {
+      if(org!=='B') return;
+      const append=(status,details)=>publish({key:randomUUID(),at,row:{...row,status},
+        receipt:{org,at,branch:'north',id:row.id,guard:row.guard,requestId:randomUUID(),retroactive:false,after:status,...details}});
+      append('Requested',{actor:guard,kind:'request',before:null});
+      append('Approved',{actor:b,kind:'approve',before:'Requested',acknowledged,
+        impact:[{shift:'shift-1',from,to:from,before:2,after:1,required:2}]});
+    }
+  });
+  assert.throws(()=>replay(false),/Invalid leave history/);
+  const restored=replay(true);
+  restored.finishPlanning();
+  assert.equal(restored.onLeave({org:'B',branch:'North',id:row.guard},from,from),true);
+});
