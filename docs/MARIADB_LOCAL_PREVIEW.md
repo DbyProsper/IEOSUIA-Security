@@ -64,6 +64,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-026 Incident desk](http://127.0.0.1:53400/#incidents) | Report a fictional issue, triage it and assign it | Find the same timeline after restart and check the other company cannot see it |
 | [SEC-027 Evidence and custody](http://127.0.0.1:53400/#incidents) | Open a case and add an incident summary and a quarantine sample | Verify the summary checksum, hold and access log. The quarantine sample has no preview |
 | [SEC-028 Investigations](http://127.0.0.1:53400/#investigations) | Assign a supervisor and complete a dated action with accepted evidence | Submit for manager verification. Check the [follow-up report](http://127.0.0.1:53400/#investigations/report) and the original custody link |
+| [SEC-029 SOS drill](http://127.0.0.1:53400/#sos) | Check the operator timeline for SOS-1001 | Verify the receipt, elapsed deadline, acknowledgement and supervisor outcome |
+| [SEC-030 Alert queue](http://127.0.0.1:53400/#alerts) | Choose Operator 2 in A and inspect ALT-A-002 | Check the prior owner, reassignment reason and fresh acknowledgement after refresh |
+| [SEC-031 Response drill](http://127.0.0.1:53400/#responses) | Select Responder 01 in A | Review the five timestamps on RSP-A-001 and check company B cannot see it |
+| [SEC-032 Messages and radio](http://127.0.0.1:53400/#communications) | As Operator 1 in A, check Guard A's delivery history and the radio log | Try a fictional message with simulated lost confirmation. Retry the same request and check for one entry |
+| [SEC-033 Live feed](http://127.0.0.1:53400/#stream) | Disconnect the feed, add one demo event and reconnect | Check for one recovered event. Load older events and switch to company B |
 
 ## Running locally
 
@@ -90,10 +95,20 @@ On startup, replay verifies sequence, metadata, SHA-256 links, head and domain t
 
 The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
 
+## SEC-029 through SEC-033 storage boundaries
+
+The MariaDB workspace now uses the existing company response stream for the five control room screens. An existing SEC-024 installation needs no extra tables. The standalone file exercises keep separate histories. No former JSONL journals are imported. All actions are local simulations. No person is contacted, tracked or dispatched.
+
+- The SOS deadline runs from receipt. Startup checks overdue drills before serving requests. A guard tap held offline has no confirmed receipt until the server accepts it. Use the displayed backup procedure when disconnected. An exact retry can recover a committed receipt after fresh device and duty checks. A new tap from an expired shift is rejected.
+- The alert queue rebuilds critical incidents and escalated SOS drills from their committed records. Patrol escalation adds a separate intake record. Startup checks for missing patrol intakes by source. Ownership, reasons and acknowledgement history replay in order. Reassignment requires fresh acknowledgement.
+- Response requests and status changes keep their original actor, responder, reference and time. Active responses prevent queue resolution. Completing a response leaves alert closure to its owner.
+- Chat, bulletins, simulated receipts, radio logs and changes to guard mailbox access survive restart. Access removal and regrant withhold earlier pending deliveries. Drafts and the button for retrying lost confirmations last only in the current view. Use fictional content.
+- The live feed projects saved alert and response changes and stores demo samples. A reconnect in the same session restores missed events. After server restart, reload and sign in for a fresh scoped snapshot. Earlier cursors expire. The socket checks database availability on connection and heartbeat. Its history excludes message text and alert notes.
+
 ## SEC-024 through SEC-028 storage boundaries
 
 - A company response stream preserves each site's initial book entries, subsequent entries, corrections and changes to open items. Corrections leave earlier text intact. Signed handover packages preserve the checklist, roster assignment, outgoing note, recipient changes and acknowledgements. A changed checklist or assignment requires a fresh review.
-- The site incident desk restores assignments, severity, state and actor history. Earlier all-site exercises and the live alert queue remain shift-specific. Rebuilding a critical incident never dispatches a new alert.
+- The site incident desk restores assignments, severity, state and actor history. Earlier all-site exercises remain shift-specific. Rebuilding a critical incident restores the same queue entry.
 - Only generated evidence samples are supported. Scanning and quarantine are simulated. The journal stores encrypted sample bytes, metadata, checksums and custody events. Each database uses its own Windows-protected vault key. Preserve the original keys and data under the same Windows account. Restart invalidates download tickets. The 30-day access limit after incident closure respects holds and does not purge the journal.
 - Action completion and its custody link share a single commit. Reopening an action preserves its former completion and evidence in history. Manager verification closes the investigation. Incident resolution and closure are separate.
 
@@ -102,7 +117,7 @@ The original standalone exercises remain separate. SEC-037 and SEC-038 already h
 - The company timesheet register preserves review, return and approval history, checksums, export content and download receipts. Changed source intervals require a fresh review. Downloading a file sends nothing to payroll.
 - Routes preserve site references, versions and ordered checkpoint identities. An existing patrol keeps its original route when a newer version becomes effective.
 - Run transitions and scan decisions replay in order. A rejected scan leaves a receipt without credit. Original stop times, missing stops and early closure reasons survive restart. Unused proof tickets expire on restart. Unsent offline drafts remain local to the tab.
-- The SLA register saves the patrol case, deadlines, demo clock offset, on-call roster, local delivery attempts, acknowledgements and handovers. The demo checks deadlines again at startup. A committed attempt is counted once. The separate live alert queue remains shift-specific. No real notification or dispatch is sent.
+- The SLA register saves the patrol case, deadlines, demo clock offset, on-call roster, local delivery attempts, acknowledgements and handovers. The demo checks deadlines again at startup. A committed attempt is counted once. The control room keeps a persistent intake for escalated patrol cases. No real notification or dispatch is sent.
 
 ## SEC-014 through SEC-018 storage boundaries
 
@@ -229,3 +244,15 @@ Codex used fictional records and tested each checkpoint in the DELL in-app brows
 5. The manager assigned Supervisor A, who completed INC-1001-A1 with EV-1001 and submitted the conclusion. Manager verification, the deadline and the linked custody event survived restart. The report showed the action as completed. The incident remained assigned.
 
 The script suite passed 510 tests. All 44 MariaDB checks passed, including audited reopening, expired download access after restart and loss of the writer connection. Codex operated both demo roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.
+
+## SEC-029 through SEC-033 verification on 21 December 2026
+
+Codex implemented and tested each checkpoint in sequence in the DELL in-app browser using fictional records. The DELL preview was restarted between each write and recovery check.
+
+1. An offline drill showed the backup instructions. Retry produced SOS-1001. Its 17:34:03 SAST receipt survived restart. The drill escalated at 17:34:33 and kept the operator acknowledgement and supervisor outcome. Company B showed no matching drill.
+2. Operator 1 claimed and acknowledged ALT-A-002. Supervisor A reassigned it with a reason. The original owner lost the action controls and Operator 2 acknowledged it. Version 5 retained both acknowledgements.
+3. Responder 01 resumed RSP-A-001 en route after restart and marked arrival and resolution. The timeline retained five stages and timestamps. The company B responder saw no assignment.
+4. A simulated lost confirmation showed Unconfirmed. Retrying returned the original MSG-A-001. The guard saw delivery and recorded RAD-A-002. Both survived restart. Company B saw no radio entry from A.
+5. While disconnected, the feed stayed frozen. Reconnect recovered one event. After restart, DEMO-1-1 remained event 12 and older history loaded back to event 1. Switching companies showed only Westgate records.
+
+All 510 existing script tests passed. Two new deadline and failed-commit tests passed separately. All 49 isolated MariaDB checks passed, including connection loss. Codex operated the demo roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.

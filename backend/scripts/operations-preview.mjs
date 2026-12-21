@@ -316,13 +316,14 @@ function occurrenceBook(shift,clock,access) {
   if(store) {
     const supervisors=shift.bookActors.filter(a=>a.role==='supervisor');
     access.bookSeeds=new Map(supervisors.map(({org,site})=>[org,{site,entries:books[site-1]}]));
-    store.register('seed',({org,initial:{site,entries}})=>{
+    store.register('seed',({org,key,initial:{site,entries}})=>{
       const seed=access.bookSeeds.get(org);
       const shape=rows=>rows.map(({at,...row})=>row);
       if(site!==seed.site || JSON.stringify(shape(entries))!==JSON.stringify(shape(seed.entries)) ||
         entries.some((e,i)=>!Number.isFinite(Date.parse(e.at)) || (i && e.at<entries[i-1].at)))
         throw new Error('Invalid book seed');
       books[site-1]=entries.map(Object.freeze);
+      access.alerts.seed(org,site,entries.at(-1).at,key);
     });
   }
   const siteRecords = shift.sites.map(() => []);
@@ -366,6 +367,7 @@ function occurrenceBook(shift,clock,access) {
       }
     }
     if (briefing) {
+      if(store) await access.sos.advance(clock());
       const current = shiftBriefing(shift, site, entries, siteRecords[site]);
       if(packages) return packages(request,json,actor,current,command,now);
       if (command) {
@@ -458,12 +460,13 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   }
   const managers=operationsManagers();
   const roster=shift.siteAlertDemo ? alertRoster() : undefined;
+  const responseStore=responseRegister(storage);
   const stream = eventStreamPreview(shift,readForm,shift.siteStreamDemo
-    ? siteStreamSessions(shift.sites,roster,managers) : sessions);
+    ? siteStreamSessions(shift.sites,roster,managers) : sessions,responseStore,storage);
   const alerts = shift.siteAlertDemo
-    ? siteAlerts(shift,readForm,drillClock,roster,shift.siteStreamDemo ? stream.announce : undefined)
+    ? siteAlerts(shift,readForm,drillClock,roster,shift.siteStreamDemo ? stream.announce : undefined,responseStore)
     : alertsPreview(shift,readForm,stream.announce);
-  const responses = shift.siteResponseDemo ? siteResponses(shift,readForm,alerts,drillClock,sosJournal)
+  const responses = shift.siteResponseDemo ? siteResponses(shift,readForm,alerts,drillClock,sosJournal,responseStore)
     : !shift.siteAlertDemo && responsePreview(shift,readForm,alerts);
   const legacyCommunications = !shift.siteCommunicationDemo && communicationsPreview(shift,readForm);
   const messaging = notificationExample(shift);
@@ -549,8 +552,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,storage,
     evaluate:site=>sla.syncSite(site)});
   const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage);
-  await sla.ready();
-  const access={response:responseRegister(storage),vaultKey:storage?.vaultKey,handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
+  const access={storage,response:responseStore,vaultKey:storage?.vaultKey,handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
     alerts,sla,roster:schedule.timesheetRoster};
   const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
     sosPreview(shift,readForm,drillClock,alerts.escalated);
@@ -561,9 +563,11 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const equipment = legacyEquipment || equipmentPreview(shift,readForm,drillClock,{
     path:registerStore,postRows:shiftPosts,staffing,staffGroups
   });
-  const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
+  const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal,responseStore);
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   await access.response?.restore(access.bookSeeds);
+  await sla.ready();
+  if(storage) await sos.advance(drillClock());
   const archive=shift.siteAnalyticsDemo?null:operationsArchive(portal);
   const actors=archive?.actors??reportActors();
   shift.analyticsActors=Array.from(actors,([id,{label}])=>({id,label}));
@@ -625,14 +629,14 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
       return runRegister(()=>timesheets(request,json,request.url===api+'/payroll-exports'));
     if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
-    if (request.url === api + '/sos-drill') return sos.handle(request,json);
-    if (request.url === api + '/alerts') return alerts.handle(request,json);
+    if (request.url === api + '/sos-drill') return runRegister(()=>sos.handle(request,json));
+    if (request.url === api + '/alerts') return runRegister(()=>alerts.handle(request,json));
     if (access.desk && request.url === api+'/site-incidents') return runRegister(()=>access.desk.handle(request,json));
     if(access.desk?.investigations && request.url===api+'/site-investigations') return runRegister(()=>access.desk.investigations.handle(request,json));
     const custodyRoute=/^\/api\/preview\/operations\/site-incidents\/(INC-\d{4,})\/evidence$/.exec(request.url);
     if(access.desk?.custody && custodyRoute) return runRegister(()=>access.desk.custody.handle(request,json,custodyRoute[1]));
-    if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return stream.handle(request,json);
-    if (request.url === api + '/response-drill') return responses?responses.handle(request,json):json(404,{error:'Unavailable'});
+    if ([api + '/events/history',api + '/events/sample'].includes(request.url)) return runRegister(()=>stream.handle(request,json));
+    if (request.url === api + '/response-drill') return responses?runRegister(()=>responses.handle(request,json)):json(404,{error:'Unavailable'});
     const inspectionSite = /^\/api\/preview\/operations\/inspections\/([1-9]\d*)$/.exec(request.url);
     if (inspectionSite) return runRegister(()=>inspections(request,Number(inspectionSite[1])-1,json));
     const visitorPost = /^\/api\/preview\/operations\/visitors\/([1-9]\d*-(?:main|service))$/.exec(request.url);
@@ -646,7 +650,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     const leaveBranch = /^\/api\/preview\/operations\/leave\/([a-z]+)$/.exec(request.url);
     if (leaveBranch) return runRegister(()=>leave(request,leaveBranch[1],json));
     const channel = /^\/api\/preview\/operations\/communications\/([1-9]\d*)$/.exec(request.url);
-    if (channel) return communications(request,Number(channel[1])-1,json);
+    if (channel) return runRegister(()=>communications(request,Number(channel[1])-1,json));
     const evidenceRoute = /^\/api\/preview\/operations\/incidents\/(INC-\d+)\/evidence(?:\/(EV-\d+)\/(preview|download))?$/.exec(request.url);
     if (evidenceRoute) return handleEvidence(request,json,...evidenceRoute.slice(1));
     if (request.url === api + '/investigations/report') return handleInvestigation(request,json,'report');
@@ -791,7 +795,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups certifications"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups sos alerts responses communications stream certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
@@ -800,6 +804,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       return json(503, { error: 'Preview asset unavailable' });
     }
   });
+  if(storage) sos.start();
   server.once('close',sos.dispose);
   if(storage) server.finishPlanning=()=>{leave.finishPlanning();planningKey=null;};
   server.once('close',sla.dispose);

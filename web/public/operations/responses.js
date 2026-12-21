@@ -2,7 +2,7 @@ const stages = {REQUESTED:'Requested',ACCEPTED:'Accepted',EN_ROUTE:'En route',ON
 const actions = {accept:'Accept request',depart:'Mark en route',arrive:'Mark on scene',resolve:'Resolve response'};
 const date = new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 
-export function mountResponses(root,{api,shiftId,sites,escapeText:esc,badge,icon,drawMap,profiles}) {
+export function mountResponses(root,{api,shiftId,storageStatus=()=>{},sites,escapeText:esc,badge,icon,drawMap,profiles}) {
   const [,requested,initial] = location.hash.split('/');
   let actor = ['operator-01','operator-02','supervisor-01'].includes(initial) ? initial : 'operator-01';
   const profile=id=>profiles?.find(p=>p.id===id);
@@ -134,7 +134,7 @@ export function mountResponses(root,{api,shiftId,sites,escapeText:esc,badge,icon
     const ticket = ++serial, command = pending;
     busy = !background;
     polling = background;
-    if (busy) controls();
+    if (busy) {controls();storageStatus(root,command?'Saving':'Loading');}
     try {
       const res = await fetch(api + '/response-drill',{method:command ? 'POST' : 'GET',cache:'no-store',
         signal:AbortSignal.timeout(5000),headers:{'X-Demo-Actor':actor,...(command ?
@@ -142,11 +142,13 @@ export function mountResponses(root,{api,shiftId,sites,escapeText:esc,badge,icon
         body:command ? JSON.stringify(command.body) : undefined});
       if (disposed || ticket !== serial || dialog.open) return;
       if (profiles && command && res.status===503) {
+        storageStatus(root,'Unconfirmed');
         paused=true;
         feedback.textContent='Response history unavailable. No update confirmed. Preserve the local journal for review.';
         return;
       }
       if (command && [400,403,409,413].includes(res.status)) {
+        storageStatus(root,'Rejected');
         pending = null;
         paused = true;
         feedback.textContent = 'Request rejected. Refresh to review the current owner, availability and status.';
@@ -162,6 +164,7 @@ export function mountResponses(root,{api,shiftId,sites,escapeText:esc,badge,icon
           (command && (next.receipt.actor!==actor || next.receipt.org!==scope.org || next.receipt.site!==scope.site ||
             next.receipt.alertId!==command.body.alertId || next.receipt.action!==command.body.action))) throw new Error();
       }
+      storageStatus(root,command?'Saved':'Ready',next.receipt?.requestId);
       paused = false;
       pending = null;
       if (background && next.revision === data?.revision) return;
@@ -191,6 +194,7 @@ export function mountResponses(root,{api,shiftId,sites,escapeText:esc,badge,icon
       }
     } catch {
       if (disposed || ticket !== serial || dialog.open) return;
+      storageStatus(root,command?'Unconfirmed':'Unavailable');
       paused = true;
       feedback.textContent = command ? 'Confirmation unavailable. Retry the same request.' : 'Updates paused. Refresh or reload for a new shift.';
     } finally {

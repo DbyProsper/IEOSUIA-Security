@@ -54,11 +54,11 @@ export function incidentDesk(shift,readForm,clock,access) {
         state:r.state==='Resolved'?'Resolved · awaiting closure':r.state,assignee:label(r.assignee)}));
   }
   const store=access.response;
-  const alertFor=(row,at)=>{
+  const alertFor=(row,at,key)=>{
     const queue=access.alerts.forSite?.(row.org,row.site-1)??access.alerts;
-    return queue.intake({id:row.id,site:row.site-1,priority:'Critical',name:'Emergency incident',loggedAt:at});
+    return queue.intake({id:row.id,site:row.site-1,priority:'Critical',name:'Emergency incident',loggedAt:at,key});
   };
-  store?.register('incident',(e,restoring)=>{
+  store?.register('incident',e=>{
     const {key,org,location:site,actor,at,requestId,change,signature,receipt}=e;
     const {id}=receipt,current=rows.get(id),person=staff.find(a=>a.id===actor);
     const {op,from,to}=change;
@@ -85,12 +85,8 @@ export function incidentDesk(shift,readForm,clock,access) {
     }
     if(op==='resolve') row.resolver=actor;
     Object.assign(row,to);
-    // Queue numbers are local to a shift. Never dispatch again or link to
-    // an unrelated queue entry when rebuilding an earlier emergency.
-    if(e.emergency) {
-      row.alert=restoring?'Prior shift':alertFor(row,at);
-      row.previousAlert=restoring;
-    }
+    // The alert is a projection of the same committed incident, including on replay.
+    if(e.emergency) row.alert=alertFor(row,at,key);
     row.history=[...row.history,change];
     rows.set(id,row);
     receipts.set(org+'/'+key,{signature,receipt});

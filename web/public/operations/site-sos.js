@@ -5,7 +5,7 @@ const date=new Intl.DateTimeFormat('en-ZA',{timeZone:'Africa/Johannesburg',day:'
 const stamp=value=>date.format(new Date(value))+' SAST';
 const memory=new Map();
 
-export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,icon,bookProof,selectAttendance,selectHandover}) {
+export function mountSiteSos(root,{api,shiftId,persistent,storageStatus=()=>{},profiles,escapeText:esc,badge,icon,bookProof,selectAttendance,selectHandover}) {
   let actor=profiles[0],data,pending,synced,offline=false,busy=false,polling=false,stale=true,disposed=false,serial=0,stored;
   const byId=id=>root.querySelector('#drill-'+id);
   const key=()=> 'sec029.pending.'+actor.id+'.'+actor.site;
@@ -14,7 +14,7 @@ export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,ico
   const active=()=>data?.drill && !data.drill.outcome;
   const fallback='Use your site’s approved backup channel for real emergencies.';
   root.innerHTML=`<div class="drill-banner">${icon('alert')}<div><strong>Training only · No calls, messages or dispatch</strong>
-    <p>${fallback} Only drill records survive a local server restart.</p></div></div>
+    <p>${fallback} ${persistent?'MariaDB saves drill receipts and escalation deadlines.':'Only drill records survive a local server restart.'}</p></div></div>
     <div class="drill-tools"><label>Demo user<select id="drill-user"></select></label>
     <label class="drill-switch"><input id="drill-offline" type="checkbox"> Simulate offline</label>
     <button class="filter" id="drill-refresh">Refresh drill</button></div>
@@ -132,7 +132,7 @@ export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,ico
     const ticket=++serial,old=()=>disposed || ticket!==serial;
     polling=background;
     busy=!background;
-    if(busy) controls();
+    if(busy) {controls();storageStatus(root,body?'Saving':'Loading');}
     try {
       const proof=await bookProof(actor,body,body?.commandId);
       if(old()) return;
@@ -142,6 +142,7 @@ export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,ico
       const next=await res.json();
       if(old()) return;
       if([400,403,409].includes(res.status)) {
+        storageStatus(root,'Rejected');
         stale=true;
         data=null;
         if(body && res.status!==403) remember(null);
@@ -162,6 +163,7 @@ export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,ico
       const changed=!data || next.drill?.id!==data.drill?.id || next.drill?.version!==data.drill?.version ||
         next.evidence?.clockIn!==data.evidence?.clockIn;
       if(body) remember(null);
+      storageStatus(root,body?'Saved':'Ready',next.receipt?.requestId);
       data=next;
       synced=performance.now();
       stale=false;
@@ -172,6 +174,7 @@ export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,ico
     } catch {
       if(old()) return;
       stale=true;
+      storageStatus(root,pending?'Unconfirmed':'Unavailable');
       if(data && pending) render();
       message('Refresh after reconnecting. Check the current shift before relying on this timeline.');
     } finally {
@@ -224,6 +227,7 @@ export function mountSiteSos(root,{api,shiftId,profiles,escapeText:esc,badge,ico
     serial++;
     polling=false;
     offline=toggle.checked;
+    if(offline) storageStatus(root,'Unavailable');
     message();
     if(!offline && !pending) send();
   };

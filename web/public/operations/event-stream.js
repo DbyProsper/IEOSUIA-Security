@@ -47,7 +47,7 @@ export function catchUp(state,scope) {
 const empty = () => ({rows:[],end:0,cursor:null,older:null});
 const clock = new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const day = new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short'});
-export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles}) {
+export function mountStream(root,{api,shiftId,storageStatus=()=>{},escapeText:esc,badge,icon,profiles}) {
   root.innerHTML = `<div class="es-tools">
     <label>Demo session<select id="es-session"></select></label>
     <label>Site<select id="es-site"></select></label>
@@ -120,6 +120,7 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
   }
   function status(value,warning = '') {
     phase = value;
+    storageStatus(root,value);
     get('queue').hidden = phase !== 'Live' || !scope.queueHref;
     get('status').dataset.live = String(value === 'Live');
     get('status').textContent = value;
@@ -235,6 +236,7 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
     const button = history ? more : add;
     if (button.getAttribute('aria-disabled') === 'true') return;
     if (history) fetching = true;
+    storageStatus(root,history?'Loading':'Saving');
     button.setAttribute('aria-disabled','true');
     get('message').textContent = '';
     try {
@@ -248,6 +250,7 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
       if (!res.ok) throw new Error();
       const b = await res.json();
       if (generation !== n) return;
+      storageStatus(root,phase,b.requestId);
       if (history) {
         if (phase !== 'Live') return;
         if (b.type !== 'history') throw new Error();
@@ -258,6 +261,7 @@ export function mountStream(root,{api,shiftId,escapeText:esc,badge,icon,profiles
         get('message').textContent = b.rows.length === 1 ? '1 older event loaded.' : b.rows.length + ' older events loaded.';
       } else get('message').textContent = phase === 'Live' ? 'Demo event created.' : 'Demo event created. Reconnect to view it.';
     } catch {
+      if (generation === n) storageStatus(root,history?'Unavailable':'Unconfirmed');
       if (generation === n) get('message').textContent = history ? 'Could not load history. Try again.' :
         'Demo event unconfirmed. Check the feed before adding another.';
     } finally {

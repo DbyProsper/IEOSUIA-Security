@@ -891,6 +891,98 @@ try {
     const file=(await response(evidenceRoute(),supervisor)).files.find(f=>f.id===attachment.id);
     assert.equal(file.events.at(-1).action,'Linked to '+task);
   });
+  await check('SEC-029 SOS requires guard authority and retains scoped history on restart',async()=>{
+    const route='sos-drill',model=await response(route,operator);
+    assert.equal(model.org,'A');
+    await response(route,operator,{shiftId,commandId:randomUUID(),op:'raise',version:0,id:'',
+      site:1,org:'A',clockIn:randomUUID(),createdAt:model.now},403);
+    await restart();
+    assert.deepEqual((await response(route,operator)).drill,model.drill);
+    assert.equal((await response(route,'operator-B')).org,'B');
+  });
+  let alarm;
+  const owner='operator2-A';
+  const alertAction=async(action,actor,note='',target='',expected=200)=>{
+    const body={shiftId,org:'A',site:1,commandId:randomUUID(),id:alarm.id,version:alarm.version,action,note,target};
+    const m=await response('alerts',actor,body,expected);
+    if(expected===200) alarm=m.alerts.find(a=>a.id===body.id);
+    return body;
+  };
+  await check('SEC-030 contested claim, reassignment and fresh acknowledgement survive restart',async()=>{
+    await stepCase('escalate');
+    const find=async()=>(await response('alerts',operator)).alerts.find(a=>a.source===caseRow.id);
+    alarm=await find();
+    const claim=await alertAction('claim',operator);
+    await response('alerts',owner,{...claim,commandId:randomUUID()},409);
+    await alertAction('acknowledge',operator);
+    await alertAction('reassign',supervisor,'Shift change',owner);
+    assert.equal(alarm.acknowledgedAt,null);
+    await alertAction('acknowledge',operator,'','',403);
+    await alertAction('acknowledge',owner);
+    await restart();
+    assert.deepEqual(await find(),alarm);
+    assert(!(await response('alerts','operator-B')).alerts.some(a=>a.id===alarm.id));
+  });
+  await check('SEC-031 dispatch resumes en route and prevents premature alert closure',async()=>{
+    const route='response-drill',responder='responder-01-A';
+    const row=m=>m.rows.find(r=>r.id===alarm.id);
+    let version=0;
+    const send=async(action,actor,target='')=>row(await response(route,actor,{shiftId,org:'A',site:1,
+      commandId:randomUUID(),alertId:alarm.id,alertVersion:alarm.version,version:version++,action,target}));
+    await send('assign',owner,responder);
+    await alertAction('resolve',owner,'Too early','',409);
+    await send('accept',responder);
+    const departed=await send('depart',responder);
+    await restart();
+    assert.deepEqual(row(await response(route,responder)).history,departed.history);
+    await send('arrive',responder);
+    const resolved=await send('resolve',responder);
+    await restart();
+    const history=row(await response(route,owner)).history;
+    assert.deepEqual(history,resolved.history);
+    assert.deepEqual(history.map(e=>e.state),['REQUESTED','ACCEPTED','EN_ROUTE','ON_SCENE','RESOLVED']);
+    await alertAction('resolve',owner,'Demo completed');
+  });
+  await check('SEC-032 access changes withhold pending deliveries and preserve the radio log',async()=>{
+    const route='communications/1';
+    const read=actor=>response(route,actor);
+    const {guardAccess,rosterVersion}=await read(supervisor);
+    const target=guardAccess.guard;
+    let revision=rosterVersion;
+    const form=extra=>({shiftId,org:'A',site:1,commandId:randomUUID(),rosterVersion:revision,...extra});
+    const access=async enabled=>{
+      revision=(await response(route,supervisor,form({kind:'access',target,enabled}))).rosterVersion;
+    };
+    if(!guardAccess.enabled) await access(true);
+    const message=form({kind:'chat',text:'Demo gate',recipients:[target],direction:'',lost:true});
+    await response(route,operator,message,503);
+    const replay=await response(route,operator,message);
+    assert(replay.replay);
+    const {id,version}=replay.receipt;
+    await access(false);
+    await restart();
+    await response(route,target,null,403);
+    await access(true);
+    const receipt=await response(route,operator,form({kind:'receipt',id,version,target,outcome:'deliver'}));
+    assert.equal(receipt.rows.find(r=>r.id===id).targets[0].state,'Withheld');
+    const radio=await response(route,operator,form({kind:'radio',text:'Demo exchange',recipients:[target],
+      direction:'Incoming',lost:false}));
+    await restart();
+    const inbox=await read(target);
+    assert(!inbox.rows.some(r=>r.id===id));
+    assert.deepEqual(inbox.rows.find(r=>r.id===radio.receipt.id),radio.rows.find(r=>r.id===radio.receipt.id));
+    await response(route,'operator-B',null,403);
+  });
+  await check('SEC-033 feed sample keeps its identity and receipt after restart',async()=>{
+    const route='events/sample',key=randomUUID();
+    const sample=(actor,expected=200)=>response(route,actor,{shiftId,site:'1'},expected,key);
+    const first=await sample(operator);
+    assert(first.id && first.requestId);
+    await sample('operator-B',403);
+    await sample(owner,409);
+    await restart();
+    assert.deepEqual(await sample(operator),first);
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -903,7 +995,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

@@ -4,9 +4,14 @@ import {siteJournal} from './site-journal.mjs';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const exact = (input,fields) => Object.keys(input).length === fields.length && fields.every(k => Object.hasOwn(input,k));
 
-export function siteCommunications(shift,readForm,clock,path) {
-  if(!path) throw new Error('Local communications journal path required');
-  const boards=new Map();
+export function siteCommunications(shift,readForm,clock,path,store) {
+  if(!path && !store) throw new Error('Local communications journal path required');
+  const boards=new Map(),replay=new Map();
+  store?.register('communication',e=>{
+    const restore=replay.get(e.org);
+    if(!restore) throw new Error('Unknown mailbox');
+    restore(e);
+  });
   shift.communicationActors=[];
   for(const {org,site} of shift.alertProfiles.filter(p=>p.supervisor)) {
     const guard=shift.bookActors.find(p=>p.org===org && p.site===site && p.role==='guard');
@@ -15,7 +20,7 @@ export function siteCommunications(shift,readForm,clock,path) {
       id:p.id,label:p===guard?'Guard · '+org:p.label,organization:org,sites:[site-1],
       role:p===guard?'guard':p.supervisor?'supervisor':'operator'
     }));
-    const board=communicationsPreview(shift,readForm,{org,site,clock,staff,guard:guard.id,path:path+'.messages-'+org+'.jsonl'});
+    const board=communicationsPreview(shift,readForm,{org,site,clock,staff,guard:guard.id,store,replay,path:path+'.messages-'+org+'.jsonl'});
     boards.set(site-1,board);
     shift.communicationActors.push(...staff.map(({id,label,sites,role})=>({id,label,sites,role,org})));
   }
@@ -53,7 +58,18 @@ export function communicationsPreview(shift,readForm,scope) {
       entries.set(row.id,row);
     }
   }
-  const save=scope && siteJournal(scope.path,organization,scope.site,apply,'communications');
+  const store=scope?.store;
+  if(store) scope.replay.set(organization,({actor,requestId,key,at,record,confirmation,signature})=>{
+    const entry=record.change??record.row.events.at(-1);
+    if(!member(actor,scope.site-1) || entry.actorId!==actor || entry.at!==at ||
+       entry.requestId!==requestId || confirmation.key!==key || confirmation.requestId!==requestId ||
+       confirmation.site!==scope.site || confirmation.org!==organization || commands.has(key) ||
+       confirmation.version!==(record.change??record.row).version)
+      throw new Error('Invalid communication history');
+    apply(record);
+    commands.set(key,{signature,receipt:confirmation});
+  });
+  const save=scope && !store && siteJournal(scope.path,organization,scope.site,apply,'communications');
   function project(row,actor) {
     if (row.organization !== actor.organization) return [];
     const {id,kind,text,author,at,direction,targets,version} = row;
@@ -113,8 +129,8 @@ export function communicationsPreview(shift,readForm,scope) {
 
     const prior = commands.get(key);
     if (prior) return signature === prior.signature ? result(prior.receipt,true) : conflict();
-    if (commands.size >= 2000 || (scope && kind!=='receipt' && form.input.rosterVersion!==rosterVersion)) return conflict();
-    // Check site rights and version again at the simulated receipt boundary. No awaits through publication.
+    if (store?.used(organization,key) || commands.size >= 2000 || (scope && kind!=='receipt' && form.input.rosterVersion!==rosterVersion)) return conflict();
+    // Check site rights and version again at the simulated receipt boundary. The database register serializes validation and publication.
     let next,change;
     const at = new Date(scope?scope.clock():Date.now()).toISOString();
     const trace=scope?{requestId,actorId:actor.id,shiftId:shift.shiftId}:{};
@@ -146,10 +162,16 @@ export function communicationsPreview(shift,readForm,scope) {
     }
     const receipt = {key,id:change?'ACCESS-'+organization:next.id,version:change?.version??next.version,at,
       ...(scope?{...trace,kind,org:organization,site:scope.site}:{})};
-    if(scope) {
-      if(!save({at,row:next,change})) return fail(503,'AUDIT_UNAVAILABLE');
-    } else entries.set(next.id,next);
-    commands.set(key,{signature,receipt});
+    if(store) {
+      const ok=await store.save(organization,{kind:'communication',key,actor:actor.id,requestId,at,
+        signature,confirmation:receipt,record:change?{change}:{row:next}});
+      if(!ok) return fail(409,'DEMO_FULL');
+    } else {
+      if(scope) {
+        if(!save({at,row:next,change})) return fail(503,'AUDIT_UNAVAILABLE');
+      } else entries.set(next.id,next);
+      commands.set(key,{signature,receipt});
+    }
     // Exercise an ambiguous response only on first publication. Exact replay returns the stored receipt.
     if (lost) return fail(503,'CONFIRMATION_LOST','Simulated confirmation loss');
     return result(receipt);

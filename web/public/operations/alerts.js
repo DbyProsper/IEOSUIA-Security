@@ -1,7 +1,7 @@
 // SEC-030 local control room. Poll complete snapshots and never silently resubmit a stale edit.
 const verbs = {new:'Received',claim:'Claimed',acknowledge:'Acknowledged',note:'Note added',
   escalate:'Escalated',reassign:'Reassigned',resolve:'Resolved',reopen:'Reopened'};
-export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapshotDate,icon,updateBriefing,responsesEnabled,profiles,selectHandover,siteComms}) {
+export function mountAlerts(root,{api,shiftId,storageStatus=()=>{},sites,escapeText:esc,badge,snapshotDate,icon,updateBriefing,responsesEnabled,profiles,selectHandover,siteComms}) {
   let data, actor = profiles?.[0].id ?? 'operator-01', filter = 'Open', selected, disposed = false;
   const storage = 'alerts-'+shiftId;
   if (profiles) {
@@ -171,7 +171,7 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
     const ticket = ++serial;
     busy = !background;
     polling = background;
-    if (busy) controls();
+    if (busy) {controls();storageStatus(root,cmd?'Saving':'Loading');}
     try {
       const res = await fetch(api + '/alerts',{method:cmd ? 'POST' : 'GET',cache:'no-store',
         signal:AbortSignal.timeout(5000),headers:{'X-Demo-Actor':actor,...(cmd ?
@@ -180,6 +180,7 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
       if (cmd && [400,403,409,413].includes(res.status)) {
         pending = null;
         stale = true;
+        storageStatus(root,'Rejected');
         message('Action rejected. Refresh the queue and check the owner and history before acting again.',true);
         return;
       }
@@ -194,6 +195,7 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
           (cmd && (next.receipt.actorId!==actor || next.receipt.id!==cmd.body.id ||
             next.receipt.org!==profile.org || next.receipt.site!==profile.site))) throw new Error();
       }
+      storageStatus(root,cmd?'Saved':'Ready',next.receipt?.requestId);
       const old = data && current(), switched = data?.actor !== actor;
       const changed = switched || data.revision !== next.revision;
       stale = false;
@@ -235,6 +237,7 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
     } catch {
       if (ticket !== serial || disposed) return;
       stale = true;
+      storageStatus(root,cmd?'Unconfirmed':'Unavailable');
       message(cmd ? 'No confirmation. Retry with the same request ID.' : 'Queue unavailable. Refresh after reconnecting or reload for a new shift.',true);
     } finally {
       if (ticket === serial && !disposed) { busy = polling = false; controls(); }
@@ -261,6 +264,7 @@ export function mountAlerts(root,{api,shiftId,sites,escapeText:esc,badge,snapsho
     polling = false;
     offline = check.checked;
     if (offline) {
+      storageStatus(root,'Unavailable');
       message('Last known queue. Actions are disabled until you reconnect. A supervisor can reassign an alert from another tab.',true);
       controls();
     } else send();

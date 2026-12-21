@@ -174,9 +174,9 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
       timers.set(g,timer);
     }
   }
-  function publish(g,previous) {
+  async function publish(g,previous) {
     for(const c of g.cases) if(c.attempts && c.kind && !previous.has(c.source) && c.state==='escalated')
-      onPatrol?.(g.org,g.site,c,clock());
+      await onPatrol?.(g.org,g.site,c,clock());
   }
   const notified=g=>new Set(g.cases.filter(c=>c.kind).map(c=>c.source));
   async function syncPatrol(g) {
@@ -189,14 +189,14 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
       const ok=await writers.get(g.org)({kind:'patrol-clock',at:clock(),actor:'sla-clock',key:randomUUID(),
         requestId:randomUUID(),patrol:state,audit:draft.audit.slice(g.audit.length)});
       if(!ok) throw Error('Could not save patrol clock');
-      publish(g,previous);
+      await publish(g,previous);
     }
     tick(g,now);
   }
   async function ready() {
     if(!durable) return;
     for(const g of groups) {
-      publish(g,new Set());
+      await publish(g,new Set());
       await syncPatrol(g);
     }
   }
@@ -363,7 +363,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
         if(ok) Object.assign(live,{actors:g.actors,cases:g.cases,offset:g.offset,version:g.version});
       } finally { saving.delete(live); }
       g=live;
-      if(ok && durable) publish(g,previous);
+      if(ok && durable) await publish(g,previous);
       tick(g,now);
       return ok?result({...receipt,actor:id}):fail(503,'STORAGE_UNAVAILABLE');
     }

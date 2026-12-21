@@ -15,21 +15,26 @@ const progress = {
 };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-export function siteResponses(shift,readForm,alerts,clock,path) {
-  if(!path) throw new Error('Local drill journal path required');
+export function siteResponses(shift,readForm,alerts,clock,path,store) {
+  if(!path && !store) throw new Error('Local drill journal path required');
   const boards=new Map();
   shift.responseProfiles=[];
   for(const {org,site} of shift.alertProfiles.filter(p=>p.supervisor)) {
     const queue=alerts.forSite(org,site-1);
     const team=responders.filter(p=>!p.revoked && p.region===regionOf(site-1))
       .map(p=>({...p,id:p.id+'-'+org,label:p.label+' · '+org}));
-    const journal=responseJournal(path+'.responses-'+org+'.jsonl',org,site);
-    const board=responsePreview(shift,readForm,queue,{org,site,team,clock,journal});
+    const journal=store?{prior:[]}:responseJournal(path+'.responses-'+org+'.jsonl',org,site);
+    const board=responsePreview(shift,readForm,queue,{org,site,team,clock,journal,store});
     for(const {id,label} of [...queue.people,...team]) {
       boards.set(id,board);
       shift.responseProfiles.push({id,label,org,site});
     }
   }
+  store?.register('dispatch',e=>{
+    const board=boards.get(e.actor);
+    if(!board) throw new Error('Unknown response actor');
+    board.restore(e);
+  });
   return {handle(request,json) {
     const board=boards.get(request.headers['x-demo-actor']);
     return board?board.handle(request,json):json(403,{code:'UNAVAILABLE',requestId:randomUUID()});
@@ -54,6 +59,51 @@ export function responsePreview(shift,readForm,alerts,scope) {
     const cancel = !!last?.active && last.state !== 'ON_SCENE' && (owner || !!actor.supervisor);
     const next = last?.responder === actor.id ? progress[last.state]?.[0] : null;
     return {assign,cancel,next:next ?? null};
+  }
+  function transition(actor,alert,last,action,target) {
+    const id=actor.id;
+    // Validate against this shift again at commit time, including every status change.
+    const {assign,cancel,next} = permissions(actor,alert,last);
+    let state, reference = last?.reference;
+    if (action === 'assign') {
+      const person = team.find(p => p.id === target);
+      if (!person || person.region !== regionOf(alert.site) || alert.owner !== id) return 403;
+      if (!assign || !available(person,alert)) return 409;
+      reference = (scope?'RSP-'+scope.org+'-':'RSP-') + String(number+1).padStart(3,'0');
+      state = 'REQUESTED';
+    } else if (action === 'cancel') {
+      if (!actor.supervisor && alert.owner !== id) return 403;
+      if (!cancel) return 409;
+      state = 'CANCELLED';
+    } else {
+      if (!actor.region) return 403;
+      if (next !== action) return 409;
+      state = progress[last.state][1];
+    }
+    const responder = target || last.responder;
+    return {state,reference,responder};
+  }
+  function publish(receipt,signature) {
+    const {alertId,key,...event}=receipt;
+    const {reference,state,responder}=event;
+    const last=records.get(alertId),active=!!progress[state];
+    if(state==='REQUESTED') number++;
+    records.set(alertId,{...event,active,history:[...(last?.history ?? []),event]});
+    alerts.publishResponse(alertId,{reference,state,active,version:event.version,
+      ...(scope?{at:event.at,responder:team.find(p=>p.id===responder).label}:{})},event);
+    receipts.set(key,{signature,receipt});
+  }
+  function restore(e) {
+    const r=e.receipt,actor=[...alerts.people,...team].find(a=>a.id===e.actor);
+    const alert=alerts.list().find(a=>a.id===r.alertId),last=records.get(r.alertId);
+    if(!actor || !alert || e.org!==scope.org || r.org!==scope.org || r.site!==scope.site ||
+       r.key!==e.key || r.actor!==e.actor || r.at!==e.at || r.requestId!==e.requestId ||
+       alert.version!==r.alertVersion || (last?.version??0)+1!==r.version ||
+       (r.action==='assign'?null:last?.state)!==r.from) throw new Error('Invalid response history');
+    const change=transition(actor,alert,last,r.action,r.action==='assign'?r.responder:'');
+    if(change.state!==r.state || change.reference!==r.reference || change.responder!==r.responder)
+      throw new Error('Invalid dispatch transition');
+    publish(r,e.signature);
   }
   async function handle(request,json) {
     const id = request.headers['x-demo-actor'];
@@ -108,37 +158,21 @@ export function responsePreview(shift,readForm,alerts,scope) {
     if (!alert || (actor.region && (last?.responder !== id || actor.region !== regionOf(alert.site)))) return deny();
     if (alert.version !== alertVersion || version !== (last?.version ?? 0) || receipts.size >= 2000) return conflict();
 
-    // Validate against this shift again at commit time, including every status change.
-    const {assign,cancel,next} = permissions(actor,alert,last);
-    let state, reference = last?.reference;
-    if (action === 'assign') {
-      const person = team.find(p => p.id === target);
-      if (!person || person.region !== regionOf(alert.site) || alert.owner !== id) return deny();
-      if (!assign || !available(person,alert)) return conflict();
-      reference = (scope?'RSP-'+scope.org+'-':'RSP-') + String(number+1).padStart(3,'0');
-      state = 'REQUESTED';
-    } else if (action === 'cancel') {
-      if (!actor.supervisor && alert.owner !== id) return deny();
-      if (!cancel) return conflict();
-      state = 'CANCELLED';
-    } else {
-      if (!actor.region) return deny();
-      if (next !== action) return conflict();
-      state = progress[last.state][1];
-    }
-    const responder = target || last.responder;
-    const active = !!progress[state];
+    if(scope?.store?.used(scope.org,key)) return conflict();
+    const change=transition(actor,alert,last,action,target);
+    if(change===403) return deny();
+    if(change===409) return conflict();
+    const {reference,responder,state}=change;
     const trace=scope?{org:scope.org,site:scope.site,shiftId,requestId,action,
       from:action==='assign'?null:last.state}:{};
     const event = {...trace,reference,responder,actor:id,at:new Date(clock()).toISOString(),state,version:version+1,alertVersion};
     const receipt = {key,alertId,...event};
-    if(scope && !scope.journal.append(receipt)) return fail(503,'RECEIPT_UNAVAILABLE');
-    if(action==='assign') number++;
-    records.set(alertId,{...event,active,history:[...(last?.history ?? []),event]});
-    alerts.publishResponse(alertId,{reference,state,active,version:event.version,
-      ...(scope?{at:event.at,responder:team.find(p=>p.id===responder).label}:{})},event);
-    receipts.set(key,{signature,receipt});
+    if(scope && !scope.store && !scope.journal.append(receipt)) return fail(503,'RECEIPT_UNAVAILABLE');
+    if(scope?.store) {
+      if(!await scope.store.save(scope.org,{kind:'dispatch',key,actor:id,at:event.at,requestId,signature,receipt}))
+        return fail(409,'DEMO_FULL');
+    } else publish(receipt,signature);
     return result(receipt);
   }
-  return {handle};
+  return {handle,restore};
 }

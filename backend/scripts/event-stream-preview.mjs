@@ -1,5 +1,5 @@
-// SEC-033. In-memory published events for selectable demo sessions only.
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+// SEC-033. The database preview rebuilds the feed from committed company records.
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { acceptStream } from './stream-socket.mjs';
 
 const pageSize = 6;
@@ -29,7 +29,7 @@ export function siteStreamSessions(sites,roster,managers) {
   ]);
 }
 
-export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.sites)) {
+export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.sites),store,storage) {
   const secret = randomBytes(32), log = [], clients = new Set(), commands = new Map();
   const path = '/api/preview/operations/events';
   // Only the demo selector is public. Site lists travel on the scoped socket.
@@ -64,7 +64,10 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
     return false;
   }
   function publish(company,site,fields) {
-    const event = {company,site,id:randomUUID(),publishedAt:new Date().toISOString(),...fields};
+    // A restored snapshot keeps the same IDs and times. Cursor permissions still expire with the shift.
+    const id=store ? createHash('sha256').update(JSON.stringify([company,site,fields.category,
+      fields.reference,fields.detail,fields.version,fields.at])).digest('hex') : randomUUID();
+    const event = {company,site,id,publishedAt:store?fields.at:new Date().toISOString(),...fields};
     log.push(event);
     for (const client of clients) {
       if (!active(client) || !visible(client.s,event)) continue;
@@ -82,12 +85,18 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
       reference:response?.reference ?? row.id,detail:company ? row.id : row.name,priority:row.priority,
       at:event.at,version:event.version,actor:event.actor});
   }
-  function sample(company,site) {
+  function sample(company,site,at=new Date().toISOString()) {
     const index = log.filter(e => e.company === company && e.site === site && e.category === 'Training').length;
     return publish(company,site,{category:'Training',title:samples[index%samples.length],
       reference:'DEMO-' + site + '-' + (index+1),detail:'Simulated site update',priority:null,
-      at:new Date().toISOString(),version:1,actor:'Demo feed'});
+      at,version:1,actor:'Demo feed'});
   }
+  store?.register('stream-sample',({org,actor,key,requestId,at,location,filter})=>{
+    const s=scope(actor,filter);
+    if(!s || s.company!==org || s.allowed[0].id!==location || commands.has(key))
+      throw new Error('Invalid stream sample');
+    commands.set(key,{identity:s.identity,id:sample(org,location,at),requestId});
+  });
   if (!shift.siteStreamDemo) sample('B','1');
 
   async function handle(request,json) {
@@ -110,11 +119,26 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
     const prior = commands.get(key);
     if (prior && prior.identity !== s.identity || !prior && commands.size >= 1000)
       return json(409,{error:'Sample unavailable'});
+    if(store) {
+      if(!prior && (store.used(s.company,key) || !await store.save(s.company,{kind:'stream-sample',key,
+        actor:s.session,filter:s.site,location:s.allowed[0].id,at:new Date().toISOString(),requestId:randomUUID()})))
+        return json(409,{error:'Sample unavailable'});
+      const {id,requestId}=commands.get(key);
+      return json(200,{id,requestId});
+    }
     if (!prior) commands.set(key,{identity:s.identity,id:sample(s.company,s.allowed[0].id)});
     return json(200,{id:commands.get(key).id});
   }
   function attach(server,auth) {
+    let stopped=false;
     server.on('upgrade',(request,socket,head) => {
+      if(!storage) return open(request,socket,head);
+      if(!auth?.current(request)) return socket.destroy();
+      socket.on('error',()=>socket.destroy());
+      storage.run(null,()=>socket.destroy(),()=>open(request,socket,head));
+    });
+    function open(request,socket,head) {
+      if(stopped || socket.destroyed) return socket.destroy();
       const authorized=()=>!auth || auth.current(request);
       if(!authorized()) return socket.destroy();
       if (!request.url.startsWith(path + '?') || clients.size >= 32) return socket.destroy();
@@ -135,13 +159,19 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
       const client = {s,ws,rows,socket,authorized};
       clients.add(client);
       socket.on('close',() => clients.delete(client));
-    });
-    const heartbeat = setInterval(() => {
+    }
+    const disconnect=()=>{for(const c of clients) c.socket.destroy();};
+    function beat() {
       for (const c of clients) if (active(c)) c.ws.send({type:'heartbeat',end:c.rows.length});
+    }
+    const heartbeat = setInterval(() => {
+      if(!clients.size || stopped) return;
+      if(storage) storage.run(null,disconnect,beat);
+      else beat();
     },3000);
     heartbeat.unref();
     server.once('close',() => clearInterval(heartbeat));
-    server.on('preview-stop',() => { for (const c of clients) c.socket.destroy(); });
+    server.on('preview-stop',() => { stopped=true;disconnect(); });
   }
   return {handle,announce,attach};
 }

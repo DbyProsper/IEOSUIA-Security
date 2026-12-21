@@ -3,7 +3,7 @@ const channels = {chat:'Operator chat',bulletin:'Site bulletin',radio:'Radio log
 const date = new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const stamp = at => date.format(new Date(at)) + ' SAST';
 
-export function mountCommunications(root,{api,shiftId,sites,escapeText:esc,badge,icon,actors}) {
+export function mountCommunications(root,{api,shiftId,storageStatus=()=>{},sites,escapeText:esc,badge,icon,actors}) {
   const get = id => root.querySelector('#cm-' + id);
   let actor = actors[0], site = Number(window.location.hash.split('/')[1])-1, channel = 'chat';
   const scoped=!!actor.org;
@@ -222,13 +222,14 @@ export function mountCommunications(root,{api,shiftId,sites,escapeText:esc,badge
     const n = ++ticket, cmd = pending;
     busy = !background;
     polling = background;
-    if (busy) controls();
+    if (busy) {controls();storageStatus(root,cmd?'Saving':'Loading');}
     try {
       const res = await fetch(api + '/communications/' + (site+1),{method:cmd ? 'POST' : 'GET',
         signal:AbortSignal.timeout(5000),cache:'no-store',headers:{'X-Demo-Actor':actor.id,...(cmd ?
           {'Content-Type':'application/json','Idempotency-Key':cmd.key} : {})},body:cmd ? JSON.stringify(cmd.body) : undefined});
       if (disposed || n !== ticket) return;
       if (res.status === 403 || (cmd && [400,409,413].includes(res.status))) {
+        storageStatus(root,'Rejected');
         pending = null;
         paused = true;
         if (res.status === 403) { clearView(); drafts.clear(); list.textContent = 'Access unavailable.'; }
@@ -238,6 +239,7 @@ export function mountCommunications(root,{api,shiftId,sites,escapeText:esc,badge
       if(scoped && res.status===503 && (await res.json()).code==='AUDIT_UNAVAILABLE') {
         clearView();
         paused=true;
+        storageStatus(root,'Unconfirmed');
         note('Local audit unavailable. No update confirmed. Preserve the site journal for review.',true);
         return;
       }
@@ -248,6 +250,7 @@ export function mountCommunications(root,{api,shiftId,sites,escapeText:esc,badge
           (cmd && next.receipt?.key !== cmd.key)) throw new Error();
       if(scoped && (next.org!==actor.org || (cmd && (next.receipt.actorId!==actor.id ||
         next.receipt.kind!==cmd.body.kind || next.receipt.org!==actor.org || next.receipt.site!==site+1)))) throw new Error();
+      if(!background) storageStatus(root,cmd?'Saved':'Ready',next.receipt?.requestId);
       paused = false;
       pending = null;
       const accessChanged=data && next.rosterVersion!==data.rosterVersion;
@@ -274,6 +277,7 @@ export function mountCommunications(root,{api,shiftId,sites,escapeText:esc,badge
       // snapshot, keeping only the local draft and exact retry command in memory.
       if(scoped) {clearView();list.textContent='Reconnect to check site access.';}
       paused = true;
+      storageStatus(root,cmd?'Unconfirmed':'Unavailable');
       note(cmd ? 'Confirmation unavailable. Retry the same request to check it without duplicating the entry.' :
         'Updates paused. Refresh to reconnect or reload for a new shift.',true);
       if (cmd) refocus = refresh;

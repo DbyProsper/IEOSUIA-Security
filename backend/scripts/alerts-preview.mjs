@@ -19,12 +19,12 @@ export function alertRoster() {
 }
 
 // Bind the publisher to the queue's own scope, never the caller's request.
-export function siteAlerts(shift,readForm,clock,roster=alertRoster(),announce) {
+export function siteAlerts(shift,readForm,clock,roster=alertRoster(),announce,store) {
   const queues=new Map(),actors=new Map();
   shift.alertProfiles=[];
   for(const {org,index,people} of roster) {
     const publish=announce && ((row,response)=>announce(row,response,org));
-    const queue=alertsPreview(shift,readForm,publish,{org,index,people,clock});
+    const queue=alertsPreview(shift,readForm,publish,{org,index,people,clock,store});
     queues.set(org,{index,queue});
     for(const person of people) {
       actors.set(person.id,queue);
@@ -36,16 +36,30 @@ export function siteAlerts(shift,readForm,clock,roster=alertRoster(),announce) {
     if(!entry || entry.index!==index) throw new Error('Invalid alert source scope');
     return entry.queue;
   }
+  store?.register('alert',e=>forSite(e.org,e.location).apply(e));
+  store?.register('patrol-inbox',e=>{
+    if(e.actor!=='sla-clock' || !e.source || !e.name) throw new Error('Invalid patrol intake');
+    forSite(e.org,e.location).intake({id:e.source,site:e.location,name:e.name,priority:'High',loggedAt:e.at,key:e.key});
+  });
   return {
     forSite,
+    seed(org,site,at,key) {
+      forSite(org,site-1).intake({id:'Patrol',site:site-1,name:'Checkpoint reader offline',priority:'Medium',loggedAt:at,key});
+    },
     handle(request,json) {
       const queue=actors.get(request.headers['x-demo-actor']);
       return queue?queue.handle(request,json):json(403,{code:'UNAVAILABLE',requestId:randomUUID()});
     },
-    sos({id,org,site,escalatedAt}) {
-      forSite(org,site-1).intake({id,site:site-1,name:'SOS drill escalation',priority:'Critical',loggedAt:escalatedAt});
+    sos({id,org,site,escalatedAt,events}) {
+      forSite(org,site-1).intake({id,site:site-1,name:'SOS drill escalation',priority:'Critical',loggedAt:escalatedAt,key:events?.find(e=>e.op==='escalate')?.requestId});
     },
     patrol(org,index,item,at) {
+      if(store) {
+        if(forSite(org,index).hasSource(item.source)) return;
+        return store.save(org,{kind:'patrol-inbox',source:item.source,name:item.kind,location:index,
+          key:randomUUID(),actor:'sla-clock',at:new Date(at).toISOString(),requestId:randomUUID()})
+          .then(ok=>{if(!ok) throw new Error('Patrol intake unconfirmed');});
+      }
       forSite(org,index).intake({id:item.source,site:index,name:item.kind,priority:'High',loggedAt:new Date(at).toISOString()});
     }
   };
@@ -56,13 +70,13 @@ export function alertsPreview(shift,readForm,announce = () => {},scope) {
   const rows = new Map(), receipts = new Map(), sources = new Map();
   shift.alertQueue = true;
   let revision = 0;
-  function add(source,name,site,priority,at,standalone) {
+  function add(source,name,site,priority,at,standalone,key=randomUUID()) {
     if(scope && site!==scope.index) throw new Error('Invalid alert site');
     if (sources.has(source)) return sources.get(source);
     const id = (scope?'ALT-'+scope.org+'-':'ALT-') + String(rows.size+1).padStart(3,'0');
     const row = {id,source,name,site,priority,at,version:1,state:'New',owner:null,
       acknowledgedAt:null,escalatedAt:null,history:[]};
-    row.history.push({key:randomUUID(),version:1,action:'new',actor:'Demo feed',at,from:null,to:snapshot(row)});
+    row.history.push({key,version:1,action:'new',actor:'Demo feed',at,from:null,to:snapshot(row)});
     rows.set(id,row);
     sources.set(source,id);
     // The incident itself already appears in the shift briefing.
@@ -75,13 +89,69 @@ export function alertsPreview(shift,readForm,announce = () => {},scope) {
     return {state,owner,acknowledgedAt,escalatedAt};
   }
   function intake(incident) {
-    return add(incident.id,incident.name,incident.site,incident.priority,incident.loggedAt,false);
+    return add(incident.id,incident.name,incident.site,incident.priority,incident.loggedAt,false,incident.key);
   }
   function escalated(drill) {
     add(drill.id,'SOS drill escalation',3,'Critical',drill.escalatedAt,true);
   }
-  add('Patrol','Checkpoint reader offline',scope?.index??0,'Medium',new Date(clock()).toISOString(),true);
+  if(!scope?.store) add('Patrol','Checkpoint reader offline',scope?.index??0,'Medium',new Date(clock()).toISOString(),true);
   if(!scope) for (const row of shift.incidents) if (row.state === 'Open') intake(row);
+
+  function transition(row,actor,action,target,at) {
+    const next = {...row};
+    if (action === 'reopen') {
+      if (!actor.supervisor) return 403;
+      if (row.state !== 'Resolved') return 409;
+      Object.assign(next,{state:'New',owner:null,acknowledgedAt:null,escalatedAt:null});
+    } else if (row.state === 'Resolved') return 409;
+    else if (action === 'claim') {
+      if (actor.supervisor) return 403;
+      if (row.owner) return 409;
+      next.owner = actor.id;
+      next.state = 'Assigned';
+    } else if (action === 'reassign') {
+      if (!actor.supervisor || !people.some(p => !p.supervisor && p.id === target)) return 403;
+      if (!row.owner || target === row.owner) return 409;
+      next.owner = target;
+      next.acknowledgedAt = null;
+      next.state = row.escalatedAt ? 'Escalated' : 'Assigned';
+    } else {
+      if (actor.id !== row.owner) return 403;
+      if (scope && action==='note' && !row.acknowledgedAt) return 409;
+      if (action === 'acknowledge') {
+        if (row.acknowledgedAt) return 409;
+        next.acknowledgedAt = at;
+        next.state = row.escalatedAt ? 'Escalated' : 'Acknowledged';
+      }
+      if (action === 'escalate') {
+        if (!row.acknowledgedAt || row.escalatedAt) return 409;
+        next.escalatedAt = at;
+        next.state = 'Escalated';
+      }
+      if (action === 'resolve') {
+        if (!row.acknowledgedAt || row.response?.active) return 409;
+        next.state = 'Resolved';
+      }
+    }
+    next.version++;
+    return next;
+  }
+  function apply({org,location,actor,requestId,key,at,change,signature,target}) {
+    const {id,action,note,version}=change;
+    const row=rows.get(id),person=people.find(p=>p.id===actor);
+    if(!scope || org!==scope.org || location!==scope.index || !person || !row ||
+       !operations.includes(action) || version!==row.version+1 || receipts.has(key))
+      throw new Error('Invalid alert history');
+    const next=transition(row,person,action,target,at);
+    if(next.version!==version) throw new Error('Invalid alert transition');
+    const trace={actorId:actor,requestId,org,site:location+1,key,version,action,at};
+    const event={...trace,actor:person.label,note,from:snapshot(row),to:snapshot(next)};
+    next.history=[...row.history,event];
+    receipts.set(key,{signature,receipt:{...trace,id}});
+    rows.set(id,next);
+    revision++;
+    announce(next);
+  }
 
   async function handle(request,json) {
     const actor = people.find(p => p.id === request.headers['x-demo-actor']);
@@ -119,44 +189,17 @@ export function alertsPreview(shift,readForm,announce = () => {},scope) {
     if (!row) return deny();
     if (row.version !== version || receipts.size >= 2000) return conflict();
 
-    // No await between version check and publication. Each revision contains its own audit entry.
-    const next = {...row};
-    const at = new Date(clock()).toISOString();
-    if (action === 'reopen') {
-      if (!actor.supervisor) return deny();
-      if (row.state !== 'Resolved') return conflict();
-      Object.assign(next,{state:'New',owner:null,acknowledgedAt:null,escalatedAt:null});
-    } else if (row.state === 'Resolved') return conflict();
-    else if (action === 'claim') {
-      if (actor.supervisor) return deny();
-      if (row.owner) return conflict();
-      next.owner = actor.id;
-      next.state = 'Assigned';
-    } else if (action === 'reassign') {
-      if (!actor.supervisor || !people.some(p => !p.supervisor && p.id === target)) return deny();
-      if (!row.owner || target === row.owner) return conflict();
-      next.owner = target;
-      next.acknowledgedAt = null;
-      next.state = row.escalatedAt ? 'Escalated' : 'Assigned';
-    } else {
-      if (actor.id !== row.owner) return deny();
-      if (scope && action==='note' && !row.acknowledgedAt) return conflict();
-      if (action === 'acknowledge') {
-        if (row.acknowledgedAt) return conflict();
-        next.acknowledgedAt = at;
-        next.state = row.escalatedAt ? 'Escalated' : 'Acknowledged';
-      }
-      if (action === 'escalate') {
-        if (!row.acknowledgedAt || row.escalatedAt) return conflict();
-        next.escalatedAt = at;
-        next.state = 'Escalated';
-      }
-      if (action === 'resolve') {
-        if (!row.acknowledgedAt || row.response?.active) return conflict();
-        next.state = 'Resolved';
-      }
+    if(scope?.store?.used(scope.org,key)) return conflict();
+    const at=new Date(clock()).toISOString();
+    const next=transition(row,actor,action,target,at);
+    if(next===403) return deny();
+    if(next===409) return conflict();
+    if(scope?.store) {
+      const ok=await scope.store.save(scope.org,{kind:'alert',key,actor:actor.id,requestId,at,
+        location:scope.index,signature,target,change:{id,version:next.version,action,note:note.trim()}});
+      if(!ok) return fail(409,'DEMO_FULL');
+      return result(receipts.get(key).receipt);
     }
-    next.version++;
     const trace=scope?{requestId,actorId:actor.id,org:scope.org,site:scope.index+1}:{};
     const event = {...trace,key,version:next.version,action,actor:actor.label,at,note:note.trim(),
       from:snapshot(row),to:snapshot(next)};
@@ -174,7 +217,7 @@ export function alertsPreview(shift,readForm,announce = () => {},scope) {
     announce(next);
     return result(receipt);
   }
-  return {handle,intake,escalated,people,
+  return {handle,intake,escalated,people,apply,hasSource:source=>sources.has(source),
     list:() => [...rows.values()],
     get revision() { return revision; },
     publishResponse(id,response,event) {

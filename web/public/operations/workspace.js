@@ -2273,7 +2273,7 @@ async function renderStream() {
   try {
     if (!streamProfiles) throw new Error();
     const {mountStream} = await import('./event-stream.js');
-    if (root.isConnected) unmountStream = mountStream(root,{api,shiftId,escapeText,badge,icon,profiles:streamProfiles});
+    if (root.isConnected) unmountStream = mountStream(root,{api,shiftId,storageStatus,escapeText,badge,icon,profiles:streamProfiles});
   } catch {
     root.innerHTML = '<p role="alert">Live feed unavailable. <button class="filter" id="refresh-shift">Retry</button></p>';
   }
@@ -2284,7 +2284,7 @@ async function renderCommunications() {
   try {
     if (!communicationActors) throw new Error();
     const {mountCommunications} = await import('./communications.js');
-    if (root.isConnected) unmountCommunications = mountCommunications(root,{api,shiftId,sites,escapeText,badge,icon,actors:communicationActors});
+    if (root.isConnected) unmountCommunications = mountCommunications(root,{api,shiftId,storageStatus,sites,escapeText,badge,icon,actors:communicationActors});
   } catch {
     root.innerHTML = '<p role="alert">Communications unavailable. <button class="filter" id="refresh-shift">Retry</button></p>';
   }
@@ -2295,7 +2295,7 @@ async function renderResponses() {
   try {
     if (!responsesEnabled) throw new Error();
     const {mountResponses} = await import('./responses.js');
-    if (root.isConnected) unmountResponses = mountResponses(root,{api,shiftId,sites,escapeText,badge,icon,drawMap,profiles:responseProfiles});
+    if (root.isConnected) unmountResponses = mountResponses(root,{api,shiftId,storageStatus,sites,escapeText,badge,icon,drawMap,profiles:responseProfiles});
   } catch {
     root.innerHTML = '<p role="alert">Response drill unavailable. <button class="filter" id="refresh-shift">Retry</button></p>';
   }
@@ -2306,7 +2306,7 @@ async function renderAlerts() {
   try {
     if (!alertsEnabled) throw new Error();
     const {mountAlerts} = await import('./alerts.js');
-    if (root.isConnected) unmountAlerts = mountAlerts(root,{api,shiftId,sites,escapeText,badge,snapshotDate,icon,
+    if (root.isConnected) unmountAlerts = mountAlerts(root,{api,shiftId,storageStatus,sites,escapeText,badge,snapshotDate,icon,
       profiles:alertProfiles,responsesEnabled,siteComms:!!communicationActors?.[0]?.org,updateBriefing:rows => { handover.alerts = rows; },
       selectHandover:actor=>{
         bookActorId='supervisor-'+actor.org;
@@ -2324,7 +2324,7 @@ async function renderDrill() {
     if (!sosEnabled) throw new Error();
     if(sosProfiles) {
       const {mountSiteSos}=await import('./site-sos.js');
-      if(root.isConnected) unmountDrill=mountSiteSos(root,{api,shiftId,profiles:sosProfiles,
+      if(root.isConnected) unmountDrill=mountSiteSos(root,{api,shiftId,storageStatus,persistent:databaseRegisters?.includes('sos'),profiles:sosProfiles,
         escapeText,badge,icon,bookProof,selectAttendance:id=>{attendanceProfile=id;},
         selectHandover:actor=>{
           bookActorId='supervisor-'+actor.org;
