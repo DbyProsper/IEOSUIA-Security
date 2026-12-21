@@ -8,6 +8,8 @@ DELL, 16 December 2026. Codex implemented and tested this preview. Independent r
 
 ## Test on DELL
 
+For the persistent version, use the [DELL MariaDB guide](MARIADB_LOCAL_PREVIEW.md) and [open the saved workspace](http://127.0.0.1:53400/#sla). The steps below describe the earlier standalone fixture.
+
 Open [SLA rules](http://127.0.0.1:53344/#sla) below Location privacy. From the repository root, `node backend/scripts/operations-preview.mjs` starts a fresh [default preview](http://127.0.0.1:53309/#sla) if port 53309 is free. Each instance has separate demo data.
 
 1. As **Manager · A**, leave **Incident acknowledgement** selected. Use **Run dry test**. Check INC-001, the owner and the deadline. The inbox stays empty until activation. Choose **Mark reviewed**, then **Activate rule**.

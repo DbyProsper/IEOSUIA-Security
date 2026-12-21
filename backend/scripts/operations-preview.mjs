@@ -551,7 +551,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const scans=shift.scanDemo && checkpointScansPreview({shift,readForm,clock:drillClock,handsets,
     active:staff.handsetActive,duty:attendance.patrolDuty,routes,credentials,advance,storage,
     evaluate:site=>sla.syncSite(site)});
-  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage);
+  // The desk projection is available once the response journal has restored.
+  const incidentSources=storage && shift.incidentDemo && shift.escalationDemo
+    ? (org,site)=>access.desk.slaSources(org,site) : undefined;
+  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage,incidentSources);
   const access={storage,response:responseStore,vaultKey:storage?.vaultKey,handsets,active:staff.handsetActive,duty:attendance.patrolDuty,
     alerts,sla,roster:schedule.timesheetRoster};
   const sos=access.sos=shift.siteSosDemo?siteSos(shift,readForm,drillClock,access,sosJournal):
@@ -631,6 +634,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
     if (request.url === api + '/sos-drill') return runRegister(()=>sos.handle(request,json));
     if (request.url === api + '/alerts') return runRegister(()=>alerts.handle(request,json));
+    if (storage && access.desk && request.url === api+'/site-overview') return runRegister(()=>access.desk.overview(request,json));
     if (access.desk && request.url === api+'/site-incidents') return runRegister(()=>access.desk.handle(request,json));
     if(access.desk?.investigations && request.url===api+'/site-investigations') return runRegister(()=>access.desk.investigations.handle(request,json));
     const custodyRoute=/^\/api\/preview\/operations\/site-incidents\/(INC-\d{4,})\/evidence$/.exec(request.url);
@@ -795,7 +799,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups sos alerts responses communications stream certifications"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="overview inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups sos alerts responses communications stream certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

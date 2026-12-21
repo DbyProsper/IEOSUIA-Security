@@ -135,9 +135,17 @@ export function mountReadiness(root,actors,shiftId,esc,storageStatus) {
       if (!response.ok) throw new Error(value.code);
       if (value.shiftId!==shiftId || value.actor!==actor.id || value.org!==actor.org ||
           value.site!==actor.site || value.release!=='HOLD') throw new Error('SHIFT_CHANGED');
+      if(options.method==='POST') {
+        const receipt=value.receipt;
+        if(!receipt?.requestId || receipt.actor!==actor.id || receipt.op!==JSON.parse(options.body).op ||
+           !value.runs.some(run=>run.id===receipt.runId && run.digest===receipt.evidenceDigest &&
+             run.log.some(row=>row.requestId===receipt.requestId && row.version===receipt.version)))
+          throw new Error('EVIDENCE_CHANGED');
+      }
       return value;
     };
     busy=true;
+    storageStatus?.(root,post?'Saving…':'Loading…');
     profile.disabled=true;
     body.inert=true;
     if (switching) {body.replaceChildren();scenario='standard';}
@@ -147,7 +155,7 @@ export function mountReadiness(root,actors,shiftId,esc,storageStatus) {
       let message='';
       try {
         data=await load(opts);
-        if(!life.signal.aborted) storageStatus?.(root,post?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
+        if(!life.signal.aborted) storageStatus?.(root,post?(data.replay?'Recovered':'Saved'):'Ready',data.receipt?.requestId);
         if (post) {
           const current=latest();
           scenario='standard';

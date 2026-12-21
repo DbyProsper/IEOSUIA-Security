@@ -20,7 +20,7 @@ const choices=(values,current)=>Object.entries(values).map(([key,label])=>
   `<option value="${key}" ${String(current)===key?'selected':''}>${label}</option>`).join('');
 const minutes=(values,current)=>choices(Object.fromEntries(values.map(n=>[n,n+' minutes'])),current);
 
-export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
+export function mountSla(root,actors,shiftId,sites,esc,storageStatus,initialSite,openDesk) {
   if (!document.querySelector('#sla-style')) {
     const link=document.createElement('link');
     link.id='sla-style';
@@ -31,10 +31,12 @@ export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
   root.innerHTML=`<div class="sl-row sl-tools"><label>Demo profile<select id="sl-actor">
     ${actors.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
     ${button('refresh','Refresh')}<p>Local simulation · No calls, messages or dispatch</p></div>
-    ${storageStatus?'<p class="sl-note">Rules and receipts are saved. On-call duty and cases reset with each shift. Run a new simulation before reviewing an earlier draft.</p>':''}
+    ${storageStatus?'<p class="sl-note">MariaDB saves rules, receipts, on-call coverage, incident and patrol cases. Run a fresh simulation before reviewing a previous shift’s draft.</p>':''}
     <p role="status" tabindex="-1"></p><div id="sl-body"></div>`;
   const $=s=>root.querySelector(s);
   const profile=$('#sl-actor'),body=$('#sl-body'),status=$('[role=status]');
+  const initial=actors.find(a=>a.site===initialSite);
+  if(initial) profile.value=initial.id;
   const life=new AbortController();
   const drafts=new Map();
   let state,actor,trigger='incident',timer,busy=false;
@@ -51,12 +53,12 @@ export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
     const options=Object.fromEntries(state.owners.map(a=>[a.id,esc(a.label)+(a.enabled?'':' (off call)')]));
     return `<section><div class="sl-row"><h2>Rule builder</h2>${current?tag('active','Active v'+current.revision):tag('idle','No active rule')}</div>
       <label>Trigger<select id="sl-trigger">${choices(names,trigger)}</select></label>
-      <p>${trigger==='incident'?'Escalate open incidents after the acknowledgement window.':'Escalate incomplete patrols after the scheduled due time plus grace.'}</p>
+      <p>${trigger==='incident'?(storageStatus?'Watch new site reports until triage. Late triage leaves the escalation open for its owner.':'Escalate open incidents after the acknowledgement window.'):'Escalate incomplete patrols after the scheduled due time plus grace.'}</p>
       <div class="sl-pair"><label>${trigger==='incident'?'Acknowledge within':'Grace period'}<select id="sl-minutes">${minutes([5,10,15,30],rule?.minutes??5)}</select></label>
       <label>Reminder cooldown<select id="sl-cooldown">${minutes([5,15,30],rule?.cooldown??15)}</select></label></div>
       <label>On-call owner<select id="sl-owner">${choices(options,rule?.owner)}</select></label>
       <label>Override policy<select id="sl-policy">${choices(policies,rule?.override)}</select></label>
-      <p class="sl-note">One case per shift, site and source. New versions keep existing cases on their original deadlines.</p>
+      <p class="sl-note">${storageStatus?'One case per site and source, including across restarts.':'One case per shift, site and source.'} New versions keep existing cases on their original deadlines.</p>
       ${button('simulate','Run dry test','',true)}</section>`;
   }
   function simulation() {
@@ -164,6 +166,7 @@ export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
       if (data.shiftId!==shiftId || data.actor!==actor.id || data.site!==actor.site) throw new Error('SHIFT_CHANGED');
       return data;
     }
+    storageStatus?.(root,post?'Saving…':'Loading…');
     busy=true;
     clearTimeout(timer);
     profile.disabled=true;
@@ -178,8 +181,15 @@ export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
       let message='';
       try {
         state=await load(opts);
-        if(post && !state.receipt?.requestId) throw Error('NO_RECEIPT');
-        storageStatus?.(root,post?(state.replay?'Recovered':'Saved'):'local demo',state.receipt?.requestId);
+        if(post) {
+          const r=state.receipt;
+          if(!r?.requestId || r.op!==op || r.by!==actor.label || r.site!==actor.site ||
+             r.shiftId!==shiftId || (storageStatus && r.actor!==actor.id) ||
+             r.version!==JSON.parse(opts.body).version+1 || (op==='simulate' &&
+               !state.rules.some(rule=>rule.id===r.target && rule.dryRun.requestId===r.requestId)))
+            throw Error('NO_RECEIPT');
+        }
+        storageStatus?.(root,post?(state.replay?'Recovered':'Saved'):'Ready',state.receipt?.requestId);
         if (op==='simulate') drafts.delete(trigger);
         if (post) message={simulate:'Dry run saved. Review the predicted outcomes.',review:'Review recorded. The version is ready to activate.',
           activate:'Rule activated. Check the escalation inbox.',duty:'On-call coverage updated.',advance:'Demo clock advanced.',
@@ -230,6 +240,7 @@ export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
     }
   };
   root.onclick=e=>{
+    if(storageStatus && e.target.closest('a[href^="#incidents/"]')) openDesk?.(actor.site);
     const el=e.target.closest('button[data-op]');
     if (el) run(el.dataset.op,el);
   };

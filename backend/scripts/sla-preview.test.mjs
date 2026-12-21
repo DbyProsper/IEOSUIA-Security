@@ -230,3 +230,30 @@ test('SEC-049 revoked or foreign manager loses scoped reads',async()=>{
   assert.equal(await read(),403);
   sla.dispose();
 });
+
+test('SEC-049 saved rules must match the reviewed revision, owner and original deadlines',async t=>{
+  const shift=example(),rows=[];
+  shift.shiftId=randomUUID();
+  for(const r of shift.incidents) r.loggedAt=new Date(start).toISOString();
+  const open=()=>{
+    const sla=slaPreview(shift,r=>({input:r.input}),()=>start,slaExample(),null,{
+      open(org,scope,apply) {
+        if(org==='A') for(const row of rows) apply(structuredClone(row));
+        return async row=>{rows.push(structuredClone(row));apply(row);return true;};
+      }
+    });
+    t.after(sla.dispose);
+    return sla;
+  };
+  const sla=open();
+  for(const command of [simulate(),review(),activate()]) {
+    await sla.handle({method:'POST',headers:{'x-demo-actor':manager,'idempotency-key':randomUUID()},
+      input:{...command,version:rows.length+1,site:3,shiftId:shift.shiftId}},status=>assert.equal(status,200));
+  }
+  open();
+  rows[2].rules[0].owner=second;
+  assert.throws(open,/Invalid SLA receipt/);
+  rows[2].rules[0].owner=first;
+  rows[0].rules[0].dryRun.rows[0].due++;
+  assert.throws(open,/Invalid SLA receipt/);
+});

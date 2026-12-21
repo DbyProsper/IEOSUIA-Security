@@ -1,7 +1,8 @@
+import {isDeepStrictEqual} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {patrolEscalations,patrolFields,patrolDeadline} from './patrol-escalations-preview.mjs';
 
-// SEC-049. One site per synthetic company. All deliveries stay in this in-memory inbox.
+// SEC-049. One site per synthetic company. All deliveries stay in the demo inbox.
 const minute=60000;
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const triggers=['incident','patrol'];
@@ -30,7 +31,7 @@ function sourceRows(shift,g,trigger,date,created) {
   }));
 }
 
-export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo),onPatrol,storage) {
+export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo),onPatrol,storage,incidentSources) {
   const commands=shift.escalationDemo?{...fields,...patrolFields}:fields;
   const date=new Date(clock()+120*minute).toISOString().slice(0,10);
   const timers=new Map(),created=new Map();
@@ -38,7 +39,8 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
   const owner=(g,id)=>g.actors.find(a=>a.role==='operator' && a.id===id &&
     a.org===g.org && a.site===g.site && !a.revoked);
   const active=(g,trigger)=>g.rules.find(r=>r.trigger===trigger && r.state==='active');
-  const sources=(g,trigger)=>sourceRows(shift,g,trigger,date,created);
+  const sources=(g,trigger)=>incidentSources && trigger==='incident' ? incidentSources(g.org,g.site) :
+    sourceRows(shift,g,trigger,date,created);
   const getCase=(g,id)=>g.cases.find(c=>c.source===id);
   function record(g,now,op,target,before,after,by='SLA clock',requestId=randomUUID(),reason=null) {
     const entry={org:g.org,site:g.site,shiftId:shift.shiftId,version:++g.version,at:now,
@@ -71,7 +73,8 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
   const writers=new Map(),saving=new Set();
   const durable=storage && shift.escalationDemo;
   // Persist the patrol obligation with the policy command or timer transition
-  // that changed it. Incident fixtures still follow the current demo session.
+  // that changed it. Incident cases use the audit deltas below to avoid
+  // copying the entire site register into every clock or policy event.
   function patrolState(g) {
     return {cases:g.cases.filter(c=>c.attempts),offset:g.offset,
       duty:g.actors.map(({id,enabled})=>({id,enabled})),version:g.version};
@@ -90,23 +93,118 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     g.cases=g.cases.filter(c=>!c.attempts).concat(cases);
     g.version=Math.max(g.version,version);
   }
+  function newCase(rule,source,name,sourceAt) {
+    return {source,name,sourceAt,trigger:rule.trigger,revision:rule.revision,
+      due:sourceAt+rule.minutes*minute,owner:rule.owner,override:rule.override,
+      cooldown:rule.cooldown,state:'watching',lastNotice:null,reminders:0};
+  }
+  function restoreIncidents(g,event) {
+    if(!incidentSources) return;
+    for(const entry of event.audit) {
+      const {target,op,before,after,at,reason,incident}=entry;
+      const item=getCase(g,target);
+      if(incident) {
+        const rule=active(g,'incident');
+        if(item || !/^INC-\d{4,}$/.test(target) || op!=='trigger' || after!=='watching' ||
+           !Number.isSafeInteger(incident.sourceAt) || !rule || rule.id!==reason)
+          throw Error('Invalid incident SLA trigger');
+        g.cases.push(newCase(rule,target,incident.name,incident.sourceAt));
+        continue;
+      }
+      if(item?.trigger!=='incident') continue;
+      const manager=g.actors[0].id;
+      const manual=event.kind==='sla-command' && event.requestId===entry.requestId;
+      if(op==='satisfy' && item.state==='watching' && after==='satisfied') item.state=after;
+      else if(op==='escalate' && item.state==='watching' && after==='escalated' && at>=item.due) {
+        item.state=after;
+        item.lastNotice=at;
+      } else if(manual && op==='reroute' && event.actor===manager && before===item.owner &&
+                ['watching','escalated'].includes(item.state) && owner(g,after)) item.owner=after;
+      else if(manual && op==='ack' && event.actor===item.owner && item.state==='escalated' && after==='acknowledged') {
+        item.state=after;
+        item.ack=entry;
+      } else if(manual && op==='replay' && event.actor===manager && item.state==='escalated') {
+        const suppressed=at<item.lastNotice+item.cooldown*minute;
+        if(after!==(suppressed?'duplicate suppressed':'reminder recorded')) throw Error('Invalid incident reminder');
+        if(!suppressed) {item.lastNotice=at;item.reminders++;}
+      } else throw Error('Invalid incident SLA transition');
+    }
+  }
+  // Rebuild the allowed rule changes from the command. Do not re-run an old
+  // forecast against today's sources or trust an arbitrary replacement snapshot.
+  function verifyCommand(g,e) {
+    const [id,op,version,site,shiftId,trigger,arg,cooldown,assignee,override]=JSON.parse(e.payload);
+    const actor=g.actors.find(a=>a.id===id),r=e.receipt;
+    const audit=e.audit.find(a=>a.requestId===e.requestId);
+    const invalid=()=>{throw Error('Invalid SLA receipt');};
+    if(!actor || id!==e.actor || !uuid.test(e.key) || !Object.hasOwn(commands,op) ||
+       site!==g.site || shiftId!==r.shiftId || r.op!==op || !audit ||
+       !isDeepStrictEqual({...audit,actor:id},r) || r.by!==actor.label || r.version!==version+1 ||
+       e.audit.some(a=>a.site!==site || a.org!==g.org || a.shiftId!==shiftId)) invalid();
+    const expected=[];
+    const seed=e.rules.find(rule=>rule.id==='patrol v1' && rule.dryRun.by==='Demo fixture');
+    if(seed && !g.commands.size && !g.rules.length && shift.escalationDemo) {
+      if(seed.trigger!=='patrol' || seed.revision!==1 || seed.state!=='active' ||
+         seed.owner!==g.actors[1].id || seed.minutes!==5 || seed.cooldown!==5 ||
+         seed.override!=='manager' || seed.dedupe!=='shift/site/source') invalid();
+      expected.push(seed);
+    } else if(seed && !g.commands.size) expected.push(g.rules.find(rule=>rule.id===seed.id));
+    if(['simulate','review','activate'].includes(op)) {
+      if(actor.role!=='operations_manager' || !triggers.includes(trigger)) invalid();
+      const history=g.rules.filter(rule=>rule.trigger===trigger);
+      const current=active(g,trigger)??(seed?.trigger===trigger?seed:null);
+      if(op==='simulate') {
+        const revision=(history.at(-1)?.revision??current?.revision??0)+1;
+        const dryRun=e.rules.at(-1)?.dryRun;
+        if(![5,10,15,30].includes(arg) || ![5,15,30].includes(cooldown) ||
+           !['manager','unavailable'].includes(override) || !owner(g,assignee) ||
+           !dryRun || dryRun.shiftId!==shiftId || dryRun.requestId!==e.requestId ||
+           dryRun.at!==r.at || dryRun.by!==actor.label || typeof dryRun.available!=='boolean' ||
+           r.target!==trigger+' v'+revision || r.after!=='draft' ||
+           new Set(dryRun.rows.map(row=>row.id)).size!==dryRun.rows.length) invalid();
+        for(const row of dryRun.rows) {
+          const due=row.sourceAt+arg*minute;
+          if(!Number.isSafeInteger(row.sourceAt) || row.due!==due ||
+             (row.outcome!=='covered' && row.outcome!==(!row.outstanding?'satisfied':r.at>=due?'escalate':'watch'))) invalid();
+        }
+        for(const rule of history) if(['draft','reviewed'].includes(rule.state))
+          expected.push({...rule,state:'superseded'});
+        expected.push({trigger,revision,id:r.target,state:'draft',minutes:arg,cooldown,
+          override,owner:assignee,dedupe:'shift/site/source',replaces:current?.revision??null,dryRun});
+      } else {
+        const rule=history.find(rule=>rule.revision===arg),reviewing=op==='review';
+        if(!rule || rule.id!==r.target || rule.dryRun.shiftId!==shiftId || !rule.dryRun.available ||
+           rule.state!==(reviewing?'draft':'reviewed') || r.before!==rule.state ||
+           r.after!==(reviewing?'reviewed':'active')) invalid();
+        if(!reviewing) {
+          if(cooldown!==rule.replaces || cooldown!==(current?.revision??null)) invalid();
+          if(current) expected.push({...current,state:'retired'});
+        }
+        expected.push({...rule,state:r.after,[reviewing?'review':'activation']:audit});
+      }
+    }
+    if(!isDeepStrictEqual(expected,e.rules)) invalid();
+  }
   if(storage) for(const g of groups) {
     writers.set(g.org,storage.open(g.org,'company',e=>{
       if(e.kind==='patrol-clock') {
         if(!durable || e.actor!=='sla-clock' || !e.audit.every(a=>a.site===g.site && a.org===g.org))
           throw Error('Invalid patrol clock event');
         restorePatrol(g,e.patrol);
+        restoreIncidents(g,e);
         g.audit.push(...e.audit);
         return;
       }
       if(e.kind!=='sla-command' || e.receipt.site!==g.site || e.receipt.org!==g.org ||
           !g.actors.some(a=>a.id===e.actor) || g.commands.has(e.key)) throw Error('Invalid SLA history');
+      verifyCommand(g,e);
       if(e.patrol) restorePatrol(g,e.patrol);
       for(const rule of e.rules) {
         const index=g.rules.findIndex(r=>r.id===rule.id);
         if(index<0) g.rules.push(rule);
         else g.rules[index]=rule;
       }
+      restoreIncidents(g,e);
       g.commands.set(e.key,{payload:e.payload,receipt:e.receipt});
       g.audit.push(...e.audit);
       g.version=Math.max(g.version,e.receipt.version);
@@ -126,7 +224,11 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     if(!stage) clearTimeout(timers.get(g));
     let next=Infinity;
     for (const trigger of triggers) {
-      if(stage && trigger!=='patrol') continue;
+      if(stage && trigger!=='patrol' && !incidentSources) continue;
+      if(incidentSources && trigger==='incident' && !stage) {
+        for(const c of g.cases) if(c.trigger==='incident' && c.state==='watching') next=Math.min(next,c.due);
+        continue;
+      }
       if(durable && trigger==='patrol' && !stage) {
         for(const c of g.cases) if(c.attempts) next=Math.min(next,patrolDeadline(c));
         continue;
@@ -137,14 +239,13 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
         let item=getCase(g,row.id);
         if (!item && (row.outstanding || (stage && row.state==='Complete'))) {
           // The shift, site and source ID identify one obligation across replacements.
-          item={source:row.id,name:row.name,sourceAt:row.sourceAt,trigger,revision:rule.revision,
-            due:row.sourceAt+rule.minutes*minute,owner:rule.owner,override:rule.override,
-            cooldown:rule.cooldown,state:'watching',lastNotice:null,reminders:0};
+          item=newCase(rule,row.id,row.name,row.sourceAt);
           g.cases.push(item);
           if(shift.escalationDemo && trigger==='patrol') {
             Object.assign(item,{attempts:[],firstVersion:g.version+1,ackMinutes:rule.ackMinutes??5});
           }
-          record(g,now,'trigger',row.id,null,'watching','SLA clock',randomUUID(),rule.id);
+          const entry=record(g,now,'trigger',row.id,null,'watching','SLA clock',randomUUID(),rule.id);
+          if(incidentSources && trigger==='incident') entry.incident={sourceAt:row.sourceAt,name:row.name};
         }
         if(item?.attempts) {
           const triggered=!!item.kind;
@@ -167,7 +268,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     }
     if (!stage && Number.isFinite(next)) {
       const timer=setTimeout(()=>{
-        if(durable) storage.run(null,()=>{},()=>syncPatrol(g));
+        if(durable) storage.run(null,()=>{},()=>syncCases(g));
         else tick(g,clock()+g.offset);
       },Math.max(1,Math.min(next-now,2147483647)));
       timer.unref();
@@ -179,7 +280,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
       await onPatrol?.(g.org,g.site,c,clock());
   }
   const notified=g=>new Set(g.cases.filter(c=>c.kind).map(c=>c.source));
-  async function syncPatrol(g) {
+  async function syncCases(g) {
     const now=clock()+g.offset;
     const draft=structuredClone({...g,commands:null});
     tick(draft,now,true);
@@ -196,13 +297,21 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
   async function ready() {
     if(!durable) return;
     for(const g of groups) {
+      if(incidentSources) {
+        const rows=new Map(sources(g,'incident').map(row=>[row.id,row]));
+        for(const c of g.cases) if(c.trigger==='incident') {
+          const row=rows.get(c.source);
+          if(!row || row.name!==c.name || row.sourceAt!==c.sourceAt || (row.outstanding && c.state==='satisfied'))
+            throw Error('Incident SLA source mismatch');
+        }
+      }
       await publish(g,new Set());
-      await syncPatrol(g);
+      await syncCases(g);
     }
   }
   function syncSite(site) {
     const g=groups.find(r=>r.site===site);
-    if(g && durable) return syncPatrol(g);
+    if(g && durable) return syncCases(g);
     evaluate(site);
   }
   function evaluate(site) {
@@ -229,7 +338,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     const actor=g?.actors.find(a=>a.id===id);
     if (!actor || !actor.enabled || actor.revoked || actor.org!==g.org || actor.site!==g.site ||
         !['operations_manager','operator'].includes(actor.role)) return deny();
-    if(durable) await syncPatrol(g);
+    if(durable) await syncCases(g);
     let now=clock()+g.offset;
     tick(g,now);
     const result=(receipt=null,replay=false)=>json(200,{actor:id,site:g.site,shiftId:shift.shiftId,
@@ -378,8 +487,9 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     return g.cases.filter(c=>c.state==='escalated' || (c.attempts && c.state==='acknowledged')).map(c=>({
       id:'SLA-'+c.source,name:(c.kind??'Incident escalation')+' · '+c.name,priority:'High',
       state:c.state+(c.offer?' · transfer pending':''),assignee:owner(g,c.owner)?.label,
-      version:g.audit.findLast(event=>(durable && c.attempts || event.shiftId===shift.shiftId) && event.target===c.source)?.version
+      version:g.audit.findLast(event=>(durable && (c.attempts || incidentSources) || event.shiftId===shift.shiftId) && event.target===c.source)?.version
     }));
   }
-  return {handle,intake,evaluate,openAt,ready,syncSite,dispose:()=>timers.forEach(timer=>clearTimeout(timer))};
+  const offsetAt=(org,site)=>groups.find(g=>g.org===org && g.site===site)?.offset;
+  return {handle,intake,evaluate,openAt,ready,syncSite,offsetAt,dispose:()=>timers.forEach(timer=>clearTimeout(timer))};
 }

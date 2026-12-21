@@ -26,8 +26,10 @@ export function mountDesk(root,tools) {
     <div data-viewpoint></div>`;
   const profile=root.querySelector('select'),view=root.querySelector('[data-viewpoint]');
   profile.value=actor.id;
+  tools.selectDeskSite?.(actor.site);
   profile.onchange=()=>{
     actor=identity(profile.value);
+    tools.selectDeskSite?.(actor.site);
     try { sessionStorage.setItem(storage,actor.id); } catch {}
     filter='all';
     if(selected!=='new' && model && actor.org!==model.org) choose(null);

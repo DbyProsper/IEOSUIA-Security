@@ -184,3 +184,40 @@ test('SEC-050 revocation during work stops publication and denies readback',asyn
   assert.equal(groups[0].runs.length,0);
   assert.equal(groups[0].busy,false);
 });
+
+test('SEC-050 replay checks role, evidence, runbook order, review and hold before publishing',async()=>{
+  const events=[],shift={shiftId:randomUUID()},groups=readinessExample();
+  const storage={open:(org,scope,apply)=>async change=>{
+    events.push(structuredClone(change));
+    apply(change);
+    return true;
+  }};
+  const handler=readinessPreview(shift,async req=>({input:req.input}),groups,storage);
+  const send=(id,body)=>handler({method:'POST',input:{...body,shiftId:shift.shiftId,site:1,version:groups[0].version},
+    headers:{'x-demo-actor':id,'idempotency-key':randomUUID()}},status=>assert.equal(status,200));
+  await send(engineering,run);
+  const id=groups[0].runs[0].id;
+  for(let i=1;i<=3;i++) await send(ops,step(id,i));
+  await send(reviewer,review(id));
+  await send(ops,hold(id));
+  function restore(changes) {
+    const restored=readinessExample();
+    readinessPreview(shift,null,restored,{open(org,scope,apply){
+      if(org==='A') changes.forEach(apply);
+    }});
+    return restored[0].runs;
+  }
+  assert.deepEqual(restore(events),groups[0].runs);
+  for(const alter of [
+    rows=>rows[0].evidence.checks[0].summary='changed',
+    rows=>rows[1].receipt.after='review',
+    rows=>rows[2].payload=rows[2].payload.replace(',2]',',3]'),
+    rows=>rows[4].receipt.actor=engineering,
+    rows=>rows[5].receipt.reason='Unsigned criteria',
+    rows=>rows[5].key=rows[1].key
+  ]) {
+    const rows=structuredClone(events);
+    alter(rows);
+    assert.throws(()=>restore(rows),/Invalid readiness/);
+  }
+});

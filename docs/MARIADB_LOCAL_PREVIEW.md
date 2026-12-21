@@ -6,7 +6,7 @@ The [platform tour](http://127.0.0.1:53400/platform) is available with or withou
 
 Start at [IEOSUIA Security](http://127.0.0.1:53400/). Choose **Sign in with IEOSUIA Auth** and **Continue as Operations desk**. This is a simulated account. Do not enter real credentials or operational details. A saved workspace link reopens its page after consent.
 
-Overview stays visible. Open a heading to see its pages, or use **Find a page** to search across sections. On a phone open **Menu** first. **Clients & billing** includes the [client portal](http://127.0.0.1:53402/). Signing out on either surface ends the shared demo session. Sessions expire after 30 minutes or a preview restart. Save work before signing out. Browser-local offline drafts remain on the device.
+[Overview](http://127.0.0.1:53400/#overview) shows the selected demo operator’s site. Use **Refresh overview** after another tab saves changes. **View all** opens the site register and **View inbox** opens SLA rules for that site. The collapsible control room examples use separate shift fixtures. Open a heading to see its pages, or use **Find a page** to search across sections. On a phone open **Menu** first. **Clients & billing** includes the [client portal](http://127.0.0.1:53402/). Signing out on either surface ends the shared demo session. Sessions expire after 30 minutes or a preview restart. Save work before signing out. Browser-local offline drafts remain on the device.
 
 ### SEC-002 local identity boundary
 
@@ -118,7 +118,7 @@ The MariaDB workspace now uses the existing company response stream for the five
 ## SEC-024 through SEC-028 storage boundaries
 
 - A company response stream preserves each site's initial book entries, subsequent entries, corrections and changes to open items. Corrections leave earlier text intact. Signed handover packages preserve the checklist, roster assignment, outgoing note, recipient changes and acknowledgements. A changed checklist or assignment requires a fresh review.
-- The site incident desk restores assignments, severity, state and actor history. Earlier all-site exercises remain shift-specific. Rebuilding a critical incident restores the same queue entry.
+- The site incident desk restores assignments, severity, state and actor history. Live site handovers settle SLA deadlines before computing the review digest. They exclude the older three-digit example incidents. Signed historical checklists remain unchanged. Earlier all-site exercises remain shift-specific. Rebuilding a critical incident restores the same queue entry.
 - Only generated evidence samples are supported. Scanning and quarantine are simulated. The journal stores encrypted sample bytes, metadata, checksums and custody events. Each database uses its own Windows-protected vault key. Preserve the original keys and data under the same Windows account. Restart invalidates download tickets. The 30-day access limit after incident closure respects holds and does not purge the journal.
 - Action completion and its custody link share a single commit. Reopening an action preserves its former completion and evidence in history. Manager verification closes the investigation. Incident resolution and closure are separate.
 
@@ -153,7 +153,7 @@ The MariaDB workspace now uses the existing company response stream for the five
 
 ## SEC-049, SEC-050, SEC-005, SEC-007 and SEC-008 storage boundaries
 
-- SLA automation retains versioned policies, simulation snapshots and user command receipts. Incident obligations rebuild from the current shift. SEC-023 restores patrol cases, the demo clock offset, local inbox attempts and on-call changes. A draft from a previous shift needs a new dry run.
+- SLA automation retains versioned policies, simulation snapshots and user command receipts. In the database preview, incident obligations use SEC-026 site reports. The rule watches New reports until triage. The original simulation records the category, state, report ID, version and timing. The report time includes the SLA simulator offset at intake, so earlier patrol jumps do not consume a new report’s window. Notes and evidence stay in the desk. Trigger and transition history reconstructs deadlines, rerouting, reminders and acknowledgements on restart. SEC-023 restores patrol cases, the demo clock offset, local inbox attempts and on-call changes. A draft from a previous shift needs a new dry run.
 - Readiness stores the original five synthetic results, checksum and runbook, review and hold receipts. The release stays on hold. The simulated restore and failover exercises do not certify the database, hosting or production recovery.
 - Settings save the company's preferences and before/after history. Internal Analytics reads the current policy. Restricted flags remain off.
 - The directory stores fictional customer and contact identities, consent, revocations and change history. The actor-scoped client key is stored alongside a separate journal UUID. Eligibility is calculated from current relationships. This screen never sends a message.
@@ -312,3 +312,19 @@ Codex implemented and tested the changes locally on DELL. Each checkpoint used t
 All 528 backend script tests and 49 isolated MariaDB checks passed on the final run. The checks include replay with a case-changed UUID, conflicting payloads, cross-company denials and connection loss. The first billing automation wait expected Ready immediately after approval and timed out. The screen showed Charge approved. Subsequent checks used the visible saved outcome.
 
 Only simulated data, providers and identities were used. Codex operated the test profiles. Independent review, scoped Project Manager verification and original runtime acceptance remain pending. The scoped helper was unavailable on DELL.
+
+## SEC-049, SEC-050 and site integration verification on 21 December 2026
+
+Codex implemented these changes on DELL and exercised each checkpoint in the in-app browser on port 53400. Preview restarts ended the demo sessions. MariaDB stayed running.
+
+1. **SLA rules** saved and reviewed incident v1. After restart the previous-shift warning replaced the activation button. A fresh simulation created v2 using the site desk.
+2. **Release readiness** saved five passing synthetic checks on Run 01. After restart Operations resumed at step two. Codex completed the rehearsal, switched to the simulated reviewer, forwarded the result and recorded a hold for unsigned criteria. The result and hold survived a further restart.
+3. **Incident desk** linked INC-1002 to incident v2. Timely triage satisfied that case. INC-1003 escalated at the simulated deadline. Its deadline and owner survived restart. Late triage kept the escalation open until Operator 1 acknowledged it. The report and SLA journals commit separately. Startup reconciles saved reports against restored cases. The isolated database tests also exercised rerouting and suppressed a duplicate reminder.
+4. **Shift handover** listed both INC-1003 and SLA-INC-1003 while the escalation was open. Acknowledgement removed only the SLA task. The triaged incident, occurrence book and outstanding patrol remained after restart.
+5. **Overview** showed three active Northbank reports, zero awaiting triage and one outstanding patrol task. Westgate showed zero open reports and its own patrol. The first return from the desk retained the old overview selection. After the fix, switching in either direction updated the site. The case and inbox links opened the expected profiles. The sample section expanded and collapsed.
+
+To repeat the incident test, use **Log incident** at Northbank with a fictional low-severity report. Open **SLA rules** and look for the new ID under **Escalation inbox**. Triage from its link before the deadline, then refresh the inbox to see **Satisfied**. A separate report can be used with **Jump to next deadline** to test escalation. This advances the site's shared demo clock.
+
+The first focused SLA run passed 11 of 12 tests. The new standalone fixture lacked a shift ID and report timestamps. After correcting it, all 12 passed. All 11 readiness tests and eight handover tests passed. The complete backend suite passed 530 of 530 tests and the isolated MariaDB suite passed 50 of 50 checks, including connection loss. The final profile selection fix was retested in the in-app browser.
+
+These are local synthetic results. The role switches were performed by Codex. A distinct independent review, live Project Manager verification and original runtime acceptance remain pending. The scoped helper was unavailable on DELL. No PM status changed. Real provider connections, owner-signed criteria, database disaster recovery and host failover remain outside this evidence.

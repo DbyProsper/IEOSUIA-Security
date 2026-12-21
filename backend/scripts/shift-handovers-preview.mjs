@@ -68,6 +68,9 @@ export function siteHandovers(shift,access,siteRecords) {
     const location=shift.sites[site].name;
     // Read the drill first so an elapsed escalation deadline is reflected in the same queue snapshot.
     const drills=sos.openAt(site,org);
+    // A timer may still be queued behind this request. Settle deadlines
+    // before calculating the checklist digest or accepting a signature.
+    if(store) await sla.syncSite(site);
     const obligations=sla.openAt(org,site);
     const inbox=alerts.forSite?.(org,site)??alerts;
     const queue=inbox.list().filter(r=>r.site===site && r.state!=='Resolved').map(r=>({
@@ -78,7 +81,8 @@ export function siteHandovers(shift,access,siteRecords) {
     const items=[
       ...[...drills,...queue,...obligations].map(row=>({...row,site:location})),
       ...(access.desk?.outstanding(org,site)??[]),
-      ...current.items.filter(i=>!i.id.startsWith('ALT-'))
+      ...current.items.filter(i=>!i.id.startsWith('ALT-') &&
+        !(store && access.desk && i.id.startsWith('INC-')))
     ];
     const digest=checksum(org,site,assignment,items);
     const state=stateFor(site),last=records.at(-1);

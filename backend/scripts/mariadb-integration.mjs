@@ -523,7 +523,9 @@ try {
     await rules({body:{...body,owner:'sla-A-1'},expected:403});
     const saved=await rules({body,key});
     await restart();
-    const replay=await rules({body,key});
+    const replay=await rules({body,key:key.toUpperCase()});
+    await rules({body:{...body,minutes:15},key,expected:409});
+    await rules({body,key,expected:403},'sla-A-0');
     assert(replay.replay);
     assert.deepEqual(replay.receipt,saved.receipt);
     const rule=replay.rules.at(-1);
@@ -540,7 +542,9 @@ try {
     assert.equal(run.state,'failed');
     assert(run.checks.some(c=>c.id==='restore' && !c.ok));
     await restart();
-    const replay=await drill({body,key});
+    const replay=await drill({body,key:key.toUpperCase()});
+    assert.deepEqual(replay.receipt,saved.receipt);
+    await drill({body,key,expected:403},'A');
     assert(replay.replay);
     assert.equal(replay.release,'HOLD');
     assert.deepEqual(replay.runs.at(-1),run);
@@ -1160,6 +1164,71 @@ try {
     await restart();
     assert.deepEqual(await sample(operator),first);
   });
+  await check('SEC-026/049 desk triage, escalation and acknowledgement survive restart',async()=>{
+    const read=(actor='sla-A-0',opts)=>request(api+'/automation-rules',actor,opts);
+    let state=await read();
+    const action=async(op,fields={},actor='sla-A-0')=>{
+      state=await read(actor,{body:{op,site:state.site,version:state.version,shiftId,...fields}});
+    };
+    const rule=()=>state.rules.find(r=>r.trigger==='incident' && r.state==='active');
+    if(!rule()) {
+      await action('simulate',{trigger:'incident',minutes:5,cooldown:15,owner:'sla-A-1',override:'manager'});
+      const revision=state.rules.at(-1).revision;
+      await action('review',{trigger:'incident',revision});
+      await action('activate',{trigger:'incident',revision,replace:null});
+    }
+    const report=async()=>{
+      caseRow=null;
+      await stepCase('report',{category:'Lighting issue',severity:'Medium'});
+      state=await read();
+      const c=state.cases.find(c=>c.source===caseRow.id);
+      assert.equal(c.state,'watching');
+      assert.equal(c.due-c.sourceAt,rule().minutes*60000);
+      assert(!JSON.stringify(c).includes('Demo report'));
+      return c.source;
+    };
+    const early=await report();
+    await stepCase('triage');
+    const source=await report();
+    const current=()=>state.cases.find(c=>c.source===source);
+    assert.equal(state.cases.find(c=>c.source===early).state,'satisfied');
+    await action('reroute',{source,owner:'sla-A-2',reason:'Coverage change'});
+    for(let i=0;i<4 && current().state==='watching';i++) await action('advance');
+    assert.equal(current().state,'escalated');
+    await stepCase('triage');
+    await action('replay',{source});
+    assert.equal(current().reminders,0);
+    const before=current();
+    await restart();
+    state=await read();
+    assert.deepEqual(current(),before);
+    const briefing=()=>response(siteBook+'/briefing',supervisor);
+    const pending=await briefing();
+    const overview=()=>response('site-overview',operator);
+    const home=await overview();
+    assert(home.cases.some(c=>c.id===source && c.state==='Triaged'));
+    assert(!JSON.stringify(home).includes('Demo report'));
+    assert(home.obligations.some(c=>c.id==='SLA-'+source));
+    const other=await response('site-overview','operator-B');
+    assert(!JSON.stringify(other).includes(source));
+    await response('site-overview',supervisor,null,403);
+    await response('site-overview',operator,{op:'change'},405);
+    assert(!pending.items.some(i=>/^INC-\d{3}$/.test(i.id)));
+    assert.equal(pending.items.find(i=>i.id==='SLA-'+source).assignee,'Operator 2 · A');
+    assert(!(await read('sla-B-0')).cases.some(c=>c.source===source));
+    await action('ack',{source},'sla-A-2');
+    const ack=current();
+    await restart();
+    state=await read();
+    assert.equal(ack.state,'acknowledged');
+    assert.deepEqual(current(),ack);
+    const after=await briefing();
+    assert.notEqual(after.digest,pending.digest);
+    assert(!(await overview()).obligations.some(c=>c.id==='SLA-'+source));
+    assert(!after.items.some(i=>i.id==='SLA-'+source));
+    assert(after.items.some(i=>i.id===source && i.state==='Triaged'));
+    assert.equal(state.cases.filter(c=>c.source===source).length,1);
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -1172,7 +1241,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['inspections/4','staffing-B-4'],['visitors/4-main','guard-B'],['equipment/4','logistics-B'],['vehicles/north','fleet-B-north'],['trips/north','fleet-B-north'],['leave/north','hr-B-north'],['notifications','admin-b'],['outbox','admin-b'],['qr-adapter','guard-B'],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['timesheets','staff-B-hr'],['payroll-exports','finance-B'],['patrol-routes','ops-B'],['checkpoint-scans','supervisor-A'],['patrol-runs','supervisor-A'],['occurrence-book/1','supervisor-A'],['occurrence-book/1/briefing','supervisor-A'],['site-incidents','operator-A'],['site-overview','operator-A'],[evidenceRoute(),supervisor],['site-investigations','manager-A'],['sos-drill',operator],['alerts',operator],['response-drill',operator],['communications/1',operator],['events/history',operator],['events/sample',operator],['inspections/4','staffing-B-4'],['visitors/4-main','guard-B'],['equipment/4','logistics-B'],['vehicles/north','fleet-B-north'],['trips/north','fleet-B-north'],['leave/north','hr-B-north'],['notifications','admin-b'],['outbox','admin-b'],['qr-adapter','guard-B'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

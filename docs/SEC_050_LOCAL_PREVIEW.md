@@ -8,6 +8,8 @@ Codex implemented and tested the local preview on DELL on 16 December 2026. Inde
 
 ## Test on DELL
 
+For the persistent version, use the [DELL MariaDB guide](MARIADB_LOCAL_PREVIEW.md) and [open the saved workspace](http://127.0.0.1:53400/#readiness). The steps below describe the earlier standalone fixture.
+
 Open [Readiness](http://127.0.0.1:53345/#readiness) below SLA rules. For a fresh instance, run `node backend/scripts/operations-preview.mjs` from the repository root and open [the default preview](http://127.0.0.1:53309/#readiness) if port 53309 is free.
 
 1. As **Engineering · A**, choose **Damaged backup** and **Run five checks**. Expect 4/5, a blocked restore and no option to forward this result.

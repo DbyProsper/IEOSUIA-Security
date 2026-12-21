@@ -347,7 +347,7 @@ async function renderSiteIncidents(requested) {
   content.replaceChildren(root);
   try {
     const {mountDesk}=await import('./incident-desk.js');
-    if(root.isConnected) mountDesk(root,{api,shiftId,storageStatus,persistent:databaseRegisters?.includes('incidents'),profiles:deskProfiles,requested,escapeText,badge,
+    if(root.isConnected) mountDesk(root,{api,shiftId,storageStatus,selectDeskSite,persistent:databaseRegisters?.includes('incidents'),profiles:deskProfiles,requested,escapeText,badge,
       bookProof,showBookDenial,snapshotDate,selectBook:actor=>{
         bookActorId=actor.role==='operator'?'supervisor-'+actor.org:actor.id;
         briefingScope=actor.site-1;
@@ -551,6 +551,83 @@ function renderSiteDirectory() {
   status.onchange = work.onchange = update;
   clear.onclick = () => { status.value = work.value = ''; update(); status.focus(); };
   update();
+}
+let overviewActor,overviewAbort,overviewSlaSite;
+function selectDeskSite(site) {
+  overviewActor=deskProfiles.find(p=>p.role==='operator' && p.site===site);
+}
+function openDeskFromSla(index) {
+  selectDeskSite(index+1);
+  rememberOverviewDesk();
+}
+function renderSiteOverview() {
+  const people=deskProfiles.filter(p=>p.role==='operator');
+  const controller=overviewAbort=new AbortController();
+  let saved;
+  try {saved=sessionStorage.getItem('desk-'+shiftId);} catch {}
+  const previous=deskProfiles.find(p=>p.id===saved);
+  overviewActor=people.find(p=>p.id===overviewActor?.id)??people.find(p=>p.org===previous?.org)??people[0];
+  content.innerHTML=`<div class="overview-tools">
+    <label>Incident desk<select aria-label="Incident desk">${people.map(p=>
+      '<option value="'+escapeText(p.id)+'">'+escapeText(p.label+' · '+sites[p.site-1].name)+'</option>').join('')}</select></label>
+    <button class="filter" type="button">Refresh overview</button></div>
+    <div data-site-summary aria-live="polite"></div>
+    <details class="overview-examples"><summary>Control room examples · Sample map and shift</summary>
+      ${overview()}</details>`;
+  const select=content.querySelector('.overview-tools select');
+  const refresh=content.querySelector('.overview-tools button');
+  const root=content.querySelector('[data-site-summary]');
+  select.value=overviewActor.id;
+  content.querySelector('.overview-examples').ontoggle=drawMap;
+  function renderSummary(m) {
+    const rows=m.cases.map(c=>`<a class="incident" href="#incidents/${encodeURIComponent(c.id)}">
+      ${badge(c.priority,['High','Critical'].includes(c.priority)?'high':c.priority==='Medium'?'warn':'')}
+      <strong>${escapeText(c.id)} · ${escapeText(c.name)}</strong>
+      <span class="meta">${escapeText(c.state)} · ${escapeText(c.assignee||'Unassigned')}</span></a>`).join('');
+    const tasks=m.obligations.map(c=>`<div class="incident">${badge(c.state,c.state==='escalated'?'high':'warn')}
+      <strong>${escapeText(c.id)} · ${escapeText(c.name)}</strong>
+      <span class="meta">${escapeText(c.assignee||'Unassigned')}</span></div>`).join('');
+    root.innerHTML='<div class="metrics">'+
+      metric('Active incidents',m.active,m.awaiting+' awaiting closure','alert')+
+      metric('Awaiting triage',m.untriaged,'New reports','activity')+
+      metric('High priority',m.urgent,'High or critical · active','alert')+
+      metric('Open SLA tasks',m.total,'Incidents and patrols','route')+
+      '</div><div class="columns"><section class="panel">'+head('Latest open reports','incidents','View all')+
+      '<div class="incident-list">'+(rows||'<p class="empty-list">No open reports at this site.</p>')+'</div></section>'+
+      '<section class="panel">'+head('SLA tasks','sla','View inbox')+'<div class="incident-list">'+
+      (tasks||'<p class="empty-list">No outstanding escalations.</p>')+'</div></section></div>';
+  }
+  async function load() {
+    const actor=overviewActor=people.find(p=>p.id===select.value);
+    refresh.disabled=select.disabled=true;
+    root.textContent='Loading site records…';
+    storageStatus(root,'Loading');
+    try {
+      const response=await fetch(api+'/site-overview',{headers:{'X-Demo-Actor':actor.id},signal:controller.signal});
+      if(!response.ok) throw Error();
+      const m=await response.json();
+      if(controller.signal.aborted || !root.isConnected) return;
+      if(m.shiftId!==shiftId || m.actor!==actor.id || m.site!==actor.site || m.org!==actor.org) throw Error();
+      renderSummary(m);
+      storageStatus(root,'Ready');
+    } catch {
+      if(controller.signal.aborted) return;
+      root.textContent='Site records unavailable. Refresh the overview or reload to sign in again.';
+      storageStatus(root,'Unavailable');
+    } finally {refresh.disabled=select.disabled=false;}
+  }
+  root.onclick=event=>{
+    const a=event.target.closest('a');
+    if(a?.hash==='#sla') overviewSlaSite=overviewActor.site-1;
+    else if(a) rememberOverviewDesk();
+  };
+  select.onchange=refresh.onclick=load;
+  load();
+}
+function rememberOverviewDesk() {
+  if(overviewActor) {
+    try {sessionStorage.setItem('desk-'+shiftId,overviewActor.id);} catch {}
+  }
 }
 function overview() {
   const pins = sites.map((s, i) => '<button class="pin ' + (attention(i) ? 'attention' : '') + '" style="left:' + s.x + '%;top:' + s.y + '%" aria-label="' + escapeText(s.name) + ', ' + siteState(i) + '" data-group="sites" data-index="' + i + '">' + (i+1) + '</button>').join('');
@@ -1464,6 +1541,7 @@ function routedSite() {
   return match && sites[Number(match[1])-1] ? Number(match[1])-1 : null;
 }
 function render() {
+  overviewAbort?.abort();
   unmountCertifications?.();
   unmountCertifications=undefined;
   unmountStaff?.();
@@ -1574,7 +1652,10 @@ function render() {
       : '<section class="panel panel-head"><p role="alert">The local shift could not be loaded.</p><button id="retry">Retry</button></section>';
     return;
   }
-  if (view === 'overview') content.innerHTML = overview();
+  if (view === 'overview') {
+    if (deskProfiles && databaseRegisters?.includes('overview')) renderSiteOverview();
+    else content.innerHTML=overview();
+  }
   if (view === 'sos') renderDrill();
   if (view === 'alerts') renderAlerts();
   if (view === 'responses') renderResponses();
@@ -2059,7 +2140,8 @@ async function renderSla() {
   try {
     if (!slaActors) throw new Error();
     const {mountSla}=await import('./sla.js');
-    if (root.isConnected) unmountSla=mountSla(root,slaActors,shiftId,sites,escapeText,databaseRegisters?.includes('sla')?storageStatus:null);
+    if (root.isConnected) unmountSla=mountSla(root,slaActors,shiftId,sites,escapeText,databaseRegisters?.includes('sla')?storageStatus:null,overviewSlaSite,openDeskFromSla);
+    overviewSlaSite=undefined;
   } catch {
     root.innerHTML='<p role="alert">SLA rules unavailable. Reload the local preview.</p>';
   }
@@ -3085,7 +3167,11 @@ const fields = form.querySelector('fieldset');
 const intakeStatus = document.querySelector('#intake-status');
 let draftKey;
 document.querySelector('#new-incident').addEventListener('click', () => {
-  if(deskProfiles) { location.hash='incidents/new'; return; }
+  if(deskProfiles) {
+    if(content.querySelector('[data-site-summary]')) rememberOverviewDesk();
+    location.hash='incidents/new';
+    return;
+  }
   form.reset();
   form.elements.site.replaceChildren(new Option('Choose a site', ''), ...sites.map((site, i) => new Option(site.name, String(i))));
   const siteIndex = routedSite();

@@ -17,6 +17,7 @@ const hash=text=>createHash('sha256').update(text).digest('hex');
 // SEC-026. Keep site narratives and event history out of the shared operations snapshot.
 // The earlier all-site examples use three-digit numbers and a separate workflow.
 export function incidentDesk(shift,readForm,clock,access) {
+  const reportedOffsets=new Map();
   const rows=new Map(),receipts=new Map(),{shiftId}=shift;
   const categories=shift.incidentTypes;
   const operators=shift.bookActors.filter(p=>p.role==='supervisor').map(({site,org})=>({
@@ -77,6 +78,11 @@ export function incidentDesk(shift,readForm,clock,access) {
     if(to.state!==(states[op]??current?.state) || (op==='close' && !change.witnessed) ||
         (['resolve','close'].includes(op) && !validEvidence(current))) throw new Error('Invalid incident transition');
     const row=current?{...current}:{org,site,id,category:e.category,loggedAt:at,reporter:actor,history:[]};
+    if(op==='report') {
+      const offset=e.slaOffset??0;
+      if(!Number.isSafeInteger(offset) || offset<0) throw Error('Invalid incident clock');
+      reportedOffsets.set(id,offset);
+    }
     if(op==='evidence') {
       const ref=custody.restore(current,e.attachment,requestId,at);
       if(ref.id!==change.evidence || ref.sha256!==e.sha256 || ref.state!=='Accepted')
@@ -91,6 +97,22 @@ export function incidentDesk(shift,readForm,clock,access) {
     rows.set(id,row);
     receipts.set(org+'/'+key,{signature,receipt});
   });
+  async function overview(req,json) {
+    const requestId=randomUUID();
+    const actor=operators.find(p=>p.id===req.headers['x-demo-actor']);
+    if(!actor) return json(403,{requestId,code:'UNAVAILABLE'});
+    if(req.method!=='GET') return json(405,{requestId,code:'METHOD_UNAVAILABLE'});
+    const {org,site,id}=actor;
+    await access.sla.syncSite(site-1);
+    const open=outstanding(org,site-1).reverse();
+    const obligations=access.sla.openAt(org,site-1);
+    const count=state=>open.filter(r=>r.state===state).length;
+    const awaiting=open.filter(r=>r.state.startsWith('Resolved')).length;
+    const urgent=open.filter(r=>['Critical','High'].includes(r.priority) && !r.state.startsWith('Resolved')).length;
+    return json(200,{requestId,actor:id,shiftId,org,site,siteName:name(actor),
+      active:open.length-awaiting,awaiting,urgent,untriaged:count('New'),
+      cases:open.slice(0,5),obligations:obligations.slice(0,5),total:obligations.length});
+  }
   async function handle(req,json) {
     const requestId=randomUUID();
     const fail=(status,code)=>json(status,{code,requestId});
@@ -188,9 +210,14 @@ export function incidentDesk(shift,readForm,clock,access) {
       evidence:row.evidence?.id,alert:row.alert,witnessed:b.witnessed};
     const receipt={id:row.id,commandId:key,version:row.version,actor:actor.id,requestId,at};
     if(store) {
+      // Settle any deadline reached before a triage. Journal the report's
+      // simulated offset so earlier patrol jumps cannot age a brand-new case.
+      if(op==='triage') await access.sla?.syncSite(site-1);
+      const slaOffset=op==='report'?access.sla?.offsetAt(org,site-1):undefined;
       const ok=await store.save(org,{kind:'incident',location:site,key,actor:actor.id,requestId,at,receipt,
-        signature,category:row.category,change:event,emergency,attachment,sha256:row.evidence?.sha256});
+        signature,slaOffset,category:row.category,change:event,emergency,attachment,sha256:row.evidence?.sha256});
       if(!ok) return fail(409,'DEMO_FULL');
+      if(op==='report' || op==='triage') await access.sla?.syncSite(site-1);
     } else {
       row.history=[...row.history,event];
       rows.set(row.id,row);
@@ -200,5 +227,9 @@ export function incidentDesk(shift,readForm,clock,access) {
   }
   const analyticsCases=org=>[...rows.values()].filter(r=>r.org===org)
     .map(({id,site,loggedAt,version})=>({id,site,loggedAt,version}));
-  return {handle,outstanding,custody,investigations,analyticsCases};
+  // Only these fields belong in a rule simulation. Notes and evidence stay in the desk.
+  const slaSources=(org,index)=>[...rows.values()].filter(r=>r.org===org && r.site===index+1)
+    .map(r=>({id:r.id,name:r.category,state:r.state,revision:r.version,
+      sourceAt:Date.parse(r.loggedAt)+reportedOffsets.get(r.id),outstanding:r.state==='New'}));
+  return {handle,overview,outstanding,custody,investigations,analyticsCases,slaSources};
 }
