@@ -1,4 +1,4 @@
-// SEC-005. Disposable companies shared with the internal analytics and subscription previews.
+// SEC-005. Synthetic companies shared with the internal analytics and subscription previews.
 import {randomUUID} from 'node:crypto';
 import {isFeatureEnabled} from '../src/platform/settings/feature-flags.ts';
 
@@ -27,7 +27,18 @@ function flags(g) {
     dispatch:enabled('dispatch'),externalMessaging:enabled('externalMessaging')};
 }
 
-export function settingsPreview(shift,readForm,planFor,groups=settingsExample()) {
+export function settingsPreview(shift,readForm,planFor,groups=settingsExample(),storage) {
+  const writers=new Map();
+  function publish(g,{key,payload,receipt}) {
+    if(receipt.org!==g.org || receipt.version!==g.version+1 ||
+       !fields.every(k=>receipt.before[k]===g.values[k])) throw Error('Invalid settings history');
+    g.log.push(receipt);
+    g.commands.set(key,{payload,receipt});
+    g.version=receipt.version;
+    g.values=receipt.after;
+  }
+  if(storage) for(const g of groups)
+    writers.set(g,storage.open(g.org,'company',change=>publish(g,change),'settings'));
   shift.settingsActors=groups.flatMap(g=>g.actors.map(({id,label,org})=>({id,label,org})));
   function reportScope(scope) {
     const g=groups.find(entry=>entry.analyticsId===scope?.org);
@@ -57,26 +68,31 @@ export function settingsPreview(shift,readForm,planFor,groups=settingsExample())
     if (!exact(b,['org','shiftId','version','values']) || !Number.isSafeInteger(b.version) ||
         typeof key!=='string' || !uuid.test(key) || !exact(b.values,fields)) return invalid();
     if (b.org!==g.org) return denied();
-    if (b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     const {heading,target,notices,csv,limit}=b.values;
     if (typeof heading!=='string' || heading!==heading.trim() || !heading || heading.length>48 ||
         /[\p{Cc}\p{Cf}\p{Cs}<>]/u.test(heading) || !bounded(target,100) ||
         typeof notices!=='boolean' || typeof csv!=='boolean') return invalid();
     if (!bounded(limit,2000)) return fail(400,'LIMIT');
     const after={heading,target,notices,csv,limit};
-    const command=id+'/'+key,payload=JSON.stringify([b.version,after]);
+    const command=key.toLowerCase(),payload=JSON.stringify([id,b.shiftId,b.version,after]);
     const previous=g.commands.get(command);
-    if (previous) return previous.payload===payload?result(previous.receipt,true):fail(409,'KEY_CONFLICT');
+    if (previous) {
+      if(previous.payload!==payload) return fail(409,'KEY_CONFLICT');
+      const {before}=previous.receipt;
+      if(!owner && (before.csv!==csv || before.limit!==limit)) return denied();
+      return result(previous.receipt,true);
+    }
+    if (b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     if (b.version!==g.version) return fail(409,'STALE');
     const before=g.values;
     if (!owner && (csv!==before.csv || limit!==before.limit)) return denied();
     if (fields.every(k=>before[k]===after[k])) return fail(409,'UNCHANGED');
     if (g.log.length>=100) return fail(409,'FULL');
     const receipt={requestId,actor:id,by:actor.label,at:Date.now(),version:g.version+1,org:g.org,before,after};
-    g.log.push(receipt);
-    g.commands.set(command,{payload,receipt});
-    g.version=receipt.version;
-    g.values=after;
+    const change={kind:'settings',at:receipt.at,key:command,payload,receipt};
+    if(storage) {
+      if(!await writers.get(g)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    } else publish(g,change);
     return result(receipt);
   }
   return {handle,reportScope};

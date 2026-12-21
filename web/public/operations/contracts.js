@@ -29,7 +29,7 @@ function state(r,day) {
   return !last?'Uncovered':last.kind==='Termination'?'Terminated':'Expired';
 }
 
-export function mountContracts(root,actors,shiftId,esc,initial,remember,number) {
+export function mountContracts(root,actors,shiftId,esc,initial,remember,number,storageStatus) {
   if(!document.querySelector('#contracts-style')) {
     const link=document.createElement('link');
     link.id='contracts-style';
@@ -168,6 +168,7 @@ export function mountContracts(root,actors,shiftId,esc,initial,remember,number) 
       const data=await res.json();
       if(!active()) return;
       if(!res.ok) {
+        storageStatus?.(root,input?'Unconfirmed':'Unavailable');
         if(['STALE','UNAVAILABLE','SHIFT_CHANGED','CUSTOMER_CHANGED'].includes(data.code)) {model=null;body.replaceChildren();}
         message(errors[data.code]??'Change refused. Refresh and check the schedule.',true);
         return;
@@ -175,6 +176,7 @@ export function mountContracts(root,actors,shiftId,esc,initial,remember,number) 
       if(data.actor!==id || data.org!==actors.find(a=>a.id===id).org || data.shiftId!==shiftId ||
           (input && data.receipt?.revision!==input.revision+1)) throw new Error();
       model=data;
+      storageStatus?.(root,input?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       if(!asOf.value) asOf.value=model.today;
       if(input?.op==='approve') asOf.value=model.receipt.approved.from;
       render();
@@ -182,6 +184,7 @@ export function mountContracts(root,actors,shiftId,esc,initial,remember,number) 
     } catch {
       if(!active()) return;
       model=null;body.replaceChildren();
+      storageStatus?.(root,input?'Unconfirmed':'Unavailable');
       message(input?'Save unconfirmed. Refresh and check review history.':'Contracts unavailable. Try Refresh.',true);
     } finally {
       if(active()) {

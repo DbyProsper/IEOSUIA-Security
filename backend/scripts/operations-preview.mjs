@@ -442,9 +442,9 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     shift.siteLeaveDemo?staffGroups:undefined,storage);
   const portal = portalExample();
   const directory = customerExample();
-  const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory);
+  const customers = customersPreview(shift,readForm,drillClock,portal.contracts,directory,storage);
   const register = contractRegister(shift,portal,directory);
-  const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register);
+  const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register,storage);
   const postRows=postRegister(register);
   const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
   const reservations = new Map();
@@ -461,7 +461,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts,billingData,storage);
   const accounts = subscriptionExample();
   const subscriptions = subscriptionsPreview(shift,readForm,drillClock,accounts,storage);
-  const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()));
+  const settings = settingsPreview(shift,readForm,org=>subscriptionSummary(accounts,org,drillClock()),undefined,storage);
   const atlas=mapsExample(shift.sites,drillClock());
   const maps = mapsPreview(shift,readForm,drillClock,atlas,storage);
   const zones=zonesPreview(shift,readForm,drillClock,register,managers,atlas);
@@ -492,7 +492,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const credentials=qrExample(shift,drillClock);
   if(storage) await restoreQr(credentials,storage,drillClock);
   const qr = qrPreview(shift,readForm,drillClock,credentials);
-  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol);
+  const sla = slaPreview(shift,readForm,drillClock,undefined,alerts.patrol,storage);
   function advance(patrol,checkpoint,scanId) {
     sla.evaluate(patrol.site);
     routes.record(patrol,checkpoint,scanId);
@@ -515,7 +515,6 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     path:registerStore,postRows,staffing,staffGroups
   });
   const communications=legacyCommunications || siteCommunications(shift,readForm,drillClock,sosJournal);
-  storage?.validateBindings();
   if(shift.incidentDemo) access.desk=incidentDesk(shift,readForm,drillClock,access);
   const archive=shift.siteAnalyticsDemo?null:operationsArchive(portal);
   const actors=archive?.actors??reportActors();
@@ -524,7 +523,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     actors,staffing,schedule,attendance,scans,desk:access.desk,profiles:shift.deskProfiles,clock:drillClock
   });
   const analytics=analyticsPreview(actor=>settings.reportScope(reportScope(actor)),storage?.analytics);
-  const readiness = readinessPreview(shift,readForm);
+  const readiness = readinessPreview(shift,readForm,undefined,storage);
+  storage?.validateBindings();
   const server = createServer(async (request, response) => {
     const authority = '127.0.0.1:' + server.address().port;
     response.setHeader('Cache-Control', 'no-store');
@@ -562,12 +562,12 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/offline-sync') return runRegister(()=>offline(request,json));
     if (request.url === api+'/devices') return runRegister(()=>devices(request,json));
     if (request.url === api+'/location-policy') return runRegister(()=>privacy(request,json));
-    if (request.url === api+'/automation-rules') return sla.handle(request,json);
-    if (request.url === api+'/readiness') return readiness(request,json);
+    if (request.url === api+'/automation-rules') return runRegister(()=>sla.handle(request,json));
+    if (request.url === api+'/readiness') return runRegister(()=>readiness(request,json));
     if (request.url === api+'/settings') return runRegister(()=>settings.handle(request,json));
-    if (request.url === api+'/customers') return customers(request,json);
-    if (request.url === api+'/contracts') return contracts(request,json);
-    if (request.url === api+'/posts') return posts(request,json);
+    if (request.url === api+'/customers') return runRegister(()=>customers(request,json));
+    if (request.url === api+'/contracts') return runRegister(()=>contracts(request,json));
+    if (request.url === api+'/posts') return runRegister(()=>posts(request,json));
     if (request.url === api+'/patrol-routes') return routes.handle(request,json);
     if (request.url === api+'/staffing') return staffing.handle(request,json);
     if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
@@ -738,7 +738,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

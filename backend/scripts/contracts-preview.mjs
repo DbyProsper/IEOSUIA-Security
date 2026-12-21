@@ -35,8 +35,11 @@ export function contractRegister(shift,portal,directory) {
   const {contracts}=portal;
   const records=contracts.map(c=>{
     const org=c.org===1?'A':'B';
-    const customer=directory.find(g=>g.org===org).rows.find(row=>row.client===c.client);
-    const snapshot={name:customer.name,reference:customer.reference};
+    const group=directory.find(g=>g.org===org);
+    const customer=group.rows.find(row=>row.client===c.client);
+    // The first edit preserves the name that was on the original fixture terms.
+    const initial=group.history.find(h=>h.customerId===customer.id && h.op==='update')?.before??customer;
+    const snapshot={name:initial.name,reference:initial.reference};
     c.versions=c.versions.map(v=>({...v,until:c.until,customer:snapshot,kind:v.version===1?'New':'Amendment'}));
     return {org,site:c.site,name:c.name,number:c.number,customerId:customer.id,contract:c};
   });
@@ -46,14 +49,39 @@ export function contractRegister(shift,portal,directory) {
   return records;
 }
 
-export function contractsPreview(shift,readForm,clock,portal,directory,records=contractRegister(shift,portal,directory)) {
+export function contractsPreview(shift,readForm,clock,portal,directory,records=contractRegister(shift,portal,directory),storage) {
   const {contracts}=portal;
   const clients=['client-a','client-b'];
   shift.contractActors=[...shift.customerActors,...clients.map(id=>{
     const org=id.at(-1).toUpperCase();
     return {id,org,label:'Client · '+org};
   })];
-  const commands=new Map();
+  const commands=new Map(),writers=new Map();
+  function publish(org,{key,fingerprint,receipt,created}) {
+    const r=records.find(x=>x.org===org && x.number===receipt.number);
+    if(!r || receipt.org!==org || receipt.revision!==r.revision+1)
+      throw Error('Invalid contract history');
+    if(created) {
+      if(r.contract || created.org!==ids[org] || created.site!==r.site ||
+          created.number!==r.number || !directory.find(g=>g.org===org).rows.some(c=>c.id===created.customerId))
+        throw Error('Invalid contract link');
+      r.customerId=created.customerId;
+      r.contract={...created,versions:[]};
+      contracts.push(r.contract);
+    }
+    if(receipt.approved) {
+      if(receipt.approved.version!==(r.contract.versions.at(-1)?.version??0)+1)
+        throw Error('Invalid terms version');
+      r.contract.versions.push(receipt.approved);
+      r.contract.until=receipt.approved.until;
+    }
+    r.draft=receipt.after;
+    r.revision=receipt.revision;
+    r.history.push(receipt);
+    commands.set(org+'/'+key,{fingerprint,receipt});
+  }
+  if(storage) for(const {org} of directory)
+    writers.set(org,storage.open(org,'company',change=>publish(org,change),'contracts'));
   function resolve(id) {
     if(clients.includes(id)) {
       const grant=portal.actors.get(id);
@@ -116,12 +144,13 @@ export function contractsPreview(shift,readForm,clock,portal,directory,records=c
     if(b.org!==org || !(role==='account_manager'?managerOps:adminOps).includes(op)) return deny();
     const r=records.find(x=>x.number===b.number && visible(x));
     if(!r) return deny();
-    if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     if(op==='save'?!exact(values,fields):values!==null) return invalid();
-    const command=[org,id,key].join('/');
-    const fingerprint=JSON.stringify([r.number,op,b.revision,values && fields.map(k=>values[k])]);
+    const command=org+'/'+key.toLowerCase();
+    const fingerprint=JSON.stringify([id,b.shiftId,r.number,op,b.revision,values && fields.map(k=>values[k])]);
     const prev=commands.get(command);
-    if(prev) return prev.fingerprint===fingerprint?result(prev.receipt,true):fail(409,'KEY_CONFLICT');
+    if(prev?.fingerprint===fingerprint) return result(prev.receipt,true);
+    if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
+    if(prev) return fail(409,'KEY_CONFLICT');
     if(b.revision!==r.revision) return fail(409,'STALE');
     if(r.archived) return fail(409,'SITE_ARCHIVED');
     if(r.history.length>=100) return fail(409,'FULL');
@@ -140,7 +169,7 @@ export function contractsPreview(shift,readForm,clock,portal,directory,records=c
       if(contracts.some(other=>other!==c && other.org===ids[org] && other.site===r.site &&
           other.state==='approved' && other.from<=terms.until && terms.from<=other.until)) return fail(409,'OVERLAP');
     }
-    let after=null,approved=null;
+    let after=null,approved=null,created=null;
     if(op==='save') after={state:'Draft',terms,author:id,customerVersion:owner.version,
       customer:{name:owner.name,reference:owner.reference}};
     if(op==='submit') after={...before,state:'Review',submittedBy:id};
@@ -150,18 +179,15 @@ export function contractsPreview(shift,readForm,clock,portal,directory,records=c
       const {customerId,...values}=terms;
       approved={...values,version:(c?.versions.at(-1)?.version??0)+1,customer:before.customer};
       if(!c) {
-        r.customerId=customerId;
-        r.contract={org:ids[org],customerId,client:owner.client??customerId,site:r.site,number:r.number,
-          name:r.name,from:terms.from,state:'approved',versions:[],grants:[]};
-        contracts.push(r.contract);
+        created={org:ids[org],customerId,client:owner.client??customerId,site:r.site,number:r.number,
+          name:r.name,from:terms.from,state:'approved',grants:[]};
       }
-      r.contract.versions.push(approved);
-      r.contract.until=approved.until;
     }
-    r.draft=after;
-    const receipt={org,number:r.number,revision:++r.revision,requestId,op,at:now,actor:id,by:actor.label,before,after,approved};
-    r.history.push(receipt);
-    commands.set(command,{fingerprint,receipt});
+    const receipt={org,number:r.number,revision:r.revision+1,requestId,op,at:now,actor:id,by:actor.label,before,after,approved};
+    const change={kind:'terms',key:key.toLowerCase(),at:now,fingerprint,receipt,created};
+    if(storage) {
+      if(!await writers.get(org)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    } else publish(org,change);
     return result(receipt);
   };
 }

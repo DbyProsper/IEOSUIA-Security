@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import mariadb from 'mariadb';
+import {customerExample} from './customers-preview.mjs';
 import {streamCount} from './mariadb-streams.mjs';
 
 const limit=4*1024*1024;
@@ -109,9 +110,10 @@ export async function openJournal(mode,password) {
       }
     }
     await checkHeads();
-    for(const s of streams.values()) if(['vehicle','maps','offline'].includes(s.module) && !s.version) {
+    for(const s of streams.values()) if(['vehicle','maps','offline','customers'].includes(s.module) && !s.version) {
       requireValid(await append(s,{kind:'seed',at:new Date().toISOString(),key:randomUUID(),
-        actor:'fixture',requestId:randomUUID()},e=>s.events.push(e)));
+        actor:'fixture',requestId:randomUUID(),
+        rows:s.module==='customers'?customerExample().find(g=>g.org===s.org).rows:undefined},e=>s.events.push(e)));
     }
   } catch(error) {
     await db.end();

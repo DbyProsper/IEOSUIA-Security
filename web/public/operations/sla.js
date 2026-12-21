@@ -20,7 +20,7 @@ const choices=(values,current)=>Object.entries(values).map(([key,label])=>
   `<option value="${key}" ${String(current)===key?'selected':''}>${label}</option>`).join('');
 const minutes=(values,current)=>choices(Object.fromEntries(values.map(n=>[n,n+' minutes'])),current);
 
-export function mountSla(root,actors,shiftId,sites,esc) {
+export function mountSla(root,actors,shiftId,sites,esc,storageStatus) {
   if (!document.querySelector('#sla-style')) {
     const link=document.createElement('link');
     link.id='sla-style';
@@ -31,6 +31,7 @@ export function mountSla(root,actors,shiftId,sites,esc) {
   root.innerHTML=`<div class="sl-row sl-tools"><label>Demo profile<select id="sl-actor">
     ${actors.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
     ${button('refresh','Refresh')}<p>Local simulation · No calls, messages or dispatch</p></div>
+    ${storageStatus?'<p class="sl-note">Rules and receipts are saved. On-call duty and cases reset with each shift. Run a new simulation before reviewing an earlier draft.</p>':''}
     <p role="status" tabindex="-1"></p><div id="sl-body"></div>`;
   const $=s=>root.querySelector(s);
   const profile=$('#sl-actor'),body=$('#sl-body'),status=$('[role=status]');
@@ -66,6 +67,7 @@ export function mountSla(root,actors,shiftId,sites,esc) {
       <li><b>Review the result</b><p>Check the owner, deadline and expected action.</p></li>
       <li><b>Activate in this demo</b><p>Escalations appear in the inbox below. Only the assigned operator can acknowledge them.</p></li></ol></section>`;
     const rows=r.dryRun.rows,blocked=!r.dryRun.available||!owner(r.owner)?.enabled;
+    const stale=storageStatus && r.dryRun.shiftId!==state.shiftId;
     const replacing=r.replaces!==null;
     const changes=r.changes??[];
     return `<section>${heading}<h3>${names[r.trigger]} · v${r.revision}</h3>
@@ -79,7 +81,8 @@ export function mountSla(root,actors,shiftId,sites,esc) {
       ${blocked?`<p class="sl-warn">${!r.dryRun.available?'This test used an off-call owner. Run a new dry test with an on-call owner.':'Owner unavailable. Check on-call coverage below.'}</p>`:''}
       ${r.state==='active'?'<p class="sl-note">This snapshot records the dry run. See the current cases below.</p>':
         `<p class="sl-note">${replacing?'Replaces active v'+r.replaces+' for new sources. ':''}Changes in the builder need a new dry test.</p>
-        ${blocked||changes.length?'':r.state==='draft'?button('review','Mark reviewed','',true):
+        ${stale?'<p class="sl-warn">Previous shift. Run a new dry test before review.</p>':''}
+        ${blocked||stale||changes.length?'':r.state==='draft'?button('review','Mark reviewed','',true):
           button('activate',replacing?'Replace v'+r.replaces+' with v'+r.revision:'Activate rule','',true)}`}
       <details><summary>Dry-run receipt</summary>${esc(r.dryRun.requestId)}</details></section>`;
   }
@@ -175,6 +178,8 @@ export function mountSla(root,actors,shiftId,sites,esc) {
       let message='';
       try {
         state=await load(opts);
+        if(post && !state.receipt?.requestId) throw Error('NO_RECEIPT');
+        storageStatus?.(root,post?(state.replay?'Recovered':'Saved'):'local demo',state.receipt?.requestId);
         if (op==='simulate') drafts.delete(trigger);
         if (post) message={simulate:'Dry run saved. Review the predicted outcomes.',review:'Review recorded. The version is ready to activate.',
           activate:'Rule activated. Check the escalation inbox.',duty:'On-call coverage updated.',advance:'Demo clock advanced.',
@@ -183,6 +188,7 @@ export function mountSla(root,actors,shiftId,sites,esc) {
       } catch(err) {
         if (!post || life.signal.aborted) throw err;
         state=await load({headers,signal:life.signal});
+        storageStatus?.(root,'Unconfirmed');
         status.className='sl-warn';
         message=errors[err.message]??'Outcome unconfirmed. Check activity before retrying.';
       }
@@ -201,6 +207,7 @@ export function mountSla(root,actors,shiftId,sites,esc) {
       body.replaceChildren();
       status.className='sl-warn';
       status.textContent=errors[err.message]??'SLA rules unavailable. Refresh to check the latest activity.';
+      storageStatus?.(root,post?'Unconfirmed':'Unavailable');
     } finally {
       profile.disabled=false;
       body.inert=false;

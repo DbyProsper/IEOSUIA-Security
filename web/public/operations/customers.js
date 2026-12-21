@@ -9,7 +9,7 @@ const errors={DUPLICATE:'This reference is already in use. Choose another refere
 const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
   hour:'2-digit',minute:'2-digit',second:'2-digit'});
 
-export function mountCustomers(root,actors,shiftId,esc,initial,remember) {
+export function mountCustomers(root,actors,shiftId,esc,initial,remember,storageStatus) {
   if(!document.querySelector('#customers-style')) {
     const link=document.createElement('link');
     link.id='customers-style';
@@ -22,7 +22,7 @@ export function mountCustomers(root,actors,shiftId,esc,initial,remember) {
   const badge=value=>`<span class="crm-tag" data-tone="${esc(value)}">${esc(value)}</span>`;
   root.innerHTML=`<div class="crm-bar"><label>Demo profile<select id="crm-profile">
     ${actors.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
-    <button id="crm-refresh">Refresh</button><small>Fictional records only · Resets on restart</small>
+    <button id="crm-refresh">Refresh</button><small>Fictional records only · ${storageStatus?'Saved by company':'Resets on restart'}</small>
     <button class="crm-primary" id="crm-new" disabled>+ New customer</button></div>
     <p role="status" tabindex="-1"></p><div id="crm-body"></div>`;
   const profile=$('#crm-profile'),refresh=$('#crm-refresh'),body=$('#crm-body'),status=$('[role=status]'),add=$('#crm-new');
@@ -142,6 +142,7 @@ export function mountCustomers(root,actors,shiftId,esc,initial,remember) {
       const data=await res.json();
       if(!active()) return;
       if(!res.ok) {
+        storageStatus?.(root,input?'Unconfirmed':'Unavailable');
         if(['UNAVAILABLE','SHIFT_CHANGED','STALE','LOCKED'].includes(data.code)) {model=null;body.replaceChildren();}
         message(errors[data.code]??'Request refused. Refresh the directory.',true);
         return;
@@ -149,12 +150,14 @@ export function mountCustomers(root,actors,shiftId,esc,initial,remember) {
       if(data.actor!==id || data.org!==actors.find(a=>a.id===id).org || data.shiftId!==shiftId ||
         (input && data.receipt?.version!==input.version+1)) throw new Error();
       model=data;
+      storageStatus?.(root,input?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       if(input) {selected=data.receipt.customerId;filter='All contacts';search='';}
       render();
       message(input?actions[input.op]+' · '+model.customers.find(c=>c.id===selected).name+' · v'+data.receipt.version:'');
     } catch {
       if(!active()) return;
       model=null;body.replaceChildren();
+      storageStatus?.(root,input?'Unconfirmed':'Unavailable');
       message(input?'Save unconfirmed. Refresh and check change history.':'Directory unavailable. Try Refresh.',true);
     } finally {
       if(active()) {body.inert=profile.disabled=refresh.disabled=false;add.disabled=!model;}

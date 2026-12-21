@@ -1981,7 +1981,7 @@ async function renderContracts() {
     const {mountContracts}=await import('./contracts.js');
     const number=location.hash.split('/')[1];
     if(root.isConnected) unmountContracts=mountContracts(root,contractActors,shiftId,escapeText,
-      number?customerProfile:contractProfile,id=>{contractProfile=id;},number);
+      number?customerProfile:contractProfile,id=>{contractProfile=id;},number,databaseRegisters?.includes('contracts')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Contracts unavailable. Reload the preview.</p>';
   }
@@ -1994,7 +1994,7 @@ async function renderCustomers() {
     if (!customerActors) throw new Error();
     const {mountCustomers}=await import('./customers.js');
     if(root.isConnected) unmountCustomers=mountCustomers(root,customerActors,shiftId,escapeText,
-      customerProfile,id=>{customerProfile=id;});
+      customerProfile,id=>{customerProfile=id;},databaseRegisters?.includes('customers')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Customers unavailable. Reload the preview.</p>';
   }
@@ -2007,7 +2007,7 @@ async function renderSettings() {
     if (!settingsActors) throw new Error();
     const {mountSettings}=await import('./settings.js');
     if (root.isConnected) unmountSettings=mountSettings(root,settingsActors,shiftId,escapeText,
-      settingsProfile,id=>{settingsProfile=id;});
+      settingsProfile,id=>{settingsProfile=id;},databaseRegisters?.includes('settings')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Settings unavailable. Reload the preview.</p>';
   }
@@ -2019,7 +2019,7 @@ async function renderReadiness() {
   try {
     if (!readinessActors) throw new Error();
     const {mountReadiness}=await import('./readiness.js');
-    if (root.isConnected) unmountReadiness=mountReadiness(root,readinessActors,shiftId,escapeText);
+    if (root.isConnected) unmountReadiness=mountReadiness(root,readinessActors,shiftId,escapeText,databaseRegisters?.includes('readiness')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Readiness unavailable. Reload the local preview.</p>';
   }
@@ -2031,7 +2031,7 @@ async function renderSla() {
   try {
     if (!slaActors) throw new Error();
     const {mountSla}=await import('./sla.js');
-    if (root.isConnected) unmountSla=mountSla(root,slaActors,shiftId,sites,escapeText);
+    if (root.isConnected) unmountSla=mountSla(root,slaActors,shiftId,sites,escapeText,databaseRegisters?.includes('sla')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">SLA rules unavailable. Reload the local preview.</p>';
   }

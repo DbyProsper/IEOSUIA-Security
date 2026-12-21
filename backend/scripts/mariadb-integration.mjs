@@ -337,6 +337,103 @@ try {
     const logs=await db.query("SELECT payload FROM preview_events WHERE module_id='privacy'");
     assert(!logs.some(e=>e.payload.includes(sample) || /"records":|"report":|"accuracyMeters":/.test(e.payload)));
   });
+  await check('SEC-049 original dry run survives a new shift without reusing stale approval',async()=>{
+    const rules=(options,actor='sla-B-0')=>request(api+'/automation-rules',actor,options);
+    const g=await rules(),key=randomUUID();
+    const body={op:'simulate',trigger:'incident',minutes:10,cooldown:15,override:'manager',
+      owner:'sla-B-1',shiftId,version:g.version,site:g.site};
+    await rules({body:{...body,owner:'sla-A-1'},expected:403});
+    const saved=await rules({body,key});
+    await restart();
+    const replay=await rules({body,key});
+    assert(replay.replay);
+    assert.deepEqual(replay.receipt,saved.receipt);
+    const rule=replay.rules.at(-1);
+    assert.deepEqual(rule.dryRun,saved.rules.at(-1).dryRun);
+    assert(!(await rules({},'sla-A-0')).rules.some(r=>r.dryRun.requestId===rule.dryRun.requestId));
+    await rules({body:{op:'review',trigger:'incident',revision:rule.revision,version:replay.version,
+      shiftId,site:g.site},expected:409});
+  });
+  await check('SEC-050 failed restore evidence survives restart with release held',async()=>{
+    const drill=(options,org='B')=>request(api+'/readiness','readiness-'+org+'-engineering',options);
+    const g=await drill(),key=randomUUID(),body={op:'run',site:g.site,version:g.version,shiftId,scenario:'damaged'};
+    const saved=await drill({body,key});
+    const run=saved.runs.at(-1);
+    assert.equal(run.state,'failed');
+    assert(run.checks.some(c=>c.id==='restore' && !c.ok));
+    await restart();
+    const replay=await drill({body,key});
+    assert(replay.replay);
+    assert.equal(replay.release,'HOLD');
+    assert.deepEqual(replay.runs.at(-1),run);
+    assert(!(await drill({},'A')).runs.some(r=>r.id===run.id));
+    await drill({body:{...body,scenario:'standard'},key,expected:409});
+  });
+  await check('SEC-005 settings, audit and safe flags persist only for the selected company',async()=>{
+    const settings=(opts,actor='settings-B-company_owner')=>request(api+'/settings',actor,opts);
+    const g=await settings(),key=randomUUID(),other=await settings({},'settings-A-company_admin');
+    const body={shiftId,org:'B',version:g.version,values:{...g.values,notices:!g.values.notices}};
+    await settings({body:{...body,values:{...body.values,csv:!body.values.csv}},expected:403},'settings-B-company_admin');
+    const saved=await settings({body,key});
+    await restart();
+    const replay=await settings({body,key});
+    assert(replay.replay);
+    assert.deepEqual(replay.history[0],saved.receipt);
+    assert.deepEqual(replay.values,body.values);
+    assert.equal(replay.flags.notices,body.values.notices);
+    for(const f of ['tracking','dispatch','externalMessaging']) assert.equal(replay.flags[f],false);
+    assert.deepEqual((await settings({},'settings-A-company_admin')).values,other.values);
+    await settings({body:{...body,shiftId},expected:409});
+  });
+  await check('SEC-007 contact identity, consent and eligibility survive restart',async()=>{
+    const crm=(opts,org='B')=>request(api+'/customers','crm-'+org+'-account_manager',opts);
+    const row=(await crm()).customers.find(c=>c.reference==='BL-102'),link=row.contacts[0];
+    const key=randomUUID(),body={op:'editContact',org:'B',shiftId,customerId:row.id,version:row.version,
+      values:{name:link.name,contactId:link.id,role:link.role,consent:link.eligible?'Withdrawn':'Granted'}};
+    await crm({body:{...body,org:'A'},expected:403},'A');
+    const saved=await crm({body,key});
+    await request(api+'/customers','crm-B-company_admin',{body,key,expected:409}).then(
+      failure=>assert.equal(failure.code,'STALE'));
+    await restart();
+    const replay=await crm({body,key});
+    assert(replay.replay);
+    assert.deepEqual(replay.history[0],saved.receipt);
+    const updated=replay.customers.find(c=>c.id===row.id).contacts.find(c=>c.id===link.id);
+    assert.equal(updated.eligible,!link.eligible);
+    assert.equal(updated.consent,body.values.consent);
+    assert.equal(updated.version,link.version+1);
+    assert(!(await crm({},'A')).customers.some(c=>c.id===row.id));
+    await crm({body:{...body,shiftId},expected:409});
+  });
+  await check('SEC-008 dated versions, separate approver and customer link survive restart',async()=>{
+    const terms=(opts,actor='crm-B-account_manager')=>request(api+'/contracts',actor,opts);
+    const admin='crm-B-company_admin',g=await terms(),r=g.records.find(item=>item.number==='SVC-204');
+    const last=r.versions.at(-1);
+    const plus=days=>new Date(Date.parse(last.until)+days*86400000).toISOString().slice(0,10);
+    const values={kind:'Renewal',customerId:r.customerId,from:plus(1),until:plus(30),
+      coverage:96,patrols:94,minutes:8,guardRate:14500,patrolRate:26000};
+    const body={org:'B',number:r.number,shiftId,revision:r.revision,op:'save',values};
+    await terms({body:{...body,values:{...values,from:last.until}},expected:409});
+    await terms({body});
+    const submit={...body,op:'submit',values:null,revision:r.revision+1};
+    await terms({body:submit});
+    await restart();
+    const key=randomUUID(),approve={...submit,op:'approve',revision:r.revision+2,shiftId};
+    await terms({body:approve,expected:403});
+    const saved=await terms({body:approve,key},admin);
+    const wrongShift=await terms({body:{...approve,shiftId:randomUUID()},key,expected:409},admin);
+    assert.equal(wrongShift.code,'SHIFT_CHANGED');
+    await restart();
+    const replay=await terms({body:approve,key},admin);
+    assert(replay.replay);
+    const current=replay.records.find(item=>item.number===r.number);
+    assert.deepEqual(current.history[0],saved.receipt);
+    assert.equal(current.customerId,r.customerId);
+    assert.deepEqual(current.versions.slice(0,-1),r.versions);
+    assert.equal(current.versions.at(-1).from,values.from);
+    assert.equal(current.versions.at(-1).minutes,8);
+    assert(!JSON.stringify(await terms({},'client-b')).includes('guardRate'));
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -346,7 +443,9 @@ try {
     await db.query('KILL CONNECTION '+id);
     await fleet(null,undefined,503);
     for(const [route,actor] of [['billing-integration','owner-B'],['subscriptions','owner-B'],
-      ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B']])
+      ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
+      ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
+      ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

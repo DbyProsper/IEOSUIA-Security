@@ -8,10 +8,10 @@ const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'
 const errors={STALE:'Settings changed in another tab. Refresh to load the latest version before editing.',
   SHIFT_CHANGED:'The preview restarted. Reload this page.',UNAVAILABLE:'Settings unavailable for this profile.',
   LIMIT:'Choose a row limit from 1 to 2,000.',INVALID_SETTINGS:'Check the heading and numeric limits.',
-  FULL:'This demo company has reached 100 changes. Restart the preview to reset it.',
+  FULL:'This demo company has reached 100 changes.',
   UNCHANGED:'No changes to save.',KEY_CONFLICT:'This request was already used. Refresh and review the history.'};
 
-export function mountSettings(root,actors,shiftId,esc,initial,remember) {
+export function mountSettings(root,actors,shiftId,esc,initial,remember,storageStatus) {
   if (!document.querySelector('#settings-style')) {
     const link=document.createElement('link');
     link.id='settings-style';
@@ -22,7 +22,7 @@ export function mountSettings(root,actors,shiftId,esc,initial,remember) {
   const $=q=>root.querySelector(q);
   root.innerHTML=`<div class="cs-tools"><label>Demo profile<select id="cs-actor">${actors.map(a=>
     `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
-    <button id="cs-refresh">Refresh</button><small>Local preview · Changes reset on restart</small></div>
+    <button id="cs-refresh">Refresh</button><small>Local preview · ${storageStatus?'Changes saved by company':'Changes reset on restart'}</small></div>
     <p tabindex="-1" role="status"></p><div id="cs-body"></div>`;
   const actor=$('#cs-actor'),body=$('#cs-body'),refresh=$('#cs-refresh'),status=$('[role=status]');
   if (actors.some(a=>a.id===initial)) actor.value=initial;
@@ -105,6 +105,7 @@ export function mountSettings(root,actors,shiftId,esc,initial,remember) {
       const model=await res.json();
       if (!active()) return;
       if (!res.ok) {
+        storageStatus?.(root,input?'Unconfirmed':'Unavailable');
         if (['STALE','SHIFT_CHANGED','UNAVAILABLE'].includes(model.code)) body.replaceChildren();
         message(errors[model.code]??'Request refused. Refresh the preview.',true);
         return;
@@ -112,10 +113,12 @@ export function mountSettings(root,actors,shiftId,esc,initial,remember) {
       if (model.actor!==id || model.org!==profile.org || model.shiftId!==shiftId ||
           (input && model.receipt?.version!==input.version+1)) throw new Error();
       render(model);
+      storageStatus?.(root,input?(model.replay?'Recovered':'Saved'):'local demo',model.receipt?.requestId);
       message(input?'Company '+model.org+' settings saved · Version '+model.version+'.':'');
     } catch {
       if (!active()) return;
       body.replaceChildren();
+      storageStatus?.(root,input?'Unconfirmed':'Unavailable');
       message(input?'Save unconfirmed. Refresh and check change history.':'Unable to read settings. Reload the preview.',true);
     } finally {
       if (active()) actor.disabled=refresh.disabled=body.inert=false;

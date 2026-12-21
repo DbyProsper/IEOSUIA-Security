@@ -37,6 +37,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-046 Site map](http://127.0.0.1:53400/#maps) | Run Reading expires in 5 seconds and reload after expiry | The overlay stays hidden. Try Provider outage to see the cached site |
 | [SEC-047 Offline queue](http://127.0.0.1:53400/#offline) | Queue a clock-in as Guard · A and sync with Lose first receipt | Reload and reconnect in sequence. As Supervisor · A keep the conflict as evidence and refresh |
 | [SEC-048 Location privacy](http://127.0.0.1:53400/#privacy) | Allow a sample as Guard · A, capture it, withdraw and try again | Check the refusal. As Company admin · A advance 24 hours, then check the purge and the audit history |
+| [SEC-049 SLA automation](http://127.0.0.1:53400/#sla) | Run a dry test and note its receipt | Refresh and compare the version. After a restart, run a fresh test before review |
+| [SEC-050 Release readiness](http://127.0.0.1:53400/#readiness) | Run five checks and switch to Operations | Rehearse a step, refresh and check the next step and release hold |
+| [SEC-005 Company settings](http://127.0.0.1:53400/#settings) | Change the report heading as Company owner · A | Check change history, then switch to Company B and compare |
+| [SEC-007 Customers](http://127.0.0.1:53400/#customers) | Edit a fictional contact and save the consent selection | Refresh and compare the contact, eligibility and change history |
+| [SEC-008 Contracts](http://127.0.0.1:53400/#contracts) | Amend SVC-201 as Account manager · A, save and submit | As Company admin · A approve the demo version. Compare the effective dates and acknowledgement targets |
 
 ## Running locally
 
@@ -44,7 +49,7 @@ From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
 
-Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 42. Both databases on DELL have already been upgraded. Keep the existing data directory.
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 52. Both databases on DELL have already been upgraded. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -70,6 +75,14 @@ The original standalone exercises remain separate. SEC-037 and SEC-038 already h
 - SMS and push save consent changes, template approvals, simulated charges, delivery history and queued jobs together. The journal uses a command ID derived from the channel, actor and request key. The outbox resumes pending jobs with their original expiry. Only the mock provider runs.
 - QR saves synthetic exercise IDs, credential transitions, original eight-hour expiries and verification history. The mock issuer signs restored claims again with a fresh in-memory key. Expired credentials need revocation and replacement. This does not preserve external proofs or patrol progress.
 
+## SEC-049, SEC-050, SEC-005, SEC-007 and SEC-008 storage boundaries
+
+- SLA automation retains versioned policies, simulation snapshots and user command receipts. Restart rebuilds obligations from the current shift. On-call changes, timers and the live case inbox remain shift-specific. A draft from a previous shift needs a new dry run.
+- Readiness stores the original five synthetic results, checksum and runbook, review and hold receipts. The release stays on hold. The simulated restore and failover exercises do not certify the database, hosting or production recovery.
+- Settings save the company's preferences and before/after history. Internal Analytics reads the current policy. Restricted flags remain off.
+- The directory stores fictional customer and contact identities, consent, revocations and change history. The actor-scoped client key is stored alongside a separate journal UUID. Eligibility is calculated from current relationships. This screen never sends a message.
+- Contract history reconstructs drafts, submissions, decisions and dated terms in the Operations preview. Select an approved version to view its first day. Existing site fixtures and the standalone client portal use their own demo data. No signature, real contract or charge is created.
+
 ## SEC-044 through SEC-048 storage boundaries
 
 - Billing persists the source quote, approval, simulated provider response, credit and reconciliation. Contract changes keep their existing lifetime. The first lost response can be recovered by looking up its source.
@@ -93,5 +106,17 @@ The first new QR integration assertion incorrectly expected a rejected scan to a
 After the startup clock fix, all 502 script tests passed again. The DELL restart preserved the client report and QR credential IDs. Operations analytics reconciled nine rows and used a new snapshot ID. Rebuilt roster assignments can change the source digest even when the totals match. Historical snapshots remain in MariaDB. The UI only shows the current authorised projection.
 
 For the third batch, Codex tested SEC-044 through SEC-048 in order in the in-app browser, restarting the check application between each initial write and recovery check. Finance recovered and reconciled INV-201-20261215. A browser success left access inactive and a repeated verified callback left the next sequence at 2. An expired overlay stayed hidden. A lost clock-in receipt recovered once, with one item kept as evidence and zero applied. Withdrawal blocked the second sample and advancing the demo clock removed one sample while keeping the refusal. All 502 script tests passed. All 19 database checks passed twice, including loss of the writer connection and verification of sample deletion. An old test tab pointed at the stopped check port and showed connection refused. A fresh tab on port 53400 verified the MariaDB badge and controls on all five screens.
+
+### Fourth batch on 21 December 2026
+
+Codex implemented and tested each checkpoint in order on DELL. Each in-app browser test saved to the isolated check database, restarted the application and verified recovery before work began on the next module.
+
+1. SEC-049 restored the original dry-run receipt. Review against a new shift was rejected. The updated page warns about a previous shift and hides that action.
+2. SEC-050 initially stopped at startup because the binding check ran too soon. After moving it, all five simulated checks passed. Operations resumed at step two with release held.
+3. SEC-005 restored the edited report heading and version 2 history. Company B retained its own heading.
+4. SEC-007 retained the same contact ID, withdrawn consent and change record. Company B only showed its own customer.
+5. SEC-008 restored the original five-minute acknowledgement target through 21 December and the new seven-minute target from 22 December. Codex used both demo profiles to test the workflow. This is a role simulation.
+
+The first regression run passed 504 of 506 tests. Profile key reuse incorrectly masked a duplicate reference and an incorrect shift returned a key conflict. After correcting both and extending the database checks, all 506 script tests and all 24 MariaDB checks passed. The latter include simulated restore failure, exact retries, version boundaries and loss of the writer connection. The main database migration verified 52 streams. All five screens showed MariaDB in the main workspace with the original demo records.
 
 The live scoped Project Manager helper was unavailable here. Independent review and original runtime acceptance remain pending. This checkpoint integrates the existing local Node preview. It does not mark the production NestJS modules or source acceptance criteria complete.

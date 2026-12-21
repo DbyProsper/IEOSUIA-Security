@@ -1,4 +1,4 @@
-// SEC-007. In-memory commercial directory for the local operations preview.
+// SEC-007. Synthetic commercial directory for the local operations preview.
 import {randomUUID} from 'node:crypto';
 
 const stages={Lead:['Active'],Active:['Inactive','Archived'],Inactive:['Active','Archived'],Archived:[]};
@@ -45,7 +45,24 @@ export function contactEligible(group,{org,customerId,contactId,version,purpose}
     link.role===purpose && link.consent==='Granted';
 }
 
-export function customersPreview(shift,readForm,clock,contracts,groups=customerExample()) {
+export function customersPreview(shift,readForm,clock,contracts,groups=customerExample(),storage) {
+  const writers=new Map();
+  function publish(g,{kind,key,clientKey=key,rows,next,fingerprint,receipt}) {
+    if(kind==='seed') {
+      g.rows=rows;
+      return;
+    }
+    const index=g.rows.findIndex(row=>row.id===next.id);
+    if(receipt.org!==g.org || receipt.customerId!==next.id ||
+       next.version!==receipt.version || next.version!==(g.rows[index]?.version??0)+1 ||
+       (index===-1)!==(receipt.op==='create')) throw Error('Invalid customer history');
+    if(index===-1) g.rows.push(next);
+    else g.rows[index]=next;
+    g.history.push(receipt);
+    g.commands.set(receipt.actor+'/'+clientKey,{fingerprint,receipt});
+  }
+  if(storage) for(const g of groups)
+    writers.set(g,storage.open(g.org,'company',change=>publish(g,change),'customers'));
   shift.customerActors=groups.flatMap(g=>g.actors.map(({id,label,org})=>({id,label,org})));
   return async function handle(req,json) {
     const requestId=randomUUID();
@@ -75,7 +92,6 @@ export function customersPreview(shift,readForm,clock,contracts,groups=customerE
        typeof b.op!=='string' || !Object.hasOwn(fields,b.op) || !exact(b.values,fields[b.op]) ||
        !Number.isSafeInteger(b.version)) return invalid();
     if(b.org!==org) return deny();
-    if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     const {op,values:v}=b;
     const create=op==='create',editing=op==='editContact' || op==='revoke';
     if(create && (b.customerId!==null || b.version!==0)) return invalid();
@@ -85,10 +101,11 @@ export function customersPreview(shift,readForm,clock,contracts,groups=customerE
     if(op!=='revoke' && !validName(v.name)) return invalid();
     if(create && (typeof v.reference!=='string' || !/^[A-Za-z0-9][A-Za-z0-9-]{1,19}$/.test(v.reference))) return invalid();
     if((op==='editContact'||op==='addContact') && (!roles.includes(v.role)||!states.includes(v.consent))) return invalid();
-    const command=id+'/'+key;
-    const fingerprint=JSON.stringify([op,b.customerId,b.version,...fields[op].map(k=>v[k])]);
+    const clientKey=key.toLowerCase(),command=id+'/'+clientKey;
+    const fingerprint=JSON.stringify([id,b.shiftId,op,b.customerId,b.version,...fields[op].map(k=>v[k])]);
     const prior=commands.get(command);
     if(prior) return prior.fingerprint===fingerprint?result(prior.receipt,true):fail(409,'KEY_CONFLICT');
+    if(b.shiftId!==shift.shiftId) return fail(409,'SHIFT_CHANGED');
     if(!create && row.version!==b.version) return fail(409,'STALE');
     if(row?.stage==='Archived' || link?.revoked) return fail(409,'LOCKED');
     if(history.length>=100 || (create && rows.length>=40) ||
@@ -118,10 +135,11 @@ export function customersPreview(shift,readForm,clock,contracts,groups=customerE
       next.contacts=link?row.contacts.map(c=>c===link?after:c):[...row.contacts,after];
     }
     const receipt={requestId,org,actor:id,by:actor.label,at:clock(),op,customerId:next.id,version:next.version,before,after};
-    if(create) rows.push(next);
-    else rows[rows.indexOf(row)]=next;
-    history.push(receipt);
-    commands.set(command,{fingerprint,receipt});
+    // The database key is company-wide. Preserve the caller's key per profile.
+    const change={kind:'customer',at:receipt.at,key:randomUUID(),clientKey,fingerprint,receipt,next};
+    if(storage) {
+      if(!await writers.get(g)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    } else publish(g,change);
     return result(receipt);
   };
 }

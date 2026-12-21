@@ -13,7 +13,7 @@ const operations={run:'Run checks',step:'Rehearse step',review:'Review evidence'
 const reasons={standard:'Intact backup',damaged:'Damaged backup',forward:'Forward for decision',return:'Changes requested'};
 const errors={REFRESH:'The evidence changed. Check the latest run before continuing.',
   EVIDENCE_CHANGED:'Evidence mismatch. Review is blocked and release remains on hold.',
-  UNAVAILABLE:'This action is unavailable for the current profile.',FULL:'This session has reached 30 runs.',
+  UNAVAILABLE:'This action is unavailable for the current profile.',FULL:'This register has reached 30 runs.',
   SEQUENCE:'Check the next step for the current run.',SHIFT_CHANGED:'The preview restarted. Reload the workspace.'};
 const format=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',
   hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -28,7 +28,7 @@ function ring(run) {
       transform="rotate(${i*72-88} 50 50)" fill="none" stroke-width="7" stroke="${c?c.ok?'#c4ef96':'#ffb38d':'#ffffff38'}"/>`;
   }).join('')}</svg><b>${score(run)}<span> / 5</span></b></div>`;
 }
-export function mountReadiness(root,actors,shiftId,esc) {
+export function mountReadiness(root,actors,shiftId,esc,storageStatus) {
   if (!document.querySelector('#readiness-style')) {
     const link=document.createElement('link');
     link.id='readiness-style';
@@ -108,7 +108,7 @@ export function mountReadiness(root,actors,shiftId,esc) {
       <li>On-call coverage, rollback and incident rehearsal</li>
       <li>Independent acceptance and explicit owner decision</li></ul>
       <small>Deployment is disabled in this preview.</small></section></div></div>
-      <section><h2>Audit evidence index</h2><p>${run?'Newest first · Each run keeps its original results and action receipts.':'No runs yet. Results will appear here for this session.'}</p>
+      <section><h2>Audit evidence index</h2><p>${run?'Newest first · Each run keeps its original results and action receipts.':'No runs yet. Results will appear here.'}</p>
       ${[...data.runs].reverse().map(index).join('')}</section>`;
   }
   function command(action) {
@@ -147,6 +147,7 @@ export function mountReadiness(root,actors,shiftId,esc) {
       let message='';
       try {
         data=await load(opts);
+        if(!life.signal.aborted) storageStatus?.(root,post?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
         if (post) {
           const current=latest();
           scenario='standard';
@@ -159,6 +160,7 @@ export function mountReadiness(root,actors,shiftId,esc) {
       } catch(err) {
         if (!post || life.signal.aborted) throw err;
         data=await load({headers,signal:life.signal});
+        if(!life.signal.aborted) storageStatus?.(root,'Unconfirmed');
         status.className='rd-warning';
         message=errors[err.message]??'Outcome unconfirmed. Check the evidence index before retrying.';
       }
@@ -167,6 +169,7 @@ export function mountReadiness(root,actors,shiftId,esc) {
       status.textContent=message;
     } catch(err) {
       if (life.signal.aborted) return;
+      storageStatus?.(root,post?'Unconfirmed':'Unavailable');
       body.replaceChildren();
       status.className='rd-warning';
       status.textContent=errors[err.message]??'Evidence unavailable. Refresh to retry.';

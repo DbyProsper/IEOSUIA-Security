@@ -30,7 +30,7 @@ function sourceRows(shift,g,trigger,date,created) {
   }));
 }
 
-export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo),onPatrol) {
+export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalationDemo),onPatrol,storage) {
   const commands=shift.escalationDemo?{...fields,...patrolFields}:fields;
   const date=new Date(clock()+120*minute).toISOString().slice(0,10);
   const timers=new Map(),created=new Map();
@@ -68,8 +68,26 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
   }
 
   const patrol=patrolEscalations(shift,owner,record);
+  const writers=new Map(),saving=new Set();
+  // Only policy and command evidence cross shifts. Rebuild obligations against
+  // the new shift after restoring the last active incident and patrol revisions.
+  if(storage) for(const g of groups) {
+    writers.set(g.org,storage.open(g.org,'company',e=>{
+      if(e.kind!=='sla-command' || e.receipt.site!==g.site || e.receipt.org!==g.org ||
+          !g.actors.some(a=>a.id===e.actor) || g.commands.has(e.key)) throw Error('Invalid SLA history');
+      for(const rule of e.rules) {
+        const index=g.rules.findIndex(r=>r.id===rule.id);
+        if(index<0) g.rules.push(rule);
+        else g.rules[index]=rule;
+      }
+      g.commands.set(e.key,{payload:e.payload,receipt:e.receipt});
+      g.audit.push(...e.audit);
+      g.version=Math.max(g.version,e.receipt.version);
+    },'sla'));
+  }
   if(shift.escalationDemo) for(const g of groups) {
     const now=clock();
+    if(active(g,'patrol')) { tick(g,now); continue; }
     const rule={trigger:'patrol',revision:1,id:'patrol v1',state:'active',minutes:5,ackMinutes:5,
       cooldown:5,override:'manager',owner:g.actors[1].id,dedupe:'shift/site/source',replaces:null};
     rule.dryRun={requestId:randomUUID(),by:'Demo fixture',at:now,available:true,rows:forecast(g,rule,now)};
@@ -77,6 +95,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     tick(g,now);
   }
   function tick(g,now) {
+    if(saving.has(g)) return;
     clearTimeout(timers.get(g));
     let next=Infinity;
     for (const trigger of triggers) {
@@ -140,7 +159,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     const form=req.method==='POST'?await readForm(req,1024):null;
     if (form?.error) return fail(form.status,'INVALID_COMMAND');
     const id=req.headers['x-demo-actor'];
-    const g=groups.find(group=>group.actors.some(a=>a.id===id));
+    let g=groups.find(group=>group.actors.some(a=>a.id===id));
     const actor=g?.actors.find(a=>a.id===id);
     if (!actor || !actor.enabled || actor.revoked || actor.org!==g.org || actor.site!==g.site ||
         !['operations_manager','operator'].includes(actor.role)) return deny();
@@ -150,7 +169,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
       requestId,now,version:g.version,receipt,replay,owners:g.actors.filter(a=>owner(g,a.id)),
       rules:g.rules.map(r=>['draft','reviewed'].includes(r.state)?
         {...r,changes:forecastChanges(g,r,now)}:r),cases:g.cases,audit:g.audit.slice(-40).reverse(),
-      patrolHistory:shift.escalationDemo?g.audit.filter(a=>getCase(g,a.target)?.attempts):undefined});
+      patrolHistory:shift.escalationDemo?g.audit.filter(a=>a.shiftId===shift.shiftId && getCase(g,a.target)?.attempts):undefined});
     if (!form) return result();
     const b=form.input,key=req.headers['idempotency-key'];
     if (typeof b?.op!=='string'||!Object.hasOwn(commands,b.op)||typeof key!=='string'||!uuid.test(key)) return invalid();
@@ -160,11 +179,15 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
         !Number.isSafeInteger(b.version) || (keys.includes('trigger')&&!triggers.includes(trigger))) return invalid();
     const operator=['ack','accept','resolve'].includes(op);
     if(b.site!==g.site || (op!=='offer' && actor.role!==(operator?'operator':'operations_manager'))) return deny();
-    if (b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
-    const cmd=[g.org,id,shift.escalationDemo?'':op,key].join('/'),payload=JSON.stringify(keys.map(k=>b[k]));
+    const cmd=storage?key.toLowerCase():[g.org,id,shift.escalationDemo?'':op,key].join('/');
+    const payload=JSON.stringify([id,...keys.map(k=>b[k])]);
+    if (!storage && b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     const prior=g.commands.get(cmd);
     if (prior) return prior.payload===payload?result(prior.receipt,true):conflict('KEY_CONFLICT');
+    if (b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     if (b.version!==g.version) return conflict('REFRESH');
+    const live=g;
+    if(storage) g=structuredClone({...g,commands:null});
     const target=owner(g,b.owner);
     const current=active(g,trigger);
     const item=getCase(g,b.source);
@@ -199,6 +222,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
       case 'activate': {
         const rule=g.rules.find(r=>r.trigger===trigger && r.revision===b.revision);
         if (!rule) return deny();
+        if(storage && rule.dryRun.shiftId!==shift.shiftId) return conflict('SOURCE_CHANGED');
         const reviewing=op==='review';
         if (rule.state!==(reviewing?'draft':'reviewed')) return conflict('RULE_STATE');
         if (!owner(g,rule.owner)?.enabled || !rule.dryRun.available) return conflict('OWNER_DISABLED');
@@ -256,6 +280,22 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
         item.ack=receipt;
         break;
     }
+    if(storage) {
+      if(op==='simulate') g.rules.at(-1).dryRun.shiftId=shift.shiftId;
+      const rules=g.rules.filter((r,i)=>!live.rules[i] || r.state!==live.rules[i].state ||
+        (!live.commands.size && r.id==='patrol v1'));
+      const audit=g.audit.slice(live.audit.length);
+      saving.add(live);
+      let ok;
+      try {
+        ok=await writers.get(g.org)({kind:'sla-command',at:clock(),actor:id,key:cmd,payload,
+          requestId,receipt:{...receipt,actor:id},rules:structuredClone(rules),audit});
+        if(ok) Object.assign(live,{actors:g.actors,cases:g.cases,offset:g.offset,version:g.version});
+      } finally { saving.delete(live); }
+      g=live;
+      tick(g,now);
+      return ok?result({...receipt,actor:id}):fail(503,'STORAGE_UNAVAILABLE');
+    }
     g.commands.set(cmd,{payload,receipt});
     tick(g,now);
     return result(receipt);
@@ -267,7 +307,7 @@ export function slaPreview(shift,readForm,clock,groups=slaExample(shift.escalati
     return g.cases.filter(c=>c.state==='escalated' || (c.attempts && c.state==='acknowledged')).map(c=>({
       id:'SLA-'+c.source,name:(c.kind??'Incident escalation')+' · '+c.name,priority:'High',
       state:c.state+(c.offer?' · transfer pending':''),assignee:owner(g,c.owner)?.label,
-      version:g.audit.findLast(event=>event.target===c.source)?.version
+      version:g.audit.findLast(event=>event.shiftId===shift.shiftId && event.target===c.source)?.version
     }));
   }
   return {handle,intake,evaluate,openAt,dispose:()=>timers.forEach(timer=>clearTimeout(timer))};

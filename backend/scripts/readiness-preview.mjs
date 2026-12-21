@@ -23,7 +23,21 @@ function evidenceMatches({digest,log,completed,state,...evidence}) {
     log.length>0 && log.every(row=>row.runId===evidence.id && row.evidenceDigest===digest);
 }
 
-export function readinessPreview(shift,readForm,groups=readinessExample()) {
+export function readinessPreview(shift,readForm,groups=readinessExample(),storage) {
+  const writers=new Map();
+  function publish(g,{key,payload,receipt,evidence}) {
+    if(evidence) g.runs.push({...evidence,log:[],completed:0});
+    const run=g.runs.at(-1);
+    if(run.id!==receipt.runId || receipt.version!==g.version+1 || run.org!==g.org ||
+       run.site!==g.site || receipt.evidenceDigest!==run.digest) throw Error('Invalid readiness receipt');
+    if(receipt.op==='step') run.completed++;
+    run.log.push(receipt);
+    run.state=receipt.after;
+    g.version=receipt.version;
+    g.commands.set(key,{payload,receipt});
+  }
+  if(storage) for(const g of groups)
+    writers.set(g,storage.open(g.org,'company',change=>publish(g,change),'readiness'));
   shift.readinessActors=groups.flatMap(g=>g.actors.map(({id,role,label,site,org})=>({id,role,label,site,org})));
   return async (req,json)=>{
     const requestId=randomUUID();
@@ -50,10 +64,10 @@ export function readinessPreview(shift,readForm,groups=readinessExample()) {
     if (Object.keys(b).length!==fields.length || !fields.every(k=>Object.hasOwn(b,k)) ||
         !Number.isSafeInteger(b.version)) return invalid();
     if (actor.role!==role || b.site!==g.site) return deny();
-    if (b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
-    const command=[g.org,id,b.op,key].join('/'),payload=JSON.stringify(fields.map(k=>b[k]));
+    const command=key.toLowerCase(),payload=JSON.stringify([id,...fields.map(k=>b[k])]);
     const prior=g.commands.get(command);
     if (prior) return prior.payload===payload?result(prior.receipt,true):conflict('KEY_CONFLICT');
+    if (b.shiftId!==shift.shiftId) return conflict('SHIFT_CHANGED');
     if (g.busy || b.version!==g.version) return conflict('REFRESH');
     let run=g.runs.at(-1);
     if (b.op!=='run' && (!run || b.runId!==run.id)) return deny();
@@ -73,15 +87,15 @@ export function readinessPreview(shift,readForm,groups=readinessExample()) {
         const evidence={id:randomUUID(),number:g.runs.length+1,org:g.org,site:g.site,shiftId:shift.shiftId,
           scenario:b.scenario,at:Date.now(),actor:id,requestId,checks};
         run={...evidence,digest:checksum(JSON.stringify(evidence)),log:[],completed:0};
-        g.runs.push(run);
+
         after=checks.length===5 && checks.every(c=>c.ok===true)?'executed':'failed';
         reason=b.scenario;
         break;
       }
       case 'step':
         if (before!=='executed' || b.step!==run.completed+1 || b.step>steps.length) return conflict('SEQUENCE');
-        reason=steps[run.completed++];
-        after=run.completed===steps.length?'review':'executed';
+        reason=steps[run.completed];
+        after=run.completed+1===steps.length?'review':'executed';
         break;
       case 'review':
         if (before!=='review' || run.actor===id) return conflict('SEQUENCE');
@@ -96,11 +110,13 @@ export function readinessPreview(shift,readForm,groups=readinessExample()) {
         after='held';
         break;
     }
-    const receipt={requestId,version:++g.version,runId:run.id,at:Date.now(),actor:id,by:actor.label,
+    const receipt={requestId,version:g.version+1,runId:run.id,at:Date.now(),actor:id,by:actor.label,
       op:b.op,before,after,reason,evidenceDigest:run.digest};
-    run.log.push(receipt);
-    run.state=after;
-    g.commands.set(command,{payload,receipt});
+    const change={kind:'readiness',key:command,at:receipt.at,payload,receipt,
+      evidence:b.op==='run'?run:undefined};
+    if(storage) {
+      if(!await writers.get(g)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    } else publish(g,change);
     return result(receipt);
   };
 }
