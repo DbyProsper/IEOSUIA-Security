@@ -34,11 +34,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-041 Analytics](http://127.0.0.1:53400/#analytics) | Generate a scoped operations report | Regenerate with the same filters and unchanged sources, compare receipt IDs and export CSV |
 | [SEC-042 SMS and push](http://127.0.0.1:53400/#notifications) | As Operator A, inspect the SMS and push delivery history | Check the single SMS charge and two push attempts. For another simulation choose Lose confirmation after acceptance, reload and recover |
 | [SEC-043 QR credentials](http://127.0.0.1:53400/#qr) | Inspect North perimeter checkpoint 01 as Company admin A | As Guard A, compare the active and revoked samples. After eight hours replace the expired demo credential first |
-| [SEC-044 Client billing](http://127.0.0.1:53400/#billing) | Approve a charge as Company owner · A | As Finance · A choose Lost response, send, reload, look up the receipt and reconcile |
-| [SEC-045 Subscription](http://127.0.0.1:53400/#subscriptions) | Review Core, authorize and open demo checkout, then simulate browser success | Confirm access stays inactive. As Platform admin · A simulate Payment verified, then repeat the callback |
+| [SEC-044 Client billing](http://127.0.0.1:53400/#billing) | Choose a draft such as CHG-202 and approve as Company owner · A | As Finance · A choose Lost response, send, reload, look up the receipt and reconcile |
+| [SEC-045 Subscription](http://127.0.0.1:53400/#subscriptions) | With an inactive company, review Core, authorize and open demo checkout, then simulate browser success | Confirm access stays inactive. As the same company’s Platform admin simulate Payment verified, then repeat the callback |
 | [SEC-046 Site map](http://127.0.0.1:53400/#maps) | Run Reading expires in 5 seconds and reload after expiry | The overlay stays hidden. Try Provider outage to see the cached site |
 | [SEC-047 Offline queue](http://127.0.0.1:53400/#offline) | Queue a clock-in as Guard · A and sync with Lose first receipt | Reload and reconnect in sequence. As Supervisor · A keep the conflict as evidence and refresh |
-| [SEC-048 Location privacy](http://127.0.0.1:53400/#privacy) | Allow a sample as Guard · A, capture it, withdraw and try again | Check the refusal. As Company admin · A advance 24 hours, then check the purge and the audit history |
+| [SEC-048 Location privacy](http://127.0.0.1:53400/#privacy) | Start with an empty company. If duty ended, use Company admin · B to assign the next duty. As Guard · B allow a sample, capture it, withdraw and try again | Check the refusal. With one-day retention, Company admin · B can advance 24 hours to check removal and history. This expires all due samples for that company, including attendance evidence |
 | [SEC-049 SLA automation](http://127.0.0.1:53400/#sla) | Run a dry test and note its receipt | Refresh and compare the version. After a restart, run a fresh test before review |
 | [SEC-050 Release readiness](http://127.0.0.1:53400/#readiness) | Run five checks and switch to Operations | Rehearse a step, refresh and check the next step and release hold |
 | [SEC-005 Company settings](http://127.0.0.1:53400/#settings) | Change the report heading as Company owner · A | Check change history, then switch to Company B and compare |
@@ -161,6 +161,8 @@ The MariaDB workspace now uses the existing company response stream for the five
 
 ## SEC-044 through SEC-048 storage boundaries
 
+- The five registers treat letter case as equivalent for command UUIDs. Existing session, device, role and company checks still apply. The UI distinguishes a write in progress from a saved, recovered or unconfirmed result.
+- Recovery checks the invoice approval lines and provider ledger, reconstructs mock subscription transitions, and recomputes map visibility at the original event time. It also checks offline event classification and the supervisor decision against the recorded action. Privacy recovery compares duty, consent, policy, counts and version changes with the saved audit trail before serving requests. These consistency checks do not authenticate external providers.
 - Billing persists the source quote, approval, simulated provider response, credit and reconciliation. Contract changes keep their existing lifetime. The first lost response can be recovered by looking up its source.
 - Subscriptions persist the checkout intent, terms, accepted callback bodies, sequence and suspension. A new in-memory mock signing key is used on restart. Repeating a simulation signs the stored body again. Only verified provider events grant access.
 - Maps rebuild synthetic packets from scoped scenarios and original timestamps. Freshness still runs while the app is closed. No device coordinates or provider secrets are stored.
@@ -296,3 +298,17 @@ Codex implemented and tested the changes locally on DELL. Each checkpoint used t
 All 523 script tests and 49 isolated MariaDB checks passed. The first run with the new SMS recovery test passed 11 of 12 because the test expected a return value from a callback-based handler. Capturing its response in the callback fixed the test and all 12 passed.
 
 The profiles, recipients, charges and QR credentials are fictional. Codex operated all demo roles. The scoped Project Manager helper was unavailable on DELL. Independent review and original runtime acceptance remain pending.
+
+## SEC-044 through SEC-048 verification on 21 December 2026
+
+Codex implemented and tested the changes locally on DELL. Each checkpoint used the in-app browser on port 53400, a restart of the preview application and fresh sign-in before moving on. MariaDB remained running.
+
+1. **SEC-044** — Northbank Exchange charge CHG-201 remained unverified after the simulated response loss. Finance looked up INV-201-20261215 and reconciled it without sending a second invoice.
+2. **SEC-045** — The Core browser return remained inactive through restart. A simulated invalid signature was rejected. A verified mock callback activated the term. Repeating it and restarting preserved the end time of 20 January 2027 at 20:28:11 SAST.
+3. **SEC-046** — The Northbank five-second reading expired while the app restarted. Demo Atlas hid the overlay. The provider outage showed a cached map and site after reload.
+4. **SEC-047** — Guard A recovered the lost receipt for event 1 on the same browser after restart. The device time stayed at 20:31:18 SAST. Supervisor A retained one conflict as evidence. Reload showed zero applied and zero awaiting review.
+5. **SEC-048** — Westgate Logistics refused samples before permission and after withdrawal. One permitted sample kept its 22 December 20:34:16 SAST expiry through restart. Advancing Company B by 24 hours removed one sample. After another restart, zero remained, both refusals and the purge were visible, and Company A still had its prior attendance sample.
+
+All 528 backend script tests and 49 isolated MariaDB checks passed on the final run. The checks include replay with a case-changed UUID, conflicting payloads, cross-company denials and connection loss. The first billing automation wait expected Ready immediately after approval and timed out. The screen showed Charge approved. Subsequent checks used the visible saved outcome.
+
+Only simulated data, providers and identities were used. Codex operated the test profiles. Independent review, scoped Project Manager verification and original runtime acceptance remain pending. The scoped helper was unavailable on DELL.

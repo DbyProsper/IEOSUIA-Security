@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {checkProof,deviceBlock} from './devices-preview.mjs';
 
@@ -23,6 +24,42 @@ function classify(rows,event,now) {
   if (event.kind==='checkpoint' && rows.some(r=>r.event.kind==='checkpoint')) return 'REPEAT_SCAN';
   if (event.kind==='sos' && rows.some(r=>r.event.kind==='sos')) return 'REPEAT_DRILL';
   return null;
+}
+
+// Check the original synthetic receipt before publishing any recovered queue state.
+export function validateOfflineChange(g,change) {
+  const {actor,kind,command,payload,upload,retry,at,requestId,auditReceipt:r}=change;
+  const member=g.actors.find(a=>a.id===actor);
+  const key=command.split('/').at(-1);
+  if(!member || member.role!==(kind==='sync'?'guard':'supervisor') ||
+     !validId(key) || command!==[g.org,actor,kind,key].join('/') ||
+     !Number.isSafeInteger(at) || !r || r.actor!==actor || r.by!==member.label ||
+     r.site!==g.site || r.device!==g.device || r.org!==g.org ||
+     (!retry && (r.at!==at || r.requestId!==requestId || r.version!==g.version+1)))
+    throw Error('Offline actor or receipt mismatch');
+  if(kind==='sync') {
+    if(!exact(upload,['id','kind','seq','at']) || !validId(upload.id) ||
+       !Number.isSafeInteger(upload.at) || upload.at<0 || upload.at>8640000000000000 ||
+       !kinds.includes(upload.kind) || payload!==fingerprint(upload) || !change.publicKey ||
+       (g.appKey && g.appKey!==change.publicKey)) throw Error('Offline event mismatch');
+    const original=g.rows.find(row=>row.event.id.toLowerCase()===upload.id.toLowerCase());
+    if(retry) {
+      if(!isDeepStrictEqual(original?.event,upload) || !isDeepStrictEqual(original.receipt,r))
+        throw Error('Offline retry mismatch');
+    } else {
+      const reason=classify(g.rows,upload,at);
+      if(original || upload.seq!==g.rows.length+1 || r.seq!==upload.seq || r.target!==upload.id ||
+         r.reason!==reason || r.before!=='QUEUED' || r.after!==(reason?'CONFLICT':'APPLIED'))
+        throw Error('Offline classification mismatch');
+    }
+  } else {
+    const decision=kind==='resolve'?(r.after==='RETAINED'?'retain':'exclude'):null;
+    if(retry || upload || (kind==='resolve' && (r.before!=='CONFLICT' || !['RETAINED','REJECTED'].includes(r.after))) ||
+       (kind==='revoke' && (r.before!==g.state || r.after!=='REVOKED' || r.target)) ||
+       payload!==JSON.stringify([g.version,r.target,decision]) || change.publicKey!==g.appKey)
+      throw Error('Offline decision mismatch');
+  }
+  return [g.org,actor,kind,key.toLowerCase()].join('/');
 }
 
 function deliverySummary(rows) {
@@ -85,7 +122,7 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
       const error=checkProof(groups,g,req,shift.shiftId,b,now);
       if(error) return fail(403,error);
     }
-    const command=[g.org,id,b.op,key].join('/');
+    const command=[g.org,id,b.op,key.toLowerCase()].join('/');
     const payload=guard?fingerprint(e):JSON.stringify([b.version,b.target,b.decision]);
     const prior=g.commands.get(command);
     if (prior) return prior.payload===payload?result(prior.receipt,true):fail(409,'KEY_CONFLICT');
@@ -101,7 +138,7 @@ export function offlinePreview(shift,readForm,clock,groups=offlineExample(clock(
     };
     const audit={...context,requestId,actor:id,by:actor.label,org:g.org,at:now,version:g.version+1};
     if (guard) {
-      const original=g.rows.find(r=>r.event.id===e.id);
+      const original=g.rows.find(r=>r.event.id.toLowerCase()===e.id.toLowerCase());
       if (original) return fingerprint(original.event)===payload?
         remember(original.receipt,true):fail(409,'ID_COLLISION');
       const expected=g.rows.length+1;

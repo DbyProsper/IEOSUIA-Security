@@ -1,3 +1,4 @@
+import {validateOfflineChange} from './offline-preview.mjs';
 import {randomUUID} from 'node:crypto';
 
 // SEC-047 shares the device version with enrollment and the first attendance proof.
@@ -29,6 +30,10 @@ export async function bindHandsets(storage,groups,deviceCommands,staff) {
       const {auditReceipt:receipt,command,payload}=e;
       if(!g || e.previous!==g.version || (receipt && (receipt.org!==org ||
           receipt.device!==g.device || receipt.site!==g.site))) throw Error('Handset history mismatch');
+      const offline=['sync','resolve','revoke'].includes(e.kind);
+      const identity=offline?validateOfflineChange(g,e):command;
+      if(offline && ((anchored || g.version>1) && e.expires!==g.expires || g.commands.has(identity)))
+        throw Error('Offline device mismatch');
       if(!e.retry) {
         if(receipt && receipt.version!==g.version+1) throw Error('Device version mismatch');
         g.version++;
@@ -55,8 +60,8 @@ export async function bindHandsets(storage,groups,deviceCommands,staff) {
       }
       if(command) {
         const commands=e.kind==='enroll'?deviceCommands:g.commands;
-        if(commands.has(command)) throw Error('Duplicate device command');
-        commands.set(command,{payload,receipt});
+        if(commands.has(identity)) throw Error('Duplicate device command');
+        commands.set(identity,{payload,receipt});
       }
     },'offline');
     // Older offline seeds only identified the browser key epoch. Pin untouched

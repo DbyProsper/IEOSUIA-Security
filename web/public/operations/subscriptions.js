@@ -136,6 +136,7 @@ export function mountSubscriptions(root,actors,org,storageStatus) {
     actor.disabled=refresh.disabled=!!request;
     recover.hidden=work.inert=true;
     status();
+    storageStatus?.(root,request?'Saving…':'Loading…');
     if (!request) work.textContent='Loading subscription…';
     try {
       const headers={'X-Demo-Actor':id};
@@ -147,10 +148,13 @@ export function mountSubscriptions(root,actors,org,storageStatus) {
         if (request && res.status<500) pending.delete(id);
         throw new Error(data.code);
       }
-      if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request && !data.receipt)) throw new Error();
+      if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request &&
+          (data.id!==request.input.id || data.receipt?.actor!==id || data.receipt.op!==request.input.op ||
+           data.receipt.sample!==request.input.sample || data.receipt.version!==request.input.version+1 ||
+           !data.events.some(e=>e.requestId===data.receipt.requestId && e.outcome===data.receipt.outcome)))) throw new Error();
       const event=data.receipt;
       if (event || (!storageStatus && pending.get(id)?.input.shiftId!==data.shiftId)) pending.delete(id);
-      storageStatus?.(root,event?(data.replay?'Recovered':'Saved'):'local demo',event?.requestId);
+      storageStatus?.(root,event?(data.replay?'Recovered':'Saved'):'Ready',event?.requestId);
       draw(data);
       if (pending.has(id)) status('Recover the previous result to continue.',true);
       else if (event) status((data.replay?'Previous result · ':'')+messages[event.outcome],warnings.includes(event.outcome));

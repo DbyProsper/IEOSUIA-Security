@@ -125,6 +125,7 @@ export function mountBilling(root,actors,storageStatus) {
     const active=()=>!signal.aborted && root.isConnected && actor.value===id;
     actor.disabled=refresh.disabled=!!request;
     charge.disabled=recover.hidden=work.inert=true;
+    storageStatus?.(root,request?'Saving…':'Loading…');
     status();
     if (!request) { charge.replaceChildren(); work.textContent='Loading charges…'; }
     try {
@@ -138,9 +139,13 @@ export function mountBilling(root,actors,storageStatus) {
         throw new Error(data.code);
       }
       if (data.actor!==id || data.provider!=='BLOCKED_EXTERNAL' || data.contract!=='mock-v1' || (request && !data.receipt)) throw new Error();
-      model=data;
       const event=data.receipt;
-      storageStatus?.(root,event?(data.replay?'Recovered':'Saved'):'local demo',event?.requestId);
+      if(request && (!event.requestId || event.actor!==id || event.id!==request.input.id ||
+        event.op!==request.input.op || event.version!==request.input.version+1 ||
+        !data.charges.some(c=>c.id===event.id && c.events.some(h=>h.requestId===event.requestId &&
+          h.outcome===event.outcome && h.version===event.version)))) throw new Error();
+      model=data;
+      storageStatus?.(root,event?(data.replay?'Recovered':'Saved'):'Ready',event?.requestId);
       if (event) {
         selected=event.id;
         pending.delete(id);

@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {startOperationsPreview} from './operations-preview.mjs';
+import {privacyRegister} from './privacy-register.mjs';
 import {privacyExample,privacyPreview} from './privacy-preview.mjs';
 
 const start=Date.UTC(2026,11,16,10),hour=3600000;
@@ -148,7 +149,7 @@ test('SEC-048 clock advance purges at expiry, old request cannot restore exporte
   const advanced=await call('advance',admin,3);
   assert.equal(advanced.count,0);
   assert.equal(advanced.consent,'ended');
-  const replay=await call('dsar',guard,3,key);
+  const replay=await call('dsar',guard,3,key.toUpperCase());
   assert.equal(replay.replay,true);
   assert.equal(replay.report,null);
   assert.equal(replay.receipt.requestId,original.requestId);
@@ -205,4 +206,29 @@ test('SEC-048 revoked actor, wrong site and wrong guard cannot read',async()=>{
   actor.site=1;
   groups[0].owner='someone-else';
   assert.equal(await read(),403);
+});
+
+test('SEC-048 recovery rejects a consent state that contradicts its withdrawal',async()=>{
+  const rows=[],shift={shiftId:randomUUID()};
+  function open() {
+    const groups=privacyExample(start);
+    const register=privacyRegister({liveSamples:new Map([['A',[]],['B',[]]]),
+      open(org,scope,apply) {
+        if(org==='A') for(const row of rows) apply(structuredClone(row));
+        return async row=>{rows.push(JSON.parse(JSON.stringify(row)));apply(row);return true;};
+      }
+    },groups,shift,()=>start);
+    return register.wrap(privacyPreview(shift,r=>({input:r.input}),()=>start,groups));
+  }
+  const run=open();
+  await run({method:'POST',headers:{'x-demo-actor':guard,'idempotency-key':randomUUID()},
+    input:{op:'sample',site:1,shiftId:shift.shiftId,version:1}},status=>assert.equal(status,403));
+  open();
+  for(const op of ['allow','withdraw']) {
+    await run({method:'POST',headers:{'x-demo-actor':guard,'idempotency-key':randomUUID()},
+      input:{op,site:1,shiftId:shift.shiftId,version:rows.length}},status=>assert.equal(status,200));
+  }
+  open();
+  rows[2].state.consent='allowed';
+  assert.throws(open,/Policy history mismatch/);
 });

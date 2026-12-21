@@ -146,15 +146,25 @@ export function billingPreview(shift,readForm,clock,contracts,db=billingExample(
   const {actors,rows,commands,provider}=db;
   const writers=new Map(),invoices=new Map();
   if(storage) for(const [org,tag] of [[1,'A'],[2,'B']]) {
-    writers.set(org,storage.open(tag,'company',({key,commandId=key,event,charge,invoice,fingerprint})=>{
+    writers.set(org,storage.open(tag,'company',({key,commandId=key,event,charge,invoice,fingerprint,at})=>{
       const row=rows.find(r=>r.id===event.id && r.source.org===org);
-      const command=[org,event.actor,commandId].join('/');
+      const command=[org,event.actor,commandId.toLowerCase()].join('/');
+      const actor=actors.find(a=>a.org===org && a.id===event.actor && a.role===roles[event.op]);
       if(!row || event.org!==org || charge.source.key!==row.source.key ||
-        !actors.some(a=>a.org===org && a.id===event.actor && a.role===roles[event.op]) ||
+        !actor || event.at!==at || !keyFormat.test(commandId) || !keyFormat.test(event.requestId) ||
+        (event.op==='send' && !samples.includes(event.sample)) ||
         commands.has(command) || event.version!==row.version+1 || !equal(snapshot(row),event.before) ||
         !equal(snapshot(charge),event.after) || (invoice && !matches(charge.source,invoice)) ||
         (invoices.has(row.source.key) && !equal(invoices.get(row.source.key),invoice)))
         throw new Error('Invalid billing history');
+      // Replay only the deterministic local simulator against a private copy.
+      // A matching total alone cannot establish approval or a credit link.
+      const expected={...row},ledger=new Map(invoices);
+      const outcome=transition(expected,event.op,event.sample,mockInvoices(ledger),actor,event.at);
+      const {source,approval,receipt,credit,variance,state}=expected;
+      if(!outcome || outcome!==event.outcome || !equal(ledger.get(source.key),invoice) ||
+        !equal({source,approval,receipt,credit,variance,state},{variance:undefined,...charge}))
+        throw new Error('Invalid billing transition');
       if(invoice) invoices.set(row.source.key,invoice);
       Object.assign(row,charge,{version:event.version});
       row.events.push(event);
@@ -182,7 +192,7 @@ export function billingPreview(shift,readForm,clock,contracts,db=billingExample(
           invoice:r.receipt.invoice,amount:r.receipt.amount},credit:r.credit,events:r.events.slice().reverse()
       }))});
     if (!form) return result();
-    const body=form.input,key=req.headers['idempotency-key'];
+    const body=form.input,key=req.headers['idempotency-key']?.toLowerCase();
     if (!keyFormat.test(key??'') || !body || typeof body!=='object' || Array.isArray(body)) return invalid();
     const {shiftId,id,version,op,sample}=body;
     const fields=['shiftId','id','version','op'];

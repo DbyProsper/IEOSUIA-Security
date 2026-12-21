@@ -127,6 +127,7 @@ export function mountMaps(root,actors,drawMap,esc,storageStatus) {
     actor.disabled=refresh.disabled=!!request;
     site.disabled=recover.hidden=true;
     work.textContent='Loading site map…';
+    storageStatus?.(root,request?'Saving…':'Loading…');
     const started={mono:performance.now(),wall:Date.now()};
     try {
       const headers={'X-Demo-Actor':id};
@@ -138,9 +139,12 @@ export function mountMaps(root,actors,drawMap,esc,storageStatus) {
         if (request && res.status<500) pending.delete(id);
         throw new Error(m.code);
       }
-      if (m.actor!==id || m.contract!=='mock-v1' || m.external!=='BLOCKED_EXTERNAL' || (request && !m.receipt)) throw new Error();
+      if (m.actor!==id || m.contract!=='mock-v1' || m.external!=='BLOCKED_EXTERNAL' || (request &&
+          (m.receipt?.actor!==id || m.receipt.id!==request.input.id || m.receipt.sample!==request.input.sample ||
+           m.receipt.version!==request.input.version+1 || !m.sites.find(r=>r.id===m.receipt.id)?.events.some(
+             e=>e.requestId===m.receipt.requestId && e.outcome===m.receipt.outcome)))) throw new Error();
       if (request || (!storageStatus && pending.get(id)?.input.shiftId!==m.shiftId)) pending.delete(id);
-      storageStatus?.(root,m.receipt?(m.replay?'Recovered':'Saved'):'local demo',m.receipt?.requestId);
+      storageStatus?.(root,m.receipt?(m.replay?'Recovered':'Saved'):'Ready',m.receipt?.requestId);
       const s=selected?m.sites.find(r=>String(r.id)===selected):m.sites[0];
       site.innerHTML=(s?'':'<option value="">Choose a site</option>')+
         m.sites.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');

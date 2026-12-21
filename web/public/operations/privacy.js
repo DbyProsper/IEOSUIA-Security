@@ -138,8 +138,17 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial,storageStatus
       const data=await response.json();
       if (!response.ok) throw new Error(data.code);
       if (data.shiftId!==shiftId || data.site!==actor.site || data.actor!==actor.id) throw new Error('SHIFT_CHANGED');
+      if (command && (data.receipt?.op!==op || data.receipt.actor!==actor.id || data.receipt.reason ||
+          data.receipt.site!==actor.site || !data.receipt.requestId ||
+          (!data.replay && data.receipt.requestId!==data.requestId))) throw new Error();
+      if (data.report && (!command || data.replay || !['dsar','export'].includes(op) ||
+          data.report.requestId!==data.receipt.requestId || data.report.site!==actor.site ||
+          data.report.org!==data.org || data.report.synthetic!==true ||
+          data.report.purpose!==data.receipt.purpose || data.report.records.length!==data.receipt.disclosed))
+        throw new Error();
       return data;
     };
+    storageStatus?.(root,post?'Saving…':'Loading…');
     busy=true;
     clearTimeout(timer);
     profile.disabled=true;
@@ -154,7 +163,7 @@ export function mountPrivacy(root,actors,shiftId,sites,esc,initial,storageStatus
       let message='',warning=false;
       try {
         state=await request(post);
-        storageStatus?.(root,post?(state.replay?'Recovered':'Saved'):'local demo',state.receipt?.requestId);
+        storageStatus?.(root,post?(state.replay?'Recovered':'Saved'):'Ready',state.receipt?.requestId);
         if (state.report) {
           const {report}=state;
           delete state.report;

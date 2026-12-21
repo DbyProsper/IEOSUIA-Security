@@ -1,4 +1,5 @@
 // SEC-045 • Local IEOSUIA platform subscription drill. No payment links or network calls.
+import {isDeepStrictEqual} from 'node:util';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 
 const plans=[{id:'core',name:'Core',cents:49000},{id:'plus',name:'Plus',cents:89000}];
@@ -32,11 +33,11 @@ export function mockPayos() {
   const mac=body=>createHmac('sha256',secret).update(JSON.stringify(body)).digest();
   return {
     contract:'mock-v1',
-    deliver(a,sample,now) {
+    deliver(a,sample,now,id=randomUUID()) {
       if (sample==='duplicate') return {body:a.last.body,signature:mac(a.last.body)};
       if (sample==='timeout') return null;
       const target=callbackTarget(a,sample);
-      const body={id:randomUUID(),issuer:'demo-payOS',product:'SECURITY_OS',account:a.id,org:a.org,
+      const body={id,issuer:'demo-payOS',product:'SECURITY_OS',account:a.id,org:a.org,
         intent:target.id,plan:target.plan,cents:target.cents,currency:'ZAR',sequence:a.sequence+1,
         type:['forged','mismatch','gap'].includes(sample)?'paid':sample,at:now};
       if (sample==='gap') body.sequence++;
@@ -112,13 +113,13 @@ function applyCallback(a,envelope,provider,now) {
   return outcome;
 }
 
-function transition(a,{op,plan,sample},now,provider) {
+function transition(a,{op,plan,sample},now,provider,ids={}) {
   const i=a.intent;
   if (op==='propose' && !pending(i) && !a.suspended) {
     const price=plans.find(p=>p.id===plan);
     const renewal=access(a,now)==='ACTIVE';
     if (!price || (renewal && latest(a).plan!==plan)) return;
-    a.intent={id:randomUUID(),plan,cents:price.cents,state:'PROPOSED',created:now,renewal};
+    a.intent={id:ids.intent??randomUUID(),plan,cents:price.cents,state:'PROPOSED',created:now,renewal};
     return 'PROPOSED';
   }
   if (op==='discard' && ['PROPOSED','AUTHORIZED'].includes(i?.state)) {
@@ -132,7 +133,7 @@ function transition(a,{op,plan,sample},now,provider) {
     return 'RETURN_ONLY';
   }
   if (op==='simulate' && samples(a).includes(sample)) {
-    const envelope=provider.deliver(a,sample,now);
+    const envelope=provider.deliver(a,sample,now,ids.callback);
     const outcome=applyCallback(a,envelope,provider,now);
     if (['TIMEOUT','BAD_SIGNATURE','MISMATCH','OUT_OF_ORDER','CONFLICT'].includes(outcome)) return {outcome};
     return {outcome,eventId:envelope.body.id,sourceAt:envelope.body.at,
@@ -152,21 +153,40 @@ export function subscriptionSummary(db,org,now) {
 export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample(),storage) {
   const {actors,accounts,provider}=db,writers=new Map();
   if(storage) for(const [org,a] of accounts) {
-    writers.set(org,storage.open(org,'company',({command,fingerprint,event,intent,termChange,suspended,callback})=>{
-      if(event.org!==org || event.version!==a.version+1 || a.commands.has(command))
+    writers.set(org,storage.open(org,'company',row=>{
+      const {command,fingerprint,event,intent,termChange,suspended,callback}=row;
+      const [id,shiftId,op,version,arg]=JSON.parse(fingerprint);
+      const actor=actors.find(p=>p.org===org && p.id===event.actor);
+      const key=command.slice(event.actor.length+1);
+      const normalized=event.actor+'/'+key.toLowerCase();
+      const plan=op==='propose'?arg:undefined,sample=op==='simulate'?arg:undefined;
+      const fields=[id,shiftId,op,version];
+      if(op==='propose'||op==='simulate') fields.push(arg);
+      if(!actor || (op==='simulate')!==(actor.role==='platform_admin') || id!==a.id ||
+         version!==a.version || typeof shiftId!=='string' || fingerprint!==JSON.stringify(fields) ||
+         !keyPattern.test(key) || command!==actor.id+'/'+key || a.commands.has(normalized) ||
+         row.key!==event.requestId || !Number.isSafeInteger(row.at) ||
+         (op==='propose' && !keyPattern.test(intent?.id)) || (callback && !keyPattern.test(callback.id)))
         throw Error('Subscription history mismatch');
-      if(callback) {
-        if(callback.sequence!==a.sequence+1 || callback.org!==org || callback.account!==a.id ||
-           a.accepted.has(callback.id)) throw Error('Subscription callback mismatch');
-        a.sequence=callback.sequence;
-        a.accepted.set(callback.id,JSON.stringify(callback));
-        a.last={body:callback};
-      }
-      if(termChange?.refunded) Object.assign(a.terms.find(t=>t.id===termChange.id),termChange);
-      else if(termChange) a.terms.unshift(termChange);
-      Object.assign(a,{intent,suspended,version:event.version});
+      // Reproduce the synthetic transition with the saved identities. No remote call or new entitlement.
+      const draft={...a,intent:structuredClone(a.intent),terms:structuredClone(a.terms),accepted:new Map(a.accepted)};
+      const change=transition(draft,{op,plan,sample},row.at,mockPayos(),{intent:intent?.id,callback:callback?.id});
+      const details=typeof change==='string'?{outcome:change}:change;
+      const target=draft.terms.find(t=>t.id===details?.target)??draft.intent??a.intent;
+      const expected={requestId:row.key,actor:actor.id,by:actor.label,org,at:row.at,op,sample,
+        intent:target?.id,plan:target?.plan,cents:target?.cents,...details,version:version+1,
+        before:snapshot(a,row.at),after:snapshot(draft,row.at)};
+      const expectedTerm=['VERIFIED','REFUNDED'].includes(expected.outcome)?target:undefined;
+      const expectedCallback=draft.sequence!==a.sequence?draft.last.body:undefined;
+      const saved={event,intent,termChange,suspended,callback};
+      const replay={event:expected,intent:draft.intent,termChange:expectedTerm,
+        suspended:draft.suspended,callback:expectedCallback};
+      if(!change || !isDeepStrictEqual(JSON.parse(JSON.stringify(saved)),JSON.parse(JSON.stringify(replay))))
+        throw Error('Subscription transition mismatch');
+      Object.assign(a,{intent,suspended,version:event.version,terms:draft.terms,sequence:draft.sequence,
+        accepted:draft.accepted,last:draft.last});
       a.events.push(event);
-      a.commands.set(command,{fingerprint,event});
+      a.commands.set(normalized,{fingerprint,event});
     },'subscriptions'));
   }
   shift.subscriptionActors=actors.map(({id,label})=>({id,label}));
@@ -201,7 +221,7 @@ export function subscriptionsPreview(shift,readForm,clock,db=subscriptionExample
         Object.keys(body).length!==fields.length || fields.some(f=>!Object.hasOwn(body,f))) return invalid();
     if (a.id!==id || (op==='simulate')!==(actor.role==='platform_admin')) return deny();
     if (!storage && shiftId!==shift.shiftId) return fail(409,'REFRESH');
-    const command=actor.id+'/'+key;
+    const command=actor.id+'/'+key.toLowerCase();
     const fingerprint=JSON.stringify(fields.map(f=>body[f]));
     const prior=a.commands.get(command);
     if (prior) return prior.fingerprint===fingerprint?result(prior.event,true):fail(409,'KEY_CONFLICT');

@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 // SEC-048 synthetic, one assigned guard per site. No device input or real coordinates.
 const hour=3600000,day=24*hour;
 const roles={guard:'Guard',company_admin:'Company admin',auditor:'Auditor'};
-const permissions={
+export const permissions={
   guard:['allow','decline','withdraw','sample','end','dsar'],
   company_admin:['policy','advance','assign'],
   auditor:['export']
@@ -111,7 +111,7 @@ export function privacyPreview(shift,readForm,clock,groups=privacyExample(clock(
     if (op==='export' && (!g.policy.exports || b.purpose!=='duty-compliance'))
       return reject(403,'PURPOSE_DENIED');
 
-    const command=[g.org,id,op,key].join('/');
+    const command=[g.org,id,op,key.toLowerCase()].join('/');
     const payload=JSON.stringify(keys.map(k=>b[k]));
     const prior=g.commands.get(command);
     // Never cache a copy of a disclosure or reissue one on a transport retry.

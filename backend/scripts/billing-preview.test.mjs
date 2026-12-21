@@ -209,3 +209,19 @@ test('SEC-044 recheck live access, binding, receipt identity and credit mapping 
   assert.equal(row.credit,null);
   assert.equal(row.events.length,3);
 });
+
+test('SEC-044 restore rejects changed approval lines even with the original total',async()=>{
+  const {contracts}=portalExample(),shift={shiftId:randomUUID()},events=[];
+  const start=()=>billingPreview(shift,r=>({input:r.input}),Date.now,contracts,billingExample(contracts),{
+    open(org,scope,apply) {
+      if(org==='A') for(const e of events) apply(structuredClone(e));
+      return async event=>{events.push(structuredClone(event));apply(event);return true;};
+    }
+  });
+  const run=start();
+  await run({method:'POST',headers:{'x-demo-actor':'owner-A','idempotency-key':randomUUID()},
+    input:{shiftId:shift.shiftId,id:'CHG-201',version:1,op:'approve'}},s=>assert.equal(s,200));
+  start();
+  events[0].charge.approval.source.lines[0].quantity++;
+  assert.throws(start,/Invalid billing transition/);
+});

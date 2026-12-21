@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 
 // SEC-046 mock-v1. Local illustration coordinates in percentages, never latitude/longitude.
@@ -106,12 +107,24 @@ function project(db,row,now) {
 }
 const snapshot=({state,reason,cached,fix})=>({state,reason,cached,visible:!!fix});
 
+function mapEvent(db,row,actor,sample,now,requestId) {
+  const {id}=row;
+  const before=snapshot(project(db,row,now));
+  const outcome=simulate(db,row,sample,now);
+  if (outcome!=='DUPLICATE') row.outcome=outcome;
+  const event={requestId,org:row.org,id,actor:actor.id,by:actor.label,at:now,sample,outcome,
+    version:++row.version,before,after:snapshot(project(db,row,now))};
+  return event;
+}
+
 export function mapsPreview(shift,readForm,clock,db=mapsExample(shift.sites,clock()),storage) {
   // Replay fixture scenarios at their original times. No coordinates or signing keys in the log.
   const writers=new Map();
   if(storage) for(const org of ['A','B']) {
-    writers.set(org,storage.open(org,'company',({kind,at,event,command,fingerprint})=>{
+    writers.set(org,storage.open(org,'company',({kind,at,event,command,fingerprint,key})=>{
       if(kind==='seed') {
+        if(!Number.isSafeInteger(Date.parse(at)) || db.rows.some(r=>r.org===org && r.version!==1))
+          throw Error('Atlas seed mismatch');
         for(const row of db.rows.filter(r=>r.org===org)) {
           Object.assign(row,{sequence:0,lastId:null,cache:null});
           row.outcome=simulate(db,row,'current',Date.parse(at));
@@ -119,12 +132,20 @@ export function mapsPreview(shift,readForm,clock,db=mapsExample(shift.sites,cloc
         return;
       }
       const row=db.rows.find(r=>r.org===org && r.id===event.id);
-      if(!row || event.org!==org || event.version!==row.version+1 || row.commands.has(command) ||
-          simulate(db,row,event.sample,at)!==event.outcome) throw Error('Atlas history mismatch');
-      if(event.outcome!=='DUPLICATE') row.outcome=event.outcome;
-      row.version=event.version;
+      const actor=db.actors.find(a=>a.id===event.actor && a.org===org && a.sites.includes(event.id));
+      const [shiftId,id,version,sample]=JSON.parse(fingerprint);
+      const uuid=command.split('/').at(-1);
+      const normalized=org+'/'+event.actor+'/'+uuid.toLowerCase();
+      if(!row || !actor || !Number.isSafeInteger(at) || !samples.includes(sample) ||
+         typeof shiftId!=='string' || id!==row.id || version!==row.version ||
+         fingerprint!==JSON.stringify([shiftId,id,version,sample]) || !keyPattern.test(uuid) ||
+         command!==org+'/'+actor.id+'/'+uuid || db.rows.some(r=>r.commands.has(normalized)))
+        throw Error('Atlas history mismatch');
+      const draft={...row};
+      if(!isDeepStrictEqual(event,mapEvent(db,draft,actor,sample,at,key))) throw Error('Atlas receipt mismatch');
+      Object.assign(row,draft);
       row.events.push(event);
-      row.commands.set(command,{fingerprint,event});
+      row.commands.set(normalized,{fingerprint,event});
     },'maps'));
   }
   shift.mapActors=db.actors.map(({id,label})=>({id,label}));
@@ -153,18 +174,14 @@ export function mapsPreview(shift,readForm,clock,db=mapsExample(shift.sites,cloc
     let row=scope.find(r=>r.id===id);
     if (!row) return fail(403,'UNAVAILABLE');
     if (!storage && shiftId!==shift.shiftId) return fail(409,'REFRESH');
-    const command=actor.org+'/'+actor.id+'/'+key;
+    const command=actor.org+'/'+actor.id+'/'+key.toLowerCase();
     const fingerprint=JSON.stringify([shiftId,id,version,sample]);
     const prior=db.rows.find(r=>r.commands.has(command))?.commands.get(command);
     if (prior) return prior.fingerprint===fingerprint?result(prior.event,true):fail(409,'KEY_CONFLICT');
     if (shiftId!==shift.shiftId || version!==row.version) return fail(409,'REFRESH');
     if (row.commands.size>=300) return fail(409,'PREVIEW_FULL');
     if(storage) row={...row};
-    const before=snapshot(project(db,row,now));
-    const outcome=simulate(db,row,sample,now);
-    if (outcome!=='DUPLICATE') row.outcome=outcome;
-    const event={requestId,org:row.org,id,actor:actor.id,by:actor.label,at:now,sample,outcome,
-      version:++row.version,before,after:snapshot(project(db,row,now))};
+    const event=mapEvent(db,row,actor,sample,now,requestId);
     if(storage) {
       const saved=await writers.get(actor.org)({key:requestId,at:now,command,fingerprint,event});
       return saved?result(event):fail(503,'STORAGE_UNAVAILABLE');

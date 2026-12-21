@@ -82,6 +82,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember,stor
     if (text && focus) notice.focus();
   }
   async function request(command,commandKey=crypto.randomUUID()) {
+    storageStatus?.(root,command?'Saving…':'Loading…');
     const headers={'X-Demo-Actor':actor.id};
     const input=command?{shiftId,device:actor.device,site:actor.site,...command}:null;
     const body=command?JSON.stringify(input):undefined;
@@ -94,7 +95,15 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember,stor
     if (data.shiftId!==shiftId) throw new Error('SHIFT_CHANGED');
     if (data.actor!==actor.id || data.device!==actor.device || data.site!==actor.site ||
         !Array.isArray(data.rows) || (command && !data.receipt)) throw new Error();
-    storageStatus?.(root,command?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
+    if(command && !guard()) {
+      const r=data.receipt;
+      const decision=command.op==='resolve'?data.rows.find(row=>row.event.id===command.target)?.review:data.revocation;
+      const expected=command.op==='revoke'?'REVOKED':command.decision==='retain'?'RETAINED':'REJECTED';
+      if(!r.requestId || decision?.requestId!==r.requestId || r.actor!==actor.id || r.device!==actor.device ||
+          r.site!==actor.site || r.version!==command.version+1 || r.target!==command.target ||
+          r.after!==expected || decision.after!==expected) throw new Error();
+    }
+    if(command?.op!=='sync') storageStatus?.(root,command?'Saved':device?.events.length?'Unconfirmed':'Ready',data.receipt?.requestId);
     return data;
   }
 
@@ -189,6 +198,7 @@ export function mountOffline(root,actors,shiftId,sites,esc,initial,remember,stor
         d.events=d.events.filter(e=>!same(e,event));
         d.cursor=Math.max(d.cursor,model.rows.length);
       });
+      storageStatus?.(root,device.events.length?'Unconfirmed':model.replay?'Recovered':'Saved',model.receipt.requestId);
       confirmed++;
     }
     server=model;

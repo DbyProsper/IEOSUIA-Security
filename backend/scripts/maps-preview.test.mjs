@@ -199,3 +199,20 @@ test('SEC-046 tampered cached points, invalid geometry, revoked roles and change
   db.contract='unknown';
   assert.equal((await read()).status,503);
 });
+
+test('SEC-046 restored reading expires on its original clock and edited visibility is refused',async()=>{
+  const shift={shiftId:randomUUID(),sites:[{name:'Example',x:12,y:42}]};
+  const rows=[{kind:'seed',at:new Date(start).toISOString()}];
+  const headers={'x-demo-actor':'operator-A','idempotency-key':randomUUID()};
+  const open=now=>mapsPreview(shift,r=>({input:r.input}),()=>now,mapsExample(shift.sites,now),{
+    open(org,scope,apply) {
+      if(org==='A') for(const row of rows) apply(structuredClone(row));
+      return async row=>{rows.push(structuredClone(row));apply(row);return true;};
+    }
+  });
+  await open(start)({method:'POST',headers,input:{shiftId:shift.shiftId,id:1,version:1,sample:'nearExpiry'}},
+    (status,m)=>assert.ok(m.sites[0].fix));
+  await open(start+5000)({method:'GET',headers},(status,m)=>assert.equal(m.sites[0].fix,null));
+  rows[1].event.after.visible=false;
+  assert.throws(()=>open(start+5000),/Atlas receipt mismatch/);
+});

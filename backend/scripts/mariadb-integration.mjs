@@ -379,7 +379,18 @@ try {
     const saved=(await billing('finance-B')).charges.find(c=>c.id===id);
     assert.equal(saved.state,'RECONCILED');
     assert.equal(saved.receipt.amount,saved.source.total);
-    assert.equal(saved.events.filter(e=>e.op==='send').length,1);
+    const sends=saved.events.filter(e=>e.op==='send');
+    assert.equal(sends.length,1);
+    const [stored]=await db.query("SELECT payload FROM preview_events WHERE org='B' AND module_id='billing' AND request_id=?",[sends[0].requestId]);
+    const {commandId,key,fingerprint}=JSON.parse(stored.payload);
+    const [originalShift,chargeId,version,op,sample]=JSON.parse(fingerprint);
+    const attempt={key:(commandId??key).toUpperCase(),body:{shiftId:originalShift,id:chargeId,version,op,sample}};
+    const retry=await billing('finance-B',attempt);
+    assert.equal(retry.replay,true);
+    assert.deepEqual(retry.receipt,sends[0]);
+    assert.deepEqual(retry.charges.find(c=>c.id===id),saved);
+    await billing('finance-B',{...attempt,body:{...attempt.body,sample:'outage'},expected:409});
+    await billing('finance-A',{...attempt,expected:403});
     assert(!(await billing('finance-A')).charges.some(c=>c.id===id));
   });
   await check('SEC-045 only verified callbacks change access and repeats cannot extend terms',async()=>{
@@ -400,7 +411,18 @@ try {
       assert.equal(account.access,'ACTIVE');
     }
     const {terms,callback}=account;
+    const event=account.events.find(e=>e.outcome==='VERIFIED');
+    const [stored]=await db.query("SELECT payload FROM preview_events WHERE org='B' AND module_id='subscriptions' AND request_id=?",[event.requestId]);
+    const {command,fingerprint}=JSON.parse(stored.payload);
+    const [id,originalShift,op,version,sample]=JSON.parse(fingerprint);
+    const attempt={key:command.split('/')[1].toUpperCase(),body:{id,shiftId:originalShift,op,version,sample}};
     await restart();
+    const retry=await sub('admin-B',attempt);
+    assert.equal(retry.replay,true);
+    assert.deepEqual(retry.receipt,event);
+    assert.deepEqual(retry.terms,terms);
+    await sub('admin-B',{...attempt,body:{...attempt.body,sample:'pending'},expected:409});
+    await sub('admin-A',{...attempt,expected:403});
     await apply('simulate',{sample:'duplicate'});
     assert.equal(account.receipt.outcome,'DUPLICATE');
     assert.deepEqual(account.terms,terms);
@@ -413,7 +435,9 @@ try {
     const body={shiftId,id:site.id,version:current.sites[0].version,sample:'outage'};
     const saved=await maps({body,key});
     await restart();
-    const replay=await maps({body,key});
+    const replay=await maps({body,key:key.toUpperCase()});
+    await maps({body:{...body,sample:'current'},key,expected:409});
+    await request(api+'/maps','operator-A',{body,key,expected:403});
     assert(replay.replay);
     assert.deepEqual(replay.receipt,saved.receipt);
     assert.deepEqual(replay.sites[0].site,current.sites[0].site);
@@ -447,6 +471,16 @@ try {
     const after=await review();
     assert.deepEqual(after.delivery,{through:1,applied:0,open:0,retained:1,excluded:0});
     assert.deepEqual(after.rows[0].receipt,first.receipt);
+    assert.deepEqual(after.rows[0].event,first.event);
+    const decision=after.rows[0].review;
+    const [stored]=await db.query("SELECT payload FROM preview_events WHERE org='B' AND module_id='offline' AND request_id=?",[decision.requestId]);
+    const key=JSON.parse(stored.payload).command.split('/').at(-1).toUpperCase();
+    const body={shiftId,device:actor.device,site:4,version:decision.version-1,op:'resolve',target:first.event.id,decision:'retain'};
+    const retry=await sync('supervisor-B',{key,body});
+    assert.equal(retry.replay,true);
+    assert.deepEqual(retry.receipt,decision);
+    await sync('supervisor-B',{key,body:{...body,decision:'exclude'},expected:409});
+    await sync('supervisor-A',{key,body,expected:403});
     const headers=await appProof(shiftId,actor,null,null,await createAppKey());
     assert.equal((await sync(actor.id,{headers,expected:403})).code,'WRONG_APP');
   });
@@ -466,7 +500,10 @@ try {
     const body={shiftId,site:4,version:g.version,op:'export',purpose:'duty-compliance'},key=randomUUID();
     const saved=await policy('auditor-B',{body,key});
     const sample=saved.report.records[0].id;
-    const replay=await policy('auditor-B',{body,key});
+    const replay=await policy('auditor-B',{body,key:key.toUpperCase()});
+    assert.deepEqual(replay.receipt,saved.receipt);
+    await policy('auditor-A',{body,key,expected:403});
+    await policy('auditor-B',{body:{...body,version:body.version+1},key,expected:409});
     assert(replay.replay && replay.report===null);
     await apply('company_admin-B','advance');
     await restart();

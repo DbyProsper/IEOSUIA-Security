@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {startOperationsPreview} from './operations-preview.mjs';
-import {offlineExample,offlinePreview} from './offline-preview.mjs';
+import {offlineExample,offlinePreview,validateOfflineChange} from './offline-preview.mjs';
 import {appProof,createAppKey} from '../../web/public/operations/device-proof.js';
 
 const start=Date.UTC(2026,11,16,9);
@@ -89,6 +89,7 @@ test('SEC-047 rejects UUID, sequence and command collisions without replacing an
   const {call}=await fixture(t);
   const a=event(1),key=randomUUID();
   await call(sync(a),'guard-A',key);
+  assert.equal((await call(sync({...a,id:a.id.toUpperCase(),seq:2}))).code,'ID_COLLISION');
   assert.equal((await call(sync({...a,seq:2}))).code,'ID_COLLISION');
   assert.equal((await call(sync({...a,at:a.at+1}))).code,'ID_COLLISION');
   assert.equal((await call(sync(event(1)))).code,'SEQUENCE_TAKEN');
@@ -183,4 +184,15 @@ test('SEC-047 rechecks enrollment owner and actor status after request body arri
   db[0].owner='other';
   assert.equal(await handle({...req,method:'GET'},status=>status),403);
   assert.equal(db[0].rows.length,0);
+});
+
+test('SEC-047 restoring a retained conflict cannot silently change the recorded decision',()=>{
+  const [g]=offlineExample(start),target=randomUUID(),requestId=randomUUID();
+  const actor='supervisor-A',command='A/supervisor-A/resolve/'+randomUUID();
+  const change={actor,command,kind:'resolve',at:start,requestId,payload:JSON.stringify([1,target,'retain']),
+    auditReceipt:{actor,by:'Supervisor · A',device:g.device,org:g.org,site:g.site,at:start,requestId,
+      version:2,target,before:'CONFLICT',after:'RETAINED'}};
+  assert.equal(validateOfflineChange(g,change),command);
+  change.auditReceipt.after='REJECTED';
+  assert.throws(()=>validateOfflineChange(g,change),/Offline decision mismatch/);
 });

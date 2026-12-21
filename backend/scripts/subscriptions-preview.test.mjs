@@ -224,3 +224,26 @@ test('SEC-045 live revocation and signed events for another account or wrong seq
     assert.equal(a.sequence,0);
   }
 });
+
+test('SEC-045 restored access requires the matching paid callback and exact duration',async()=>{
+  const shift={shiftId:randomUUID()},rows=[];
+  const open=()=>subscriptionsPreview(shift,r=>({input:r.input}),()=>start,subscriptionExample(),{
+    open(org,scope,apply) {
+      if(org==='A') for(const row of rows) apply(structuredClone(row));
+      return async row=>{rows.push(structuredClone(row));apply(row);return true;};
+    }
+  });
+  const run=open();
+  for(const op of ['propose','authorize','checkout','return','simulate']) {
+    const extra=op==='propose'?{plan:'core'}:op==='simulate'?{sample:'paid'}:{};
+    await run({method:'POST',headers:{'x-demo-actor':op==='simulate'?'admin-A':'owner-A','idempotency-key':randomUUID()},
+      input:{shiftId:shift.shiftId,id:'SUB-A',version:rows.length+1,op,...extra}},s=>assert.equal(s,200));
+  }
+  open();
+  const paid=rows.at(-1);
+  paid.termChange.until++;
+  assert.throws(open,/Subscription transition mismatch/);
+  paid.termChange.until--;
+  delete paid.callback;
+  assert.throws(open,/Subscription transition mismatch/);
+});
