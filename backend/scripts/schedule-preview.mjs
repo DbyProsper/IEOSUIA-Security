@@ -19,9 +19,52 @@ function requirement(e,posts) {
   return {id,postId,post:posts.find(p=>p.id===postId)?.name,skill,minimum,date,slot,start,end};
 }
 
-export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLeave) {
+export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLeave,storage) {
   const books=new Map(),commands=new Map();
   const keyOf=(org,site,date)=>[org,site,date].join('/');
+  const writers=new Map(),swapCommands=new Map();
+  function apply(org,e){
+    const {receipt:r,token,fingerprint,basis,publication,branch}=e;
+    const key=keyOf(org,r.site,r.date);
+    const book=books.get(key)??{org,site:r.site,date:r.date,branch,history:[],versions:[],published:null,revision:0,
+      state:'Draft',assignments:[]};
+    if(e.kind==='swap'){
+      const {next,swapRevision,audit}=e;
+      const swaps=book.swaps??[],prior=swaps.find(x=>x.id===next.id);
+      if(!book.published || swapRevision!==(book.swapRevision??0)+1 || r.id!==next.id ||
+        (r.op==='request')!==!prior || !token.startsWith(org+'/'+r.actor+'/') || swapCommands.has(token) ||
+        next.history.at(-1).requestId!==r.requestId || next.state!==r.state ||
+        Boolean(publication)!==['approve','restore'].includes(r.op) ||
+        (publication??book.published).number!==r.number) throw Error('Invalid swap revision');
+      if(publication){
+        if(audit.org!==org || audit.revision!==book.revision+1 || publication.number!==book.versions.length+1 ||
+          publication.swapId!==r.id || publication.requestId!==r.requestId || audit.requestId!==r.requestId ||
+          hash(audit.after.assignments)!==hash(publication.assignments)) throw Error('Invalid replacement');
+        Object.assign(book,{published:publication,assignments:publication.assignments,revision:audit.revision});
+        book.versions.push(publication);
+        book.history.push(audit);
+      }
+      book.swaps=prior?swaps.map(x=>x.id===r.id?next:x):[...swaps,next];
+      book.swapRevision=swapRevision;
+      swapCommands.set(token,{fingerprint,receipt:r});
+      return;
+    }
+    if(e.kind!=='roster' || org!==r.org || book.branch!==branch || book.revision+1!==r.revision ||
+      hash(r.before)!==hash({state:book.state,assignments:book.assignments}) ||
+      !token.startsWith(org+'/'+r.actor+'/') || commands.has(token)) throw Error('Invalid roster revision');
+    Object.assign(book,r.after,{revision:r.revision,basis});
+    if(publication){
+      if(publication.number!==book.versions.length+1 || publication.requestId!==r.requestId ||
+        hash(publication.assignments)!==hash(book.assignments)) throw Error('Invalid publication');
+      book.published=publication;
+      book.versions.push(publication);
+    }
+    book.history.push(r);
+    books.set(key,book);
+    commands.set(token,{receipt:r,fingerprint});
+  }
+  if(storage)for(const {org} of groups)
+    writers.set(org,storage.open(org,'company',e=>apply(org,e),'schedule'));
   const profiles=groups.flatMap(company=>company.rows.filter(g=>g.state==='Active').map(g=>
     ({id:'roster-'+g.id,label:g.name+' · '+g.org+' · My shifts',member:g})));
   shift.scheduleActors=[...shift.staffingActors,...profiles.map(({id,label})=>({id,label}))];
@@ -188,17 +231,18 @@ export function schedulePreview(shift,readForm,clock,staffing,groups,staff,onLea
     }
     const receipt={requestId,at:now,actor,by:ctx.actor.label,op,date,org,site:s.site,revision:b.revision+1,
       before,after:{state,assignments},number:publication?.number,reason:publication?.reason,gapsBefore:view.gaps};
-    Object.assign(b,{assignments,state,revision:receipt.revision,basis});
-    if(publication) {
-      b.published=publication;
-      b.versions.push(publication);
-    }
-    b.history.push(receipt);
-    books.set(keyOf(org,s.site,date),b);
-    commands.set(token,{receipt,fingerprint});
+    const event={kind:'roster',key:randomUUID(),at:now,receipt,token,fingerprint,basis,publication,branch:s.branch};
+    if(storage){
+      if(!await writers.get(org)(event))return fail(503,'STORAGE_UNAVAILABLE');
+    }else apply(org,event);
     return result(receipt);
   }
-  const swaps=swapPreview({shift,readForm,clock,staffing,profiles,staff,books,dayView});
+  const swaps=swapPreview({shift,readForm,clock,staffing,profiles,staff,books,dayView,
+    commands:swapCommands,commit:async(org,event)=>{
+      if(storage) return writers.get(org)(event);
+      apply(org,event);
+      return true;
+    }});
   // Read only the latest publication, including yesterday's overnight carry.
   function attendanceRoster(member,site,now) {
     const ctx=staffing.guardContext(member,now);

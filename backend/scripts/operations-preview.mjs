@@ -453,7 +453,8 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const postStore=await bindPosts(storage,register,postRows,directory);
   const contracts = contractsPreview(shift,readForm,drillClock,portal,directory,register,storage);
   postStore.restoreArchives();
-  const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave);
+  const staffing=staffingPreview(shift,readForm,drillClock,register,postRows,managers,staffGroups,certifications.assess,leave.onLeave,storage);
+  await staffing.restore();
   const reservations = new Map();
   const registerStore=storage??sosJournal;
   const vehicles = vehiclesPreview(shift,readForm,drillClock,reservations,
@@ -462,7 +463,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     shift.siteTripDemo?{staffing,register,path:registerStore}:undefined);
   const inspections = inspectionsPreview(shift,readForm,shift.siteInspectionDemo
     ? {clock:drillClock,staffing,path:registerStore} : inspectionOptions);
-  const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave);
+  const schedule=schedulePreview(shift,readForm,drillClock,staffing,staffGroups,staff,leave.onLeave,storage);
   const posts = postsPreview(shift,readForm,drillClock,register,directory,managers,postRows,staffing.references,postStore);
   const billingData=billingExample(portal.contracts);
   const billing = billingPreview(shift,readForm,drillClock,portal.contracts,billingData,storage);
@@ -481,7 +482,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
   const policyStore=privacyRegister(storage,policies,shift,drillClock);
   const privacy=policyStore.wrap(privacyPreview(shift,readForm,drillClock,policies));
   const attendance=attendancePreview(shift,readForm,drillClock,handsets,staffGroups,staff.handsetActive,
-    schedule.attendanceRoster,zones.effective,policies);
+    schedule.attendanceRoster,zones.effective,policies,storage);
   const clockAttendance=policyStore.wrap(attendance);
   const timesheets=timesheetsPreview(shift,readForm,drillClock,staffGroups,billingData.actors,
     schedule.timesheetRoster,attendance.timesheetSources);
@@ -580,7 +581,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
     if (request.url === api+'/schedule') return runRegister(()=>schedule.handle(request,json));
     if (request.url === api+'/shift-swaps') return runRegister(()=>schedule.swaps(request,json));
     if (request.url === api+'/attendance') return runRegister(()=>clockAttendance(request,json));
-    if (request.url === api+'/attendance-exceptions') return attendance.corrections(request,json);
+    if (request.url === api+'/attendance-exceptions') return runRegister(()=>attendance.corrections(request,json));
     if (request.url === api+'/timesheets' || request.url === api+'/payroll-exports')
       return timesheets(request,json,request.url===api+'/payroll-exports');
     if (request.url === api+'/zones') return runRegister(()=>zones(request,json));
@@ -745,7 +746,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
-        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff certifications"></head>');
+        if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }
       response.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });

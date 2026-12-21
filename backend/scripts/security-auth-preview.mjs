@@ -16,7 +16,7 @@ const sameSubject=(a,b)=>a.iss===b.iss && a.account_type===b.account_type && a.s
 const account={iss:registration.issuer,account_type:'fixture',sub:'9fd96dc7-7434-4d0a-a073-6509c9fc6423'};
 export const demoLink=Object.freeze({...account,localId:'desk-preview',enabled:true});
 const header=encode({typ:'JWT',alg:registration.algorithm,kid:'dell-ephemeral'});
-const publicFiles=new Map([['/welcome.css','text/css'],['/welcome.js','text/javascript'],['/session.js','text/javascript']]);
+const publicFiles=new Map([['/platform.css','text/css'],['/platform.js','text/javascript'],['/shield.js','text/javascript'],['/welcome.css','text/css'],['/welcome.js','text/javascript'],['/session.js','text/javascript']]);
 
 export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=false}={}) {
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -87,6 +87,7 @@ export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=fal
     const reject=()=>send(401,'application/json','{"code":"AUTHENTICATION_REQUIRED"}');
     const go=path=>{res.writeHead(303,{Location:path});res.end();return true;};
     const render=async(stage,state='')=>{
+      if(!portal && stage==='welcome')return send(200,'text/html',await readFile(new URL('platform.html',root)));
       const html=await readFile(new URL('welcome.html',root),'utf8');
       return send(200,'text/html',html.replaceAll('{{stage}}',stage).replaceAll('{{state}}',state)
         .replace('{{headline}}',portal?'Your sites,<br><em>at a glance.</em>':'One desk for<br><em>every shift.</em>')
@@ -137,6 +138,7 @@ export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=fal
       set(res,name,sessionId,1800);
       return go(flow.next);
     }
+    if(!portal && get && url.pathname==='/platform')return render('welcome');
     if(current(req)) return false;
     if(get && (url.pathname==='/' || (!portal && ['/index.html','/operations/','/operations/index.html'].includes(url.pathname))))
       return render('welcome');

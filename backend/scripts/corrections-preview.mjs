@@ -6,7 +6,7 @@ const validKey=k=>typeof k==='string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12
 const validPair=(pair,row,now)=>Number.isSafeInteger(pair.in) && Number.isSafeInteger(pair.out) &&
   pair.in>=row.start && pair.out<=Math.min(now,row.end) && pair.out>pair.in;
 
-export function correctionsPreview({shift,readForm,clock,profiles,groups,events,reviews}) {
+export function correctionsPreview({shift,readForm,clock,profiles,groups,events,reviews,write}) {
   const journals=new Map(),commands=new Map(),{shiftId}=shift;
   const reviewers=profiles.filter(p=>p.actor.role==='supervisor').map(({actor,g})=>({actor,g}));
   for(const group of groups) reviewers.push({actor:group.actors.find(a=>a.role==='hr'),group});
@@ -72,7 +72,7 @@ export function correctionsPreview({shift,readForm,clock,profiles,groups,events,
     const raw=scoped.get(b.assignment);
     if(!raw || b.org!==org || b.site!==raw[0].site) return deny();
     if(b.shiftId!==shiftId) return stop('SHIFT_CHANGED');
-    const token=id+'/'+key,hash=digest(fields.map(k=>b[k])),prior=commands.get(token);
+    const token=id+'/'+key,hash=digest(fields.filter(k=>k!=='shiftId').map(k=>b[k])),prior=commands.get(token);
     if(prior) return prior.hash===hash?result(prior.receipt,true):stop('KEY_CONFLICT');
     const row=project(raw,hr,now),pending=row.pending;
     if(b.version!==row.version) return stop('CASE_CHANGED');
@@ -98,11 +98,29 @@ export function correctionsPreview({shift,readForm,clock,profiles,groups,events,
           {...decision,id:randomUUID(),approval:decision.id,status:'Applied',reason:pending.reason}];
       }
     }
-    // Validate and append synchronously so competing decisions cannot both win.
-    journals.set(b.assignment,[...row.history,...additions]);
     const receipt=additions.at(-1);
-    commands.set(token,{hash,receipt});
+    const change={kind:'correction',at:now,key:randomUUID(),requestId,actor:id,assignment:b.assignment,
+      previous:row.history.length,additions,token,hash};
+    if(write){
+      if(!await write(org,change)) return fail(503,'STORAGE_UNAVAILABLE');
+    } else restore(org,change);
     return result(receipt);
+  }
+  function restore(org,{assignment,previous,additions,actor,requestId,token,hash}){
+    const history=journals.get(assignment)??[],receipt=additions.at(-1),first=additions[0];
+    const raw=events.filter(e=>e.assignment===assignment && e.org===org);
+    const proposing=first.status==='Under review';
+    const last=history.at(-1);
+    if(!raw.length || previous!==history.length || !token.startsWith(actor+'/') || commands.has(token) ||
+      !reviewers.some(p=>p.actor.id===actor && p.actor.org===org && (proposing?p.g?.site===raw[0].site:p.group)) ||
+      !additions.every(e=>e.actor===actor && e.requestId===requestId) ||
+      !first.source.every(id=>raw.some(e=>e.id===id)) ||
+      (proposing ? last?.status==='Under review' :
+        last?.status!=='Under review' || last.id!==first.proposal || last.actor===actor) ||
+      (first.status==='Approved' ? additions.length!==2 || receipt.approval!==first.id || receipt.status!=='Applied'
+        : additions.length!==1 || !['Under review','Rejected'].includes(first.status))) throw Error('Invalid correction history');
+    journals.set(assignment,[...history,...additions]);
+    commands.set(token,{hash,receipt});
   }
   function timesheetSources(org,now) {
     const groups=new Map();
@@ -117,5 +135,5 @@ export function correctionsPreview({shift,readForm,clock,profiles,groups,events,
         checkedIn:effective.in!==null};
     });
   }
-  return {handle,applied,timesheetSources};
+  return {handle,applied,timesheetSources,restore};
 }

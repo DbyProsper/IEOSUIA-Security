@@ -39,7 +39,7 @@ export async function openJournal(mode,password) {
       return row.owned===1 && s && row.version===s.version && row.digest===s.digest;
     }));
   }
-  async function append(s,change,apply,samples) {
+  function prepare(s,change,apply,samples) {
     requireValid(!failed);
     const event={...change,org:s.org,site:s.site,module:s.module,prev:s.digest,seq:s.version+1};
     const privacy=s.module==='privacy';
@@ -52,8 +52,7 @@ export async function openJournal(mode,password) {
     const size=s.size+Buffer.byteLength(payload);
     if(size>limit) return false;
     const scope=[s.org,s.module,String(s.site)];
-    try {
-      await db.beginTransaction();
+    return {s,change,async insert(){
       const updated=await db.query('UPDATE preview_streams SET version=version+1,digest=?'+where+
         ' AND version=? AND digest <=> ? AND IS_USED_LOCK(DATABASE())=CONNECTION_ID()',
         [digest,...scope,s.version,s.digest]);
@@ -64,11 +63,27 @@ export async function openJournal(mode,password) {
         await db.query('DELETE FROM preview_location_samples WHERE org=?',[s.org]);
         if(samples.length) await db.query('INSERT INTO preview_location_samples(org,samples) VALUES (?,?)',[s.org,current]);
       }
-      await db.commit();
+    },publish(){
       s.version=event.seq;
       s.digest=digest;
       s.size=size;
       apply(event);
+    }};
+  }
+  // A duty sample, its retention audit and the attendance decision share a commit.
+  async function append(s,change,apply,samples,clockEntry) {
+    const primary=prepare(s,change,apply,samples);
+    if(!primary) return false;
+    if(clockEntry) requireValid(s.module==='privacy' && clockEntry.s.module==='attendance' &&
+      s.org===clockEntry.s.org && change.requestId===clockEntry.change.requestId &&
+      change.actor===clockEntry.change.actor);
+    try {
+      await db.beginTransaction();
+      await primary.insert();
+      if(clockEntry) await clockEntry.insert();
+      await db.commit();
+      primary.publish();
+      if(clockEntry) clockEntry.publish();
       return true;
     } catch {
       failed=true;
@@ -149,7 +164,9 @@ export async function openJournal(mode,password) {
       requireValid(s && s.events && s.site===site);
       for(const e of s.events) apply(e);
       s.events=null;
-      return (change,samples)=>append(s,change,apply,samples);
+      const write=(change,samples,clockEntry)=>append(s,change,apply,samples,clockEntry);
+      if(module==='attendance') write.prepareClock=change=>prepare(s,change,apply);
+      return write;
     },
     run(request,json,handle) {
       const unavailable=()=>json(503,{requestId:randomUUID(),code:'STORAGE_UNAVAILABLE',

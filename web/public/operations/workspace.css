@@ -378,3 +378,7 @@ td .task-history {display:block;width:min(34ch,60vw)}
   body:is([data-view="report"],.printing-handover) tr {break-inside:avoid}
   body:is([data-view="report"],.printing-handover) :is(td,th) {padding:6pt;white-space:normal;overflow-wrap:anywhere}
 }
+
+@keyframes state-spin{to{transform:rotate(1turn)}}
+button[aria-busy=true]::before,.show-progress::before{content:"";display:inline-block;vertical-align:middle;width:.9em;height:.9em;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:state-spin .75s linear infinite}
+@media(prefers-reduced-motion:reduce){button[aria-busy=true]::before,.show-progress::before{animation:none}}

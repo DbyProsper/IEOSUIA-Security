@@ -58,3 +58,7 @@ article p {margin:4px 0 0;font-size:14px;color:#53675b}
   .features {grid-template-columns:1fr;gap:22px}
   article+article {border:0}
 }
+
+@keyframes state-spin{to{transform:rotate(1turn)}}
+button[aria-busy=true]::before,.show-progress::before{content:"";display:inline-block;vertical-align:middle;width:.9em;height:.9em;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:state-spin .75s linear infinite}
+@media(prefers-reduced-motion:reduce){button[aria-busy=true]::before,.show-progress::before{animation:none}}

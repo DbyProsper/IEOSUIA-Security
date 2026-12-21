@@ -9,7 +9,7 @@ const date=d=>new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'sh
 const time=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',dateStyle:'medium',timeStyle:'short'});
 const badges={Requested:'pending',Applied:'ok',Cancelled:'neutral',Expired:'warn',Superseded:'neutral',Denied:'warn'};
 
-export function mountSwaps(root,actors,shiftId,esc,initial,route,remember) {
+export function mountSwaps(root,actors,shiftId,esc,initial,route,remember,_leave,storageStatus) {
   for(const [id,file] of [['sf-style','staffing'],['sw-style','swaps']]) {
     if(document.getElementById(id)) continue;
     const css=document.createElement('link');
@@ -114,6 +114,7 @@ export function mountSwaps(root,actors,shiftId,esc,initial,route,remember) {
   async function send(body) {
     if(busy) return;
     busy=work.inert=tools.inert=true;
+    storageStatus?.(root,body?'Saving':'Loading');
     status();
     try {
       const headers={'X-Demo-Actor':profile.value};
@@ -123,10 +124,13 @@ export function mountSwaps(root,actors,shiftId,esc,initial,route,remember) {
       const data=await res.json();
       if(!root.isConnected) return;
       if(!res.ok) {
+        storageStatus?.(root,res.status===503?'Unavailable':'Rejected');
         work.replaceChildren();
         return status(messages[data.code]??'Action unavailable. Refresh and check the request.',true);
       }
       if(data.actor!==profile.value || data.shiftId!==shiftId || (body && data.receipt?.op!==body.op)) throw new Error();
+      if(body && !data.receipt?.requestId) throw Error();
+      storageStatus?.(root,body?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       model=data;
       remember(model.actor);
       if(body) page=body.op==='request'?'pending':'history';
@@ -138,6 +142,7 @@ export function mountSwaps(root,actors,shiftId,esc,initial,route,remember) {
           restore:'Original guard restored'+version}[body.op]);
       }
     } catch {
+      storageStatus?.(root,body?'Unconfirmed':'Unavailable');
       if(root.isConnected) {work.replaceChildren();status('Could not confirm. Refresh and check the request history.',true);}
     } finally {busy=work.inert=tools.inert=false;}
   }

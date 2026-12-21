@@ -46,7 +46,7 @@ export function privacyRegister(storage,groups,shift,clock) {
       }
       const {actor,requestId,at}=decisions.at(-1);
       const saved=await writers.get(g)({key:randomUUID(),actor,requestId,at,
-        previous:g.version,state:policyState(draft),decisions,command},draft.records);
+        previous:g.version,state:policyState(draft),decisions,command},draft.records,draft.clockEntry);
       if(!saved) throw Error('Policy write unavailable');
       g.records=draft.records;
     }

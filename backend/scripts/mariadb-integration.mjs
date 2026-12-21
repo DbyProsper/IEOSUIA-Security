@@ -554,6 +554,112 @@ try {
       body:{op:'sync',event,site,device,shiftId},key:event.id});
     assert.equal(denied.code,'DEVICE_REVOKED');
   });
+  await check('SEC-014 retains a shortage draft and its original receipt across restart',async()=>{
+    const read=(...args)=>call('staffing','ops-B',...args);
+    const model=await read(),s=model.sites[0],key=randomUUID();
+    const body={site:s.site,version:s.version,op:'save',values:{replaces:null,postId:s.posts[0].id,slot:'early',
+      minimum:20,skill:'Response',from:model.today,until:model.dates[2],days:[0,1,2,3,4,5,6]}};
+    const saved=await read(body,key);
+    assert(saved.sites[0].preview.some(e=>e.gap>0));
+    await restart();
+    const recovered=await read(body,key);
+    assert(recovered.replay);
+    assert.deepEqual(recovered.receipt,saved.receipt);
+    assert.deepEqual(recovered.sites[0].draft,saved.receipt.after);
+    await call('staffing','ops-A',body,key,403);
+    await read({site:s.site,version:recovered.sites[0].version,op:'discard',values:{id:saved.receipt.after.id}});
+  });
+  await check('SEC-015 restores drafts, refuses duplicate bookings and retains publication IDs',async()=>{
+    const read=(...args)=>call('schedule','ops-B',...args);
+    const s=(await read()).sites[0],d=s.days.slice(2).find(d=>d.state==='Draft' && !d.assignments.length &&
+      d.requirements.some(r=>r.guards.some(g=>!g.reason)));
+    assert(d);
+    const r=d.requirements.find(r=>r.guards.some(g=>!g.reason));
+    const key=randomUUID(),body={site:s.site,date:d.date,op:'assign',version:d.version,
+      values:{requirement:r.id,guard:r.guards.find(g=>!g.reason).id}};
+    const saved=await read(body,key);
+    await restart();
+    const restored=await read(body,key);
+    assert(restored.replay);
+    assert.deepEqual(restored.receipt,saved.receipt);
+    const site=restored.sites[0],day=site.days.find(row=>row.date===d.date);
+    assert.deepEqual(site.days[1].published,s.days[1].published);
+    assert.equal((await read({...body,version:day.version},randomUUID(),409)).code,'DUPLICATE');
+    await read({...body,op:'remove',version:day.version,values:{assignment:day.assignments[0].id}});
+  });
+  await check('SEC-016 retains separate cover decisions and publishes the replacement atomically',async()=>{
+    const manager='ops-A',guard='roster-A-0001';
+    const scoped=(route,actor,body,...args)=>call(route,actor,body?{...body,org:'A'}:null,...args);
+    const swaps=(...args)=>scoped('shift-swaps',...args);
+    const schedule=body=>scoped('schedule',manager,body);
+    const find=async()=>(await swaps(guard)).offers.find(o=>o.choices.some(x=>!x.problem));
+    let offer=await find();
+    if(!offer){
+      const s=(await schedule()).sites[0];
+      const canCover=r=>['A-0001','A-0003'].every(id=>r.guards.some(g=>g.id===id && !g.reason));
+      let day=s.days.slice(2).find(d=>d.state==='Draft' && !d.assignments.length && d.requirements.some(canCover));
+      assert(day);
+      const edit=async(op,values)=>{
+        const model=await schedule({site:s.site,date:day.date,op,version:day.version,values});
+        day=model.sites[0].days.find(d=>d.date===day.date);
+      };
+      await edit('assign',{requirement:day.requirements.find(canCover).id,guard:'A-0001'});
+      await edit('propose',{});
+      await edit('publish',{reason:day.missing?'Demo gap retained':''});
+      offer=await find();
+    }
+    assert(offer);
+    const pending=await swaps(guard,{op:'request',id:offer.original.id,version:offer.version,
+      target:offer.choices.find(x=>!x.problem).id,reason:'Synthetic cover check'});
+    await restart();
+    const id=pending.receipt.id,key=randomUUID();
+    const row=(await swaps(manager)).requests.find(r=>r.id===id);
+    const body={op:'approve',id,version:row.version,target:'',reason:'Cover verified'};
+    await swaps(guard,body,key,403);
+    const saved=await swaps(manager,body,key);
+    await restart();
+    const again=await swaps(manager,body,key);
+    assert(again.replay);
+    assert.deepEqual(again.receipt,saved.receipt);
+    const site=(await schedule()).sites.find(s=>s.site===offer.site);
+    const published=site.days.find(d=>d.date===offer.date).published;
+    assert.equal(published.number,offer.number+1);
+    assert(!published.assignments.some(a=>a.id===offer.original.id));
+    const applied=again.requests.find(r=>r.id===id);
+    await swaps(manager,{...body,op:'restore',version:applied.version,reason:'Restore integration fixture'});
+  });
+  await check('SEC-017 restores supervisor evidence and pairs clock samples with retention audits',async()=>{
+    const history=async()=>(await call('attendance','supervisor-A')).events;
+    const events=await history();
+    const journal=await db.query("SELECT request_id,payload FROM preview_events WHERE module_id='attendance' AND org='A'");
+    const policy=await db.query("SELECT request_id FROM preview_events WHERE module_id='privacy' AND org='A'");
+    const clocks=journal.map(row=>JSON.parse(row.payload)).filter(e=>e.kind==='clock');
+    assert.equal(events.length,clocks.length);
+    for(const clock of clocks){
+      assert(policy.some(e=>e.request_id===clock.requestId));
+      assert(!/"(lat|lng|metres|accuracy|evidence)"/.test(JSON.stringify(clock)));
+      assert(events.some(e=>e.id===clock.record.id && !e.sampleId));
+    }
+    await restart();
+    assert.deepEqual(await history(),events);
+    await call('attendance','supervisor-B',{op:'review',site:4,target:events[0]?.id??randomUUID(),reason:'Unknown event'},randomUUID(),403);
+  });
+  await check('SEC-018 restores scoped correction history separately from original evidence',async()=>{
+    const cases=async actor=>(await call('attendance-exceptions',actor)).rows;
+    const before=await cases('staff-A-hr');
+    const foreign=await cases('staff-B-hr');
+    assert(!foreign.some(b=>before.some(a=>a.assignment===b.assignment)));
+    await restart();
+    assert.deepEqual(await cases('staff-A-hr'),before);
+    for(const row of before){
+      assert.deepEqual(row.source,row.evidence.map(e=>e.id));
+      for(const [index,e] of row.history.entries()) if(e.status==='Applied'){
+        assert.equal(row.history[index-1].id,e.approval);
+        assert.notEqual(row.history[index-2].actor,e.actor);
+      }
+    }
+    await call('attendance-exceptions','supervisor-A',{op:'approve'},randomUUID(),403);
+  });
   await check('Connection loss blocks stale reads and writes without a file fallback',async()=>{
     const prior=await vehicle();
     const [lease]=await db.query('SELECT IS_USED_LOCK(DATABASE()) owner');
@@ -566,7 +672,7 @@ try {
       ['maps','operator-B'],['offline-sync','supervisor-B'],['location-policy','guard-B'],
       ['automation-rules','sla-B-0'],['readiness','readiness-B-engineering'],['settings','settings-B-company_owner'],
       ['customers','crm-B-account_manager'],['contracts','crm-B-account_manager'],['posts','ops-B'],
-      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['devices','supervisor-B']])
+      ['zones','ops-B'],['staff','staff-B-hr'],['certifications','staff-B-hr'],['staffing','ops-B'],['schedule','ops-B'],['shift-swaps','ops-B'],['attendance','supervisor-A'],['attendance-exceptions','supervisor-A'],['devices','supervisor-B']])
       await request(api+'/'+route,actor,{expected:503});
     await fleet({kind:'renew',branch:'north',plate:prior.plate,version:prior.version,licence:'2030-01-01'},randomUUID(),503);
     await restart();

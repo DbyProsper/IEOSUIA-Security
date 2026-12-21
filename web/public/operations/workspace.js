@@ -4,7 +4,7 @@ function storageStatus(root,state,requestId) {
   if(!databaseRegisters || (root && !root.isConnected)) return;
   const badge=document.querySelector('.preview');
   const view=document.body.dataset.view;
-  const persistent=databaseRegisters.includes(view==='devices'?'offline':view);
+  const persistent=databaseRegisters.includes(view==='devices'?'offline':view==='swaps'?'schedule':view==='corrections'?'attendance':view);
   badge.classList.toggle('database-register',persistent);
   badge.lastChild.textContent=persistent?'MariaDB · '+state:'Local API · demo';
   badge.classList.toggle('storage-warning',persistent && ['Unconfirmed','Unavailable','Rejected'].includes(state));
@@ -1892,7 +1892,7 @@ async function renderCorrections() {
         correctionProfile=actor.id;
         timesheetProfile=timesheetActors?.find(p=>p.org===actor.org && p.role==='hr')?.id;
         attendanceProfile=attendanceActors.find(a=>a.org===actor.org && a.role==='supervisor')?.id;
-      });
+      },databaseRegisters?.includes('attendance')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Corrections unavailable. Reload the local preview.</p>';
   }
@@ -1914,7 +1914,7 @@ async function renderAttendance() {
         deviceProfile=deviceActors?.find(d=>d.org===a.org && d.role===a.role)?.id;
         privacyProfile=a.role==='guard'?'guard-'+a.org:undefined;
         if(a.role==='guard') scheduleProfile='roster-'+a.member;
-      });
+      },databaseRegisters?.includes('attendance')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Attendance unavailable. Reload the local preview.</p>';
   }
@@ -1934,7 +1934,7 @@ async function renderSchedule(swaps=false) {
         if(postActors?.some(a=>a.id===id)) postProfile=id;
       },leaveActors?.[0]?.org?(org,branch)=>{
         leaveProfile=leaveActors.find(a=>a.role==='operations_manager' && a.org===org && a.branch===branch.toLowerCase())?.id;
-      }:undefined);
+      }:undefined,databaseRegisters?.includes("schedule")?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Schedule unavailable. Reload the local preview.</p>';
   }
@@ -1951,7 +1951,7 @@ async function renderStaffing() {
         staffingProfile=id;
         if(scheduleActors?.some(a=>a.id===id)) scheduleProfile=id;
         if(postActors?.some(a=>a.id===id)) postProfile=id;
-      });
+      },databaseRegisters?.includes('staffing')?storageStatus:null);
   } catch {
     root.innerHTML='<p role="alert">Staffing unavailable. Reload the local preview.</p>';
   }
@@ -3114,3 +3114,20 @@ if (api) {
   document.querySelector('.preview').lastChild.textContent = 'Local API · demo';
   loadShift();
 } else render();
+
+// Bind the busy indicator to the module's real loading and write messages.
+function updateProgress(el){
+  if(!el?.matches?.('[role="status"],[aria-live="polite"],.preview'))return;
+  const active=/^(?:MariaDB · )?(?:Loading|Saving|Checking|Submitting|Recovering|Refreshing|Sending|Updating|Starting)(?:…|\.{3}| [^.!?]{1,80}(?:…|\.{3})|$)/i.test(el.textContent.trim());
+  el.classList.toggle('show-progress',active);
+}
+const busyNodes='[role="status"],[aria-live="polite"],.preview';
+new MutationObserver(entries=>{
+  for(const e of entries){
+    updateProgress(e.target.nodeType===3?e.target.parentElement:e.target);
+    for(const node of e.addedNodes)if(node.nodeType===1){
+      updateProgress(node);node.querySelectorAll(busyNodes).forEach(updateProgress);
+    }
+  }
+}).observe(document.body,{subtree:true,childList:true,characterData:true});
+document.querySelectorAll(busyNodes).forEach(updateProgress);

@@ -18,7 +18,7 @@ const badge=s=>`<span class="sf-tag ${s==='Applied'?'sf-ok':['Open','Rejected'].
 const pair=(label,p)=>`<div class="cr-pair"><strong>${label}</strong>
   <span><small>Clock in</small>${stamp(p.in)}</span><span><small>Clock out</small>${stamp(p.out)}</span></div>`;
 
-export function mountCorrections(root,actors,shiftId,esc,initial,remember) {
+export function mountCorrections(root,actors,shiftId,esc,initial,remember,storageStatus) {
   for(const [id,file] of [['sf-style','staffing'],['cr-style','corrections']]) {
     if(document.getElementById(id)) continue;
     const link=document.createElement('link');
@@ -111,6 +111,7 @@ export function mountCorrections(root,actors,shiftId,esc,initial,remember) {
   async function run(body) {
     if(busy) return;
     busy=true;
+    storageStatus?.(root,body?'Saving':'Loading');
     status('');
     if(!body) {
       actor=actors.find(a=>a.id===person.value);
@@ -124,13 +125,19 @@ export function mountCorrections(root,actors,shiftId,esc,initial,remember) {
         signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)]),
         headers:{'X-Demo-Actor':actor.id,'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()}});
       const result=await res.json();
-      if(!res.ok) throw new Error(result.code);
+      if(!res.ok) {
+        storageStatus?.(root,res.status===503?'Unavailable':'Rejected');
+        throw Object.assign(new Error(result.code),{rejected:true});
+      }
       if(result.shiftId!==shiftId || result.actor!==actor.id) throw new Error('SHIFT_CHANGED');
+      if(body && !result.receipt?.requestId) throw Error();
+      storageStatus?.(root,body?(result.replay?'Recovered':'Saved'):'local demo',result.receipt?.requestId);
       data=result;
       draw();
       if(body) status({propose:'Submitted for HR review. Effective times are unchanged.',
         approve:'Correction applied. Original clock evidence preserved.',reject:'Request rejected. Effective times are unchanged.'}[body.op]);
     } catch(error) {
+      if(!error.rejected) storageStatus?.(root,body?'Unconfirmed':'Unavailable');
       if(!life.signal.aborted) status(errors[error.message]??'Unable to confirm. Refresh and check correction history.',true);
     } finally {busy=false;disable(false);}
   }

@@ -37,8 +37,7 @@ function preview(day,id,target) {
   return {before,after:coverage(requirements,check),rows};
 }
 
-export function swapPreview({shift,readForm,clock,staffing,profiles,staff,books,dayView}) {
-  const commands=new Map();
+export function swapPreview({shift,readForm,clock,staffing,profiles,staff,books,dayView,commands,commit}) {
   return async function handle(req,json) {
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
     const deny=()=>fail(403,'UNAVAILABLE'),invalid=()=>fail(400,'INVALID_COMMAND'),stop=code=>fail(409,code);
@@ -149,7 +148,8 @@ export function swapPreview({shift,readForm,clock,staffing,profiles,staff,books,
     const state={request:'Requested',approve:'Applied',deny:'Denied',cancel:'Cancelled',restore:'Cancelled'}[op];
     const history=[...r.history,...(op==='approve'?[event(r.state,'Approved'),event('Approved','Applied')]:
       [event(r.state??null,state)])];
-    const next={...r,state,history},updated={...b,swapRevision:(b.swapRevision??0)+1};
+    const next={...r,state,history};
+    let publication=null,audit=null;
     if(op==='approve' || op==='restore') {
       const replacing=op==='approve'?r.original.id:r.replacementId;
       const newId=randomUUID(),number=v.number+1;
@@ -158,22 +158,19 @@ export function swapPreview({shift,readForm,clock,staffing,profiles,staff,books,
         const member=profiles.find(p=>p.member.org===org && p.member.id===a.guard)?.member;
         return {...a,id:newId,rosterName:member?staff.rosterLabel(member):null};
       });
-      const publication={...v,assignments,at:now,by:ctx.actor.label,requestId,number,swapId:r.id};
-      const audit={...event('Published','Published'),org,site:b.site,date:b.date,swapId:r.id,
+      publication={...v,assignments,at:now,by:ctx.actor.label,requestId,number,swapId:r.id};
+      audit={...event('Published','Published'),org,site:b.site,date:b.date,swapId:r.id,
         op:op==='approve'?'replace':'restore',revision:b.revision+1,number,gapsBefore:plan.before.gaps,
         before:{state:'Published',assignments:v.assignments},after:{state:'Published',assignments}};
-      Object.assign(updated,{assignments,published:publication,versions:[...b.versions,publication],
-        revision:audit.revision,history:[...b.history,audit]});
       if(op==='approve') Object.assign(next,{appliedNumber:number,replacementId:newId,
         applied:{before:plan.before,after:plan.after}});
       else next.restoredNumber=number;
       Object.assign(next,{before:plan.before,after:plan.after});
     }
-    updated.swaps=op==='request'?[...(b.swaps??[]),next]:b.swaps.map(x=>x.id===id?next:x);
-    const receipt={requestId,op,site:b.site,date:b.date,id:r.id,state,number:updated.published.number};
-    // Single synchronous commit. Roster, notices and leave all read the same book.
-    books.set(row.key,updated);
-    commands.set(token,{fingerprint,receipt});
+    const receipt={requestId,actor,op,site:b.site,date:b.date,id:r.id,state,number:publication?.number??v.number};
+    const change={kind:'swap',key:randomUUID(),at:now,token,fingerprint,next,
+      swapRevision:(b.swapRevision??0)+1,publication,audit,receipt};
+    if(!await commit(org,change)) return fail(503,'STORAGE_UNAVAILABLE');
     return result(receipt);
   };
 }

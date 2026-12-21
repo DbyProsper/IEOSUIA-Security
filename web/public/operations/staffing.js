@@ -18,7 +18,7 @@ const selected=(a,b)=>a===b?'selected':'';
 const badge=(label,kind='')=>`<span class="sf-tag ${kind}">${label}</span>`;
 const gap=n=>n?badge('Short '+n,'sf-alert'):badge('Within capacity','sf-ok');
 
-export function mountStaffing(root,actors,shiftId,esc,initial,requestedSite,remember) {
+export function mountStaffing(root,actors,shiftId,esc,initial,requestedSite,remember,storageStatus) {
   if(!document.querySelector('#sf-style')) {
     const css=document.createElement('link');
     css.id='sf-style';
@@ -156,6 +156,7 @@ export function mountStaffing(root,actors,shiftId,esc,initial,requestedSite,reme
   async function request(op,values) {
     if(busy) return;
     busy=tools.inert=work.inert=true;
+    storageStatus?.(root,op?'Saving':'Loading');
     status();
     const target=Number(site.value)||requestedSite;
     requestedSite=0;
@@ -171,11 +172,14 @@ export function mountStaffing(root,actors,shiftId,esc,initial,requestedSite,reme
       const data=await res.json();
       if(!root.isConnected) return;
       if(!res.ok) {
+        storageStatus?.(root,res.status===503?'Unavailable':'Rejected');
         if(!op || ['STALE','SHIFT_CHANGED','UNAVAILABLE'].includes(data.code)) work.replaceChildren();
         status(errors[data.code]??'Action unavailable. Refresh and check the register.',true);
         return;
       }
       if(data.actor!==profile.value || data.shiftId!==shiftId || (op && data.receipt?.op!==op)) throw new Error();
+      if(op && !data.receipt?.requestId) throw Error();
+      storageStatus?.(root,op?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       model=data;
       s=model.sites.find(x=>x.site===target)??model.sites[0];
       site.innerHTML=model.sites.map(x=>`<option value="${x.site}" ${selected(s.site,x.site)}>${esc(x.name)}</option>`).join('');
@@ -190,6 +194,7 @@ export function mountStaffing(root,actors,shiftId,esc,initial,requestedSite,reme
       if(op) status(changes[op]+(data.receipt.acknowledged?'. Shortage still open.':'.'));
       else if(target && target!==s.site) status('Requested site unavailable for this profile. Showing '+s.name+'.',true);
     } catch {
+      storageStatus?.(root,op?'Unconfirmed':'Unavailable');
       if(root.isConnected) {work.replaceChildren();status('Could not confirm. Refresh and check change history.',true);}
     } finally {busy=tools.inert=work.inert=false;}
   }

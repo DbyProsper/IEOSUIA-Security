@@ -65,7 +65,7 @@ function evaluate(templates,dates,matrix) {
   });
 }
 
-export function staffingPreview(shift,readForm,clock,register,postRows,managers,staff,assess,onLeave) {
+export function staffingPreview(shift,readForm,clock,register,postRows,managers,staff,assess,onLeave,storage) {
   const initial=serviceDate(clock()),commands=new Map();
   const plans=managers.flatMap(manager=>manager.sites.map(site=>{
     const org=manager.org,branch=site===2?'South':'North';
@@ -79,6 +79,40 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
     }));
     return {org,site,branch,row,templates,version:1,history:[]};
   }));
+  const writers=new Map();
+  function apply(org,event) {
+    const scoped=plans.filter(p=>p.org===org);
+    if(event.kind==='seed'){
+      if(event.initial.length!==scoped.length) throw Error('Invalid staffing scope');
+      for(const p of scoped) {
+        const saved=event.initial.find(x=>x.site===p.site);
+        if(!saved || saved.templates.some(t=>!p.row.posts.some(a=>a.id===t.postId))) throw Error('Invalid staffing post');
+        p.templates=saved.templates;
+      }
+      return;
+    }
+    const {receipt:r,token,hash}=event;
+    const p=scoped.find(plan=>plan.site===r.site);
+    if(event.kind!=='staffing' || !p || r.org!==org || r.version!==p.version+1 ||
+        !token.startsWith(org+'/'+r.actor+'/') || commands.has(token)) throw Error('Invalid staffing event');
+    function replace(original,next){
+      const i=p.templates.findIndex(t=>t.id===original.id);
+      if(i<0 || digest(p.templates[i])!==digest(original))throw Error('Invalid template revision');
+      p.templates[i]=next;
+    }
+    if(r.replaced) replace(r.replaced,{...r.replaced,state:'REPLACED'});
+    if(r.before) replace(r.before,r.after);
+    else p.templates.push(r.after);
+    p.version=r.version;
+    p.history.push(r);
+    commands.set(token,{hash,receipt:r});
+  }
+  async function restore(){
+    if(storage)for(const org of new Set(plans.map(p=>p.org))){
+      const data=plans.filter(p=>p.org===org).map(({site,templates})=>({site,templates}));
+      writers.set(org,await storage.openSeeded(org,'staffing',data,event=>apply(org,event)));
+    }
+  }
   const actors=[...managers,...plans.map(({org,site,branch})=>({id:'staffing-'+org+'-'+site,
     label:'Supervisor · '+org+' · '+branch,role:'supervisor',org,sites:[site]}))];
   shift.staffingActors=actors.map(({id,label})=>({id,label}));
@@ -200,15 +234,14 @@ export function staffingPreview(shift,readForm,clock,register,postRows,managers,
       }
       after={...draft,state:op==='activate'?'EFFECTIVE':'DISCARDED'};
     }
-    if(replaced) p.templates[p.templates.indexOf(replaced)]={...replaced,state:'REPLACED'};
-    if(before) p.templates[p.templates.indexOf(before)]=after;
-    else p.templates.push(after);
-    const receipt={requestId,at:now,actor:id,by:actor.label,op,site:p.site,org,version:++p.version,
+    const receipt={requestId,at:now,actor:id,by:actor.label,op,site:p.site,org,version:p.version+1,
       before,after,replaced,reason:v.reason?.trim(),acknowledged:v.acknowledged,
       shortages:op==='activate'?current.preview.filter(e=>e.gap):undefined};
-    p.history.push(receipt);
-    commands.set(token,{hash,receipt});
+    const event={kind:'staffing',key:randomUUID(),at:now,receipt,token,hash};
+    if(storage){
+      if(!await writers.get(org)(event)) return fail(503,'STORAGE_UNAVAILABLE');
+    }else apply(org,event);
     return result(receipt);
   }
-  return {handle,references,context,guardContext};
+  return {restore,handle,references,context,guardContext};
 }

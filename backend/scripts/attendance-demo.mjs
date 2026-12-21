@@ -63,10 +63,12 @@ export async function startAttendanceDemo(port=53362,clock=Date.now,scanDemo=fal
       }
       const initial=await call('staffing'),s=initial.sites[0];
       if(storage && (!s || !s.posts.length)) continue;
+      // A restored roster belongs to the operator, including unpublished revisions.
+      if(storage && (await call('schedule')).sites[0].days[0].history.length) continue;
       const base={shiftId:initial.shiftId,org,site:s.site};
-      if(plannedSlot!=='day') {
+      if(plannedSlot!=='day' && !(storage && s.calendar.some(e=>e.date===date && e.slot===plannedSlot))) {
         const post=s.posts[plannedSlot==='evening'?1:0];
-        if(storage && !post) continue;
+        if(storage && (!post || s.draft || s.history.some(e=>e.after?.slot===plannedSlot && e.after.from===date))) continue;
         const saved=await call('staffing',{...base,version:s.version,op:'save',values:{
           postId:post.id,from:date,until:date,slot:plannedSlot,skill:'Patrol',minimum:1,
           days:[0,1,2,3,4,5,6],replaces:null}});

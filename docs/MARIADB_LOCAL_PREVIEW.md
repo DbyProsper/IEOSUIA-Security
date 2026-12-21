@@ -2,6 +2,8 @@
 
 ## Open the workspace
 
+The [platform tour](http://127.0.0.1:53400/platform) is available with or without a demo session. Drag the shield or use the arrow keys to turn it. Home resets the view. Pause motion to stop the floating shield and scroll effects. The tour also respects the system reduced-motion setting. Choose a capability to open its demo, or follow the missed patrol example from alert to handover.
+
 Start at [IEOSUIA Security](http://127.0.0.1:53400/). Choose **Sign in with IEOSUIA Auth** and **Continue as Operations desk**. This is a simulated account. Do not enter real credentials or operational details. A saved workspace link reopens its page after consent.
 
 Overview stays visible. Open a heading to see its pages, or use **Find a page** to search across sections. On a phone open **Menu** first. **Clients & billing** includes the [client portal](http://127.0.0.1:53402/). Signing out on either surface ends the shared demo session. Sessions expire after 30 minutes or a preview restart. Save work before signing out. Browser-local offline drafts remain on the device.
@@ -18,7 +20,7 @@ Codex on DELL implemented and tested this checkpoint. The first browser sign-in 
 
 ## Register checks
 
-Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional data. Connected screens display **MariaDB**. **Saved** appears after the server commits and the page checks the receipt. Hover over the operations badge to see the receipt ID. **Recovered** means the same request returned its earlier receipt. For **Unconfirmed**, recover the original request or check the history before entering a new request.
+Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional data. Connected screens display **MariaDB**. **Loading** and **Saving** track active requests. **Pending sync** means the clock event is still in the current browser tab. **Saved** appears after the server commits and the page checks the receipt. Hover over the operations badge to see the receipt ID. **Recovered** means the same request returned its earlier receipt. For **Unconfirmed**, recover the original request or check the history before entering a new request.
 
 | Scope | First browser check | Follow-up check |
 | --- | --- | --- |
@@ -47,6 +49,11 @@ Use [the MariaDB workspace](http://127.0.0.1:53400/#inspections) with fictional 
 | [SEC-011 Guard profiles](http://127.0.0.1:53400/#staff) | Add a fictional applicant with a unique DEMO reference | Refresh and compare the staff ID and history. Termination is permanent in this demo |
 | [SEC-012 Licences & training](http://127.0.0.1:53400/#certifications) | As HR · A submit Guard 12's licence renewal | As Supervisor · A · North verify the sample and compare shift eligibility |
 | [SEC-013 Device enrollment](http://127.0.0.1:53400/#devices) | As Guard · A request the spare handset, then approve as Supervisor · A | Activate as the guard in this browser. Revocation blocks this handset across restarts |
+| [SEC-014 Staffing](http://127.0.0.1:53400/#staffing) | Save a requirement with more guards than are available | Reopen the draft and compare the shortages |
+| [SEC-015 Schedule](http://127.0.0.1:53400/#schedule) | Assign an eligible guard on a future date and propose a roster | Publish as a manager and check the version, remaining gaps and change history |
+| [SEC-016 Swaps](http://127.0.0.1:53400/#swaps) | As the assigned guard, request an eligible replacement | Approve as manager and compare the new roster with the swap history |
+| [SEC-017 Attendance](http://127.0.0.1:53400/#attendance) | During a published shift, allow fictional readings and try Outside zone followed by At the gate | Check the exception, the accepted clock-in and supervisor review after reload |
+| [SEC-018 Corrections](http://127.0.0.1:53400/#corrections) | After a clock-out attempt, propose a supported time as supervisor | Decide as HR and compare effective times to the unchanged clock evidence |
 
 ## Running locally
 
@@ -54,7 +61,7 @@ From the repository root in PowerShell 7, run `.\backend\scripts\mariadb-preview
 
 `-Check` serves separate test records on port 53401. With that test server closed, `-Test` runs the MariaDB integration checks against the check database. It adds synthetic history, deliberately disconnects its own writer and restarts the app. The normal demo register capacity limits apply to repeat runs. Neither option writes to the DELL workspace.
 
-Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 60. Keep the existing data directory.
+Client portal runs alongside Operations on port 53402 for DELL and 53403 for checks. For an older installation, close each web process and run `.\backend\scripts\mariadb-preview.ps1 -Migrate -Check` and `.\backend\scripts\mariadb-preview.ps1 -Migrate`. Under the writer lock each migration creates the sample table if missing, grants sample access, then adds missing company streams in a transaction and verifies the total of 66. Keep the existing data directory.
 
 ## First install on an empty local checkout
 
@@ -67,11 +74,18 @@ DELL is already initialized. Keep `.local/mariadb-preview` private and intact. I
 
 ## Storage and boundaries
 
-Each InnoDB transaction advances one company and register version with a compare-and-set on its prior digest and inserts an event with the original command key, request ID, actor, UTC event time and payload. Site registers use a site scope. Fleet and trips use company scopes to preserve cross-branch moves and reservations. The existing API checks actor and branch access. The schema restricts inserts to configured streams. The web account cannot update or delete event rows. The local demo role picker does not authenticate a real operator.
+A regular InnoDB transaction advances one company and register version with a compare-and-set on its prior digest and inserts an event with the original command key, request ID, actor, UTC event time and payload. Site registers use a site scope. Fleet and trips use company scopes to preserve cross-branch moves and reservations. The existing API checks actor and branch access. The schema restricts inserts to configured streams. The web account cannot update or delete event rows. The local demo role picker does not authenticate a real operator.
 
 On startup, replay verifies sequence, metadata, SHA-256 links, head and domain transitions. The app serializes register operations, checks the database lock and heads before reads, and publishes changes after commit. An ambiguous failure stops further register access until restart. No write falls back to files. Hash links detect accidental damage within the local trust boundary. A database administrator could still rewrite history. Each stream is limited to 4 MiB. There is no production retention, failover or backup certification.
 
-The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior, including staffing templates and schedules. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+The original standalone exercises remain separate. SEC-037 and SEC-038 already had different fleet histories, so this workspace starts with a fresh fleet. It does not merge older JSONL files. Other screens keep their existing in-memory or file behavior, including timesheet processing and patrol routes. To roll back the preview, stop the database-backed web app and use the original standalone launchers. Preserve both databases for recovery. There is no reverse export or destructive down migration.
+
+## SEC-014 through SEC-018 storage boundaries
+
+- Staffing keeps the initial requirements, dated drafts, activation decisions and change history. Published shifts keep stable assignment IDs. The fixture planner skips days with existing history, including working drafts. A date without available staff can have open gaps.
+- A swap approval commits the published roster revision and the replacement decision together. Requests leave the original guard assigned until approval. Decisions require different demo roles. No messages leave this PC.
+- Attendance uses two company streams. A single transaction writes the clock decision and the privacy audit with the expiring synthetic sample. The attendance journal retains a sample reference, timing, device and flags. Sample measurements remain in the existing retention table. If the demo duty has ended, use Company admin under Location privacy to assign the next duty. A guard still needs permission, a current device binding and an eligible published shift.
+- The attendance stream also stores supervisor notes and separate correction entries. A supervisor proposes, HR decides, and only an applied change modifies the effective interval. Fresh session and scope checks still apply on replay. The timesheet preview reads the reconstructed intervals.
 
 ## SEC-009 through SEC-013 storage boundaries
 
@@ -151,3 +165,17 @@ Integration tests exposed a startup assignment before the renewed licence became
 All 506 script tests passed. The main DELL migration verified 60 streams. All five pages displayed their own records and the MariaDB badge in the in-app browser.
 
 Codex used both guard and supervisor demo roles for workflow testing. The private Project Manager helper was unavailable on DELL. Distinct independent review and original runtime acceptance remain pending.
+
+## Platform tour and SEC-014 through SEC-018 verification on 21 December 2026
+
+Codex implemented and tested these changes on DELL with synthetic records. The in-app browser covered the desktop and phone tour, shield rotation, keyboard reset, pause, the missed patrol example and the Workforce demo link through simulated sign-in. The first schedule browser reload was too early during server startup. A fresh tab connected after the listener was ready.
+
+1. The five-guard overnight requirement retained seven shortage windows across restart.
+2. A published roster kept the assigned guard, one gap and three history entries. The published shift was available for cover after restart.
+3. The initial swap write returned unavailable because its receipt lacked the actor field. After the fix, Guard 11 requested relief, the manager applied Guard 13 and roster v2 survived restart.
+4. The expired demo duty required a new assignment and consent. An out-of-zone clock attempt left the guard off duty, the in-zone clock-in succeeded and a flagged clock-out left the guard on duty. The supervisor note and original evidence survived restart.
+5. A proposed clock-out stayed pending until HR approval. The applied interval, all three events and the three correction entries survived reload and database replay.
+
+All 507 script tests and 34 MariaDB checks passed. Both migrations verified 66 streams. The main preview loaded all five screens with the MariaDB badge. The isolated check database contains the manual workflow examples. The attendance and correction integration checks compare restored records with the existing check data. The final pointer movement and focus styling were checked separately in the in-app browser using the keyboard and spin controls. Free dragging on a physical touch device remains unverified.
+
+Codex exercised the separate demo roles. The scoped Project Manager helper was unavailable locally. Distinct independent review, live identity integration and original runtime acceptance remain pending.

@@ -24,7 +24,7 @@ function observe(zone,sample,at,now) {
     zoneVersion:zone.version,outcome:check.outcome,flags};
 }
 
-export function attendancePreview(shift,readForm,clock,handsets,groups,active,roster,effective,policies) {
+export function attendancePreview(shift,readForm,clock,handsets,groups,active,roster,effective,policies,storage) {
   const {shiftId}=shift,commands=new Map(),events=[],reviews=new Map();
   const profiles=handsets.flatMap(g=>g.actors.filter(a=>a.role==='guard'||!g.staffOwner).map(actor=>{
     const member=groups.find(c=>c.org===g.org).rows.find(r=>r.person===(g.org==='A'?'DEMO-011':'DEMO-031'));
@@ -34,7 +34,29 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     id,org,site,role,device:g.device,member:member.id,
     label:role==='guard'?member.name+' · '+org+(g.staffOwner?' · Spare':''):label
   }));
-  const corrections=correctionsPreview({shift,readForm,clock,profiles,groups,events,reviews});
+  const writers=new Map();
+  const corrections=correctionsPreview({shift,readForm,clock,profiles,groups,events,reviews,
+    write:storage?(org,change)=>writers.get(org)(change):null});
+  function apply(org,change){
+    if(change.kind==='correction') return corrections.restore(org,change);
+    const {token,digest,decision,record,actor}=change;
+    const profile=profiles.find(p=>p.g.org===org && p.actor.id===actor);
+    if(!profile || !token.startsWith(actor+'/') || commands.has(token)) throw Error('Attendance scope mismatch');
+    if(record){
+      if(record.org!==org || record.site!==profile.g.site || record.member!==profile.member.id ||
+        record.actor!==actor || record.id!==decision.id || record.status!==decision.status ||
+        !validId(record.sampleId) || events.some(e=>e.id===record.id)) throw Error('Invalid attendance event');
+      events.push(record);
+    } else {
+      if(decision.actor!==actor || reviews.has(decision.target) ||
+         !events.some(e=>e.org===org && e.site===profile.g.site && e.id===decision.target && e.status==='Exception'))
+        throw Error('Invalid review');
+      reviews.set(decision.target,decision);
+    }
+    commands.set(token,{digest,receipt:decision});
+  }
+  if(storage) for(const {org} of groups)
+    writers.set(org,storage.open(org,'company',e=>apply(org,e),'attendance'));
   const handle=async(req,json)=>{
     const requestId=randomUUID(),fail=(status,code)=>json(status,{requestId,code});
     const deny=()=>fail(403,'UNAVAILABLE'),invalid=()=>fail(400,'INVALID_COMMAND'),stop=code=>fail(409,code);
@@ -95,7 +117,7 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
     const digest=createHash('sha256').update(JSON.stringify(fields.map(k=>b[k]))).digest('hex');
     const prior=commands.get(token);
     if(prior) return prior.digest===digest?result(prior.receipt,true):stop('KEY_CONFLICT');
-    let receipt;
+    let receipt,record;
     if(guard) {
       const a=shifts.find(s=>s.id===b.assignment && s.number===b.number);
       if(!a || a.problem) return stop('ASSIGNMENT_CHANGED');
@@ -120,7 +142,7 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
         assignment:a.id,number:a.number,op:b.op,at:b.at,received:now,status,flags,
         start:a.start,end:a.end,date:a.date,
         sampleId:access.save(evidence,b.at)};
-      events.push(event);
+      record=event;
       rows.push(event);
       receipt={id:event.id,status};
     } else {
@@ -128,9 +150,17 @@ export function attendancePreview(shift,readForm,clock,handsets,groups,active,ro
       if(!e || e.actor===id) return deny();
       if(reviews.has(e.id) || corrections.applied(e.assignment)) return stop('REVIEWED');
       receipt={id:randomUUID(),status:'Reviewed',actor:id,target:e.id,reason:b.reason.trim(),at:now};
-      reviews.set(e.id,receipt);
     }
-    commands.set(token,{digest,receipt});
+    const change={kind:guard?'clock':'review',key:randomUUID(),at:now,requestId,actor:id,
+      token,digest,decision:receipt,record};
+    if(!storage) apply(org,change);
+    else if(guard) {
+      // The policy wrapper holds this response until both writes commit.
+      policy.clockEntry=writers.get(org).prepareClock(change);
+      if(!policy.clockEntry) throw Error('Attendance register full');
+    } else {
+      if(!await writers.get(org)(change)) return fail(503,'STORAGE_UNAVAILABLE');
+    }
     return result(receipt);
   };
   handle.corrections=corrections.handle;

@@ -23,6 +23,20 @@ test('DELL registration only binds its two approved loopback callbacks',()=>{
   auth.register(53400);
   auth.register(53402);
 });
+test('Public platform loads locally and leaves the operations API protected',async t=>{
+  const {origin}=await setup(t);
+  const html=await (await fetch(origin+'/platform')).text();
+  assert.match(html,/In control/);
+  for(const path of ['/platform.css','/platform.js','/shield.js']){
+    assert(html.includes(path));
+    const asset=await fetch(origin+path);
+    assert.equal(asset.status,200);
+    assert.match(asset.headers.get('content-type'),path.endsWith('.js')?/javascript/:/css/);
+  }
+  assert.equal((await fetch(origin+'/api/preview/operations')).status,401);
+  const cookie=await signInPreview(origin);
+  assert.equal(await (await fetch(origin+'/platform',{headers:{cookie}})).text(),html);
+});
 test('SEC-002 preview requires consent, same origin and a current session',async t=>{
   const {origin,advance}=await setup(t);
   const read=cookie=>fetch(origin+'/api',{headers:{cookie}});

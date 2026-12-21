@@ -38,7 +38,7 @@ function map(s) {
     ${s.flags.length?`<p class="sf-warn">${s.flags.join(' · ')}. This will go to review. Duty status stays unchanged.</p>`:''}`;
 }
 
-export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
+export function mountAttendance(root,actors,shiftId,esc,initial,remember,storageStatus) {
   for(const [id,file] of [['sf-style','staffing'],['at-style','attendance']]) {
     if(document.getElementById(id)) continue;
     const link=document.createElement('link');
@@ -130,14 +130,20 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
         '<p>No accepted or reviewed events yet.</p>'}</aside></div>`;
   }
   async function send(route,body=null,key=crypto.randomUUID()) {
+    storageStatus?.(root,body?'Saving':'Loading');
     const proof=route==='attendance' && actor.role==='guard'?await appProof(shiftId,actor,body,key):{};
     const id=route==='location-policy'?'guard-'+actor.org:actor.id;
     const response=await fetch(api+route,{method:body?'POST':'GET',signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)]),
       headers:{'Content-Type':'application/json','X-Demo-Actor':id,'Idempotency-Key':key,...proof},
       body:body?JSON.stringify(body):undefined});
     const data=await response.json();
-    if(!response.ok) throw new Error(data.code);
+    if(!response.ok) {
+      storageStatus?.(root,response.status===503?'Unavailable':'Rejected');
+      throw Object.assign(new Error(data.code),{rejected:true});
+    }
     if(data.shiftId!==shiftId || data.actor!==id) throw new Error('SHIFT_CHANGED');
+    if(body && !data.receipt) throw Error();
+    storageStatus?.(root,body?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId??data.receipt?.id);
     return data;
   }
   async function run(op,control) {
@@ -178,6 +184,7 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
             if(offline) {
               offline=false;
               draw();
+              storageStatus?.(root,'Pending sync');
               return status('Saved offline in this tab. Sync when ready.');
             }
           }
@@ -195,6 +202,7 @@ export function mountAttendance(root,actors,shiftId,esc,initial,remember) {
       draw();
     } catch(e) {
       if(life.signal.aborted) return;
+      if(!e.rejected) storageStatus?.(root,op==='refresh'?'Unavailable':'Unconfirmed');
       if(pending && m?.actor===actor.id && !e.message.startsWith('DEVICE_') && op!=='refresh') draw();
       else if(op!=='review') work.innerHTML='<div class="sf-actions"><a href="#devices">Check enrollment →</a></div>';
       status((errors[e.message]??(e.message.startsWith('DEVICE_')?'Activate this handset before clocking.':'Unable to confirm. Refresh and check history.'))+

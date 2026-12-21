@@ -17,7 +17,7 @@ const tag=(title,warn=false)=>`<span class="sf-tag ${warn?'sf-alert':'sf-ok'}">$
 const button=(op,label,id='',style='',disabled=false)=>`<button type="button" data-sc="${op}" data-id="${id}"
   class="${style}" ${disabled?'disabled':''}>${label}</button>`;
 
-export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requestedDate],remember,openLeave) {
+export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requestedDate],remember,openLeave,storageStatus) {
   for(const [id,file] of [['sf-style','staffing'],['sc-style','schedule']]) {
     if(document.getElementById(id)) continue;
     const css=document.createElement('link');
@@ -164,6 +164,7 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
   async function request(op,values={}) {
     if(busy) return;
     busy=work.inert=bar.inert=true;
+    storageStatus?.(root,op?'Saving':'Loading');
     status();
     try {
       const headers={'X-Demo-Actor':profile.value};
@@ -176,10 +177,13 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
       const data=await res.json();
       if(!root.isConnected) return;
       if(!res.ok) {
+        storageStatus?.(root,res.status===503?'Unavailable':'Rejected');
         if(!op || ['STALE','SHIFT_CHANGED','UNAVAILABLE','STARTED','STALE_PROPOSAL'].includes(data.code)) work.replaceChildren();
         return status(messages[data.code]??'Action unavailable. Refresh and check the profile.',true);
       }
       if(data.actor!==profile.value || data.shiftId!==shiftId || (op && data.receipt?.op!==op)) throw new Error();
+      if(op && !data.receipt?.requestId) throw Error();
+      storageStatus?.(root,op?(data.replay?'Recovered':'Saved'):'local demo',data.receipt?.requestId);
       model=data;
       remember(model.actor);
       site.parentElement.hidden=model.role==='guard';
@@ -188,6 +192,7 @@ export function mountSchedule(root,actors,shiftId,esc,initial,[,siteId,requested
       draw();
       if(op) status(titles[op]+(op==='publish'?' · v'+data.receipt.number+'. Demo notices updated.':'.'));
     } catch {
+      storageStatus?.(root,op?'Unconfirmed':'Unavailable');
       if(root.isConnected) {work.replaceChildren();status('Could not confirm. Refresh and check change history.',true);}
     } finally {busy=work.inert=bar.inert=false;}
   }
