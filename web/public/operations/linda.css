@@ -20,6 +20,10 @@ small{display:block;font-size:12px;font-weight:400;color:#cde1db}
 .mine,.reply{border-radius:16px;padding:12px 14px;margin-bottom:12px;max-width:96%;width:fit-content}
 .mine{margin-left:auto;color:white;background:#156048;border-bottom-right-radius:4px}
 .reply{background:white;border:1px solid #dce9e1;border-top-left-radius:4px}
+.reply small{font-weight:600;color:#287256;margin-bottom:4px}
+#mode{display:flex;align-items:center;gap:8px;font-size:14px;padding:10px 14px 0;cursor:pointer;font-weight:600}
+#ai{flex:none;width:17px;height:17px;padding:0;margin:0;accent-color:#14563f}
+form button:disabled{opacity:.5;cursor:wait}
 .reply button{display:block;width:100%;text-align:left;border-radius:9px;color:#145e47;font-weight:600;background:#ecf7ef;padding:9px 12px;margin-top:7px}
 .reply button:hover{background:#d5eed9}
 form{display:flex;align-items:center;gap:8px;padding:12px}

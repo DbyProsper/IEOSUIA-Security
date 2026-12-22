@@ -53,6 +53,11 @@ export const destinations = {
   'readiness':'Readiness',
   'incidents/new':'New incident',
 };
+export const portalDestinations={site:'Contracted site',week:'Reporting week',view:'Site report',
+  filter:'Approved activity',export:'Download report'};
+export function localOnly(text){
+  return /\b(sos|panic|distress|emergency|password|token|secret|credential|api key|dispatch help)\b|@|https?:|\d{3}|[a-z0-9_.-]{24}|[\r\n]/i.test(text);
+}
 const aliases = {
   overview:'home dashboard sign in login demo start',
   stream:'realtime live feed events updates', alerts:'alarm acknowledge acknowledgement alerts queue',
@@ -85,6 +90,7 @@ const phrases = [
   [/\b(new|create|report|file|raise|add|log) (an? )?incident\b/, 'incidents/new'],
   [/\b(clock|check|sign) (in|out)\b/, 'attendance'],
   [/\b(shift swap|swap shifts?|replacement)\b/, 'swaps'],
+  [/\b(scheduled|on duty|duty roster|shift planning|working next week)\b/,'schedule'],
   [/\b(incident|case) (log|history|details|evidence)\b/, 'incidents'],
   [/\b(patrol routes?|route setup|add checkpoints?)\b/,'routes'],
   [/\b(start (a )?patrol|scan|scanner)\b/,'runs'],
@@ -139,8 +145,7 @@ function mountLinda() {
       local('platform','Platform'),local('workflow','How it works'),local('teams','For teams'),local('faq','FAQs'),
       ...Object.entries(destinations).map(([id,label])=>({id,label:id==='overview'?'Sign in':label}))
     ];
-    if(!nav) return [local('site','Contracted site'),local('week','Reporting week'),local('view','Site report'),
-      local('filter','Approved activity'),local('export','Download report')].filter(p=>{
+    if(!nav) return Object.entries(portalDestinations).map(([id,label])=>local(id,label)).filter(p=>{
       const el=document.getElementById(p.id);
       return el && !el.hidden && !el.disabled;
     });
@@ -161,12 +166,29 @@ function mountLinda() {
     '<div class="top"><b aria-hidden="true">L</b><div>Linda<small>Navigation guide · Local</small></div>'+
     '<button id="reset" aria-label="Start over" title="Start over">↺</button><button id="close" aria-label="Close Linda">×</button></div>'+
     '<div id="log" role="log" aria-label="Conversation"></div>'+
+    '<label id="mode" hidden><input type="checkbox" id="ai"> Use Gemini 3.5 Flash-Lite</label>'+
     '<form><input aria-label="Ask Linda a question" maxlength="180" autocomplete="off" placeholder="Where do I clock in?" required><button aria-label="Send question">↑</button></form>'+
     '<small>Navigation only · Leave out private details</small></div>';
   const el=s=>ui.querySelector(s);
-  const log=el('#log'), panel=el('#panel'), launcher=el('#launcher'), input=el('input');
+  const log=el('#log'), panel=el('#panel'), launcher=el('#launcher'), input=el('form input');
+  const ai=el('#ai'), model=document.querySelector('meta[name="linda-model"]')?.content;
+  el('#mode').hidden=!model;
+  let pending;
+  function cancel(){
+    pending?.abort();
+    pending=null;
+    el('#waiting')?.remove();
+    el('form button').disabled=false;
+  }
+  ai.onchange=()=>{
+    cancel();
+    el('.top small').textContent=ai.checked?'Navigation guide · Gemini':'Navigation guide · Local';
+    el('#panel>small').textContent=ai.checked?'Questions go to Google. Leave out private details.':
+      'Navigation only · Leave out private details';
+  };
   if(!nav)input.placeholder=landing?'How does it work?':'Where is my report?';
   function close(){
+    cancel();
     panel.hidden=true;
     launcher.hidden=false;
     launcher.setAttribute('aria-expanded','false');
@@ -195,9 +217,14 @@ function mountLinda() {
     while(log.childElementCount>24)log.firstChild.remove();
     return row;
   }
-  function reply(text,options){
+  function reply(text,options,source){
     log.querySelectorAll('button').forEach(button=>button.remove());
     const row=message(text);
+    if(source){
+      const note=document.createElement('small');
+      note.textContent=source;
+      row.prepend(note);
+    }
     function add(label,click){
       const button=document.createElement('button');
       button.textContent=label;
@@ -226,6 +253,7 @@ function mountLinda() {
     log.scrollTop=Math.max(0,row.offsetTop-48);
   }
   function reset(){
+    cancel();
     log.replaceChildren();
     input.value='';
     const initial=nav?['maps','incidents','attendance']:landing?['workflow','platform','faq','overview']:null;
@@ -244,16 +272,58 @@ function mountLinda() {
   ui.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.stopPropagation();close();}
   });
-  el('form').onsubmit=e=>{
+  el('form').onsubmit=async e=>{
     e.preventDefault();
     e.stopPropagation();
     const query=input.value.trim();
-    if(!query)return;
+    if(!query||pending)return;
     input.value='';
     const result=answer(query,pages());
     message(query,true);
-    reply(result.text,result.choices);
-    input.focus();
+    if(!model||!ai.checked||localOnly(query)){
+      reply(result.text,result.choices,ai.checked?'Answered locally':'');
+      input.focus();
+      return;
+    }
+    const controller=pending=new AbortController();
+    el('form button').disabled=true;
+    log.querySelectorAll('button').forEach(button=>button.remove());
+    message('Finding the right page…').id='waiting';
+    log.scrollTop=log.scrollHeight;
+    let reason='Gemini unavailable',answered=false;
+    try{
+      const response=await fetch('/api/preview/linda',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({question:query}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+      const data=await response.json();
+      if(controller.signal.aborted)return;
+      if(response.ok && data.model===model && Array.isArray(data.pages)){
+        const current=pages();
+        const choices=data.pages.map(id=>current.find(p=>p.id===id)).filter(Boolean);
+        if(choices.length){
+          answered=true;
+          reply(choices.length>1?'Which page would you like to open?':
+            hints[choices[0].id]||'Choose '+choices[0].label+' to continue.',choices,'Gemini 3.5 Flash-Lite');
+          return;
+        }
+        reason='No Gemini match';
+      }else if(data.code==='PAYMENT_REQUIRED'){
+        reason='Check Gemini billing (402)';
+        ai.checked=false;
+        ai.disabled=true;
+        el('.top small').textContent='Navigation guide · Local';
+        el('#panel>small').textContent='Refresh after resolving Gemini billing to try again.';
+      }else reason=({LIMIT_REACHED:'Gemini quota reached',BUSY:'Linda is busy',KEY_REJECTED:'Gemini key rejected',
+        ACCESS_DENIED:'Gemini access denied',REQUEST_REJECTED:'Gemini request rejected',
+        AUTHENTICATION_REQUIRED:'Sign in again',TIMED_OUT:'Gemini timed out',MODEL_UNAVAILABLE:'Model unavailable',
+        UNCONFIRMED_MODEL:'Model unconfirmed'})[data.code]||reason;
+    }catch{/* Local suggestions remain available offline. */}
+    finally{
+      if(pending===controller){
+        cancel();
+        if(!answered)reply(result.text,result.choices,reason+' · Local suggestions');
+        input.focus();
+      }
+    }
   };
   window.addEventListener('pagehide',()=>{log.replaceChildren();input.value='';close();});
 }

@@ -1,5 +1,6 @@
 // SEC-040. Historical publications for a standalone local client preview.
 import { createServer } from 'node:http';
+import {linda,lindaPage} from './linda-preview.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -192,7 +193,13 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       if(storage?.auth) {
         res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("form-action 'none'","form-action 'self'"));
         if(await storage.auth.intercept(req,res,true)) return;
-        if(req.url==='/') return send(200,'text/html',storage.auth.decorate(await readFile(new URL('index.html',root),'utf8')));
+        const dell=server.address().port===53402;
+        if(dell && req.url==='/api/preview/linda')
+          return linda(req,(status,value)=>send(status,'application/json',JSON.stringify(value)),true);
+        if(req.url==='/'){
+          const html=storage.auth.decorate(await readFile(new URL('index.html',root),'utf8'));
+          return send(200,'text/html',dell?await lindaPage(html):html);
+        }
       }
       if(req.method!=='GET') return error(405,'READ_ONLY');
       const asset=assets.get(req.url);

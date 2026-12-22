@@ -4,7 +4,7 @@
 
 Open [Security](http://127.0.0.1:53400/) and select **Ask Linda**. Try “Where do I clock in?”, “Report an incident” or “Site map”. Choose the suggested button. On the landing page a protected destination goes through sign-in first. Inside the workspace you can also choose **Browse sections**. The client portal offers shortcuts to its own controls.
 
-Linda matches words and phrases locally. Messages stay in page memory and **Start over** clears the conversation. Buttons navigate or focus a control. They cannot change records, dispatch help or bypass page permissions.
+Linda starts in local mode. The public landing page always uses local matching. **Start over** clears the conversation on this page. Buttons navigate or focus a control. They cannot change records, dispatch help or bypass page permissions.
 
 ## Configure Google on DELL
 
@@ -13,15 +13,15 @@ Edit only `.local/google.json` in the repository root. This local plaintext file
 1. In Google Cloud select your development project, link billing and enable the [Maps JavaScript API](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com). Review [Google's setup instructions](https://developers.google.com/maps/documentation/javascript/get-api-key).
 2. Go to [Credentials](https://console.cloud.google.com/apis/credentials). Use **Show key** on a dedicated Maps key or **Create credentials → API key**. Under **Application restrictions** choose **Websites** and add `http://localhost:53400/*`. Under **API restrictions** allow only **Maps JavaScript API**. Save. The browser can see this key. Follow [Google's restriction guidance](https://developers.google.com/maps/api-security-best-practices) and set usage limits appropriate to the project.
 3. Set `GOOGLE_MAPS_BROWSER_KEY`, save and refresh the workspace. Keep using `127.0.0.1` for sign-in. Only the isolated map frame uses `localhost`. It sends the origin as the referrer. A different deployment needs its own allowed origin and configuration.
-4. For future use, open [Google AI Studio API keys](https://aistudio.google.com/apikey). If needed, use **Dashboard → Projects → Import projects** to select your Cloud project. Create a separate key for the Gemini API using [Google's key guide](https://ai.google.dev/gemini-api/docs/api-key). Reserve `GEMINI_API_KEY` for server use. Saving it does not activate AI or send messages to Google.
+4. Open [Google AI Studio API keys](https://aistudio.google.com/apikey). If needed, use **Dashboard → Projects → Import projects** to select your Cloud project. Create a separate key for the Gemini API using [Google's key guide](https://ai.google.dev/gemini-api/docs/api-key). Save it as `GEMINI_API_KEY` for server use only. Refresh the signed-in workspace or client portal to make the Gemini option available.
 
-## Linda model selection
+## Try Gemini navigation
 
-On 22 December 2026 the owner selected [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) for Linda. Use the explicit model ID `gemini-3.5-flash-lite` for the server integration. Linda remains rule-based until the keys are in place and the integration is connected.
+After signing in, choose **Ask Linda → Use Gemini 3.5 Flash-Lite**. The option stays on for subsequent questions on this page until you uncheck it or reload. Each eligible question goes to Google and may incur a charge. The server sends the current question and static menu vocabulary to [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) with `store: false`. It does not attach chat history or database records. Some patterns, including SOS and common secret indicators, trigger local matching. These checks cannot identify all personal or confidential information.
 
-For the DELL in-app browser check, use a fictional navigation question such as “Where can I see which guards are scheduled next week?” Verify a Gemini response and follow the suggested button to the schedule. Check that only available destinations can appear and that local shortcuts still work during a provider outage. Keep credentials, staff records, location history and incident details out of prompts. Record any local fallback separately from a successful Gemini response.
+In Operations, ask “Where can I see which guards are scheduled next week?” Look for the **Gemini 3.5 Flash-Lite** label on the reply and choose **Shift schedule →**. Gemini can suggest up to three menu IDs. Linda checks them against the current interface and supplies the text and buttons locally. Keep credentials, staff records, location history and incident details out of prompts.
 
-For Google Maps, verify actual tiles and the fictional site marker, then pan and zoom. Check that closing the map restores the local view. A successful local illustration alone leaves the Google rendering check pending.
+The DELL server allows one Gemini request at a time and ten per minute across both views. On failure Linda shows local suggestions. **Check Gemini billing (402)** turns off Gemini for this page. [Google documents 402](https://aistudio.google.com/docs/api-errors) as depleted prepaid credits. Check the key's project in [Google AI Studio billing](https://aistudio.google.com/billing). After resolving the balance, refresh the page and opt in again.
 
 ## Check the map
 
@@ -35,4 +35,8 @@ Only Northbank Exchange, Alder Business Park and Westgate Logistics have geograp
 
 Codex implemented and tested this local preview on DELL on 22 December 2026. In-app browser checks covered Linda navigation, the client portal, keyless maps and a local SDK stand-in for loading, failures and denied access. The first sandbox test suppressed the referrer. The revised frame sent the expected loopback origin without the test workspace cookie. No active attendance assignment was available for the map walkthrough. See [automated checks](../backend/scripts/google-linda.test.mjs) for scope and consent tests.
 
-Live Google rendering and billing have not been tested. The scoped Project Manager helper was unavailable. Independent review and formal acceptance remain pending.
+With the keys configured, Codex refreshed the expired fictional Alder reading on DELL. The live Google map displayed street tiles and the site marker. Zoom, pan and close worked in the in-app browser. No device GPS was used.
+
+The first Linda submission selected the checkbox instead of the question input. Codex corrected the input selector and improved local matching for “scheduled”. A live question fell back to local suggestions. The provider diagnostic returned HTTP 402. A local provider simulation verified the model label, schedule button and 402 fallback. The signed-in DELL workspace opened Shift schedule from the sample question in local mode. A successful live Gemini reply remains unverified. No billing settings were changed.
+
+All 541 backend script tests passed, including [Linda adapter checks](../backend/scripts/linda-preview.test.mjs) with simulated responses. The scoped Project Manager helper was unavailable. Independent review and formal acceptance remain pending.

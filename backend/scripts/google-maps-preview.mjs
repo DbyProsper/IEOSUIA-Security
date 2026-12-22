@@ -35,7 +35,7 @@ export function browserKey(config) {
 
 export async function readBrowserKey() {
   try {
-    const config=JSON.parse(await readFile(new URL('../../.local/google.json',import.meta.url),'utf8'));
+    const config=JSON.parse((await readFile(new URL('../../.local/google.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));
     return browserKey(config);
   } catch {return null;}
 }

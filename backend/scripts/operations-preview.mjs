@@ -31,6 +31,7 @@ import { postsPreview,bindPosts,postRegister,operationsManagers } from './posts-
 import { staffingPreview } from './staffing-preview.mjs';
 import { schedulePreview } from './schedule-preview.mjs';
 import {readBrowserKey,serveGoogleFrame,siteContext} from './google-maps-preview.mjs';
+import {linda,lindaPage} from './linda-preview.mjs';
 import { mapsPreview,mapsExample } from './maps-preview.mjs';
 import { anchors,zonesPreview } from './zones-preview.mjs';
 import { offlineExample,offlinePreview } from './offline-preview.mjs';
@@ -611,6 +612,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       try { if(await storage.auth.intercept(request,response)) return; }
       catch {return json(503,{code:'SIGN_IN_UNAVAILABLE'});}
     }
+    if(dellMaps && request.url==='/api/preview/linda')return linda(request,json);
     const browserKey=dellMaps && request.method==='GET' && request.headers['x-site-map']?await readBrowserKey():null;
     // An explicit map GET uses the same scoped handler as a regular refresh.
     const mapReply=(status,model)=>{
@@ -818,6 +820,7 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       if (key === 'index.html') {
         if(storage?.auth) body=storage.auth.decorate(body);
         if(dellMaps) {
+          body=await lindaPage(body);
           const enabled=!!await readBrowserKey();
           if(enabled) response.setHeader('Content-Security-Policy',
             response.getHeader('Content-Security-Policy')+"; frame-src http://localhost:53400");
