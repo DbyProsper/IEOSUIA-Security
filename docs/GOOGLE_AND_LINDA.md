@@ -4,7 +4,7 @@
 
 Open [Security](http://127.0.0.1:53400/) and select **Ask Linda**. Try “Where do I clock in?”, “Report an incident” or “Site map”. Choose the suggested button. On the landing page a protected destination goes through sign-in first. Inside the workspace you can also choose **Browse sections**. The client portal offers shortcuts to its own controls.
 
-Linda starts in local mode. The public landing page always uses local matching. **Start over** clears the conversation on this page. Buttons navigate or focus a control. They cannot change records, dispatch help or bypass page permissions.
+Linda chats automatically in the signed-in workspace and client portal when configured. The public landing page uses local matching. **Open shortcuts** brings back the menu during a conversation. **Start over** clears the conversation on this page. Buttons navigate or focus a control. They cannot change records, dispatch help or bypass page permissions.
 
 ## Configure Google on DELL
 
@@ -13,15 +13,15 @@ Edit only `.local/google.json` in the repository root. This local plaintext file
 1. In Google Cloud select your development project, link billing and enable the [Maps JavaScript API](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com). Review [Google's setup instructions](https://developers.google.com/maps/documentation/javascript/get-api-key).
 2. Go to [Credentials](https://console.cloud.google.com/apis/credentials). Use **Show key** on a dedicated Maps key or **Create credentials → API key**. Under **Application restrictions** choose **Websites** and add `http://localhost:53400/*`. Under **API restrictions** allow only **Maps JavaScript API**. Save. The browser can see this key. Follow [Google's restriction guidance](https://developers.google.com/maps/api-security-best-practices) and set usage limits appropriate to the project.
 3. Set `GOOGLE_MAPS_BROWSER_KEY`, save and refresh the workspace. Keep using `127.0.0.1` for sign-in. Only the isolated map frame uses `localhost`. It sends the origin as the referrer. A different deployment needs its own allowed origin and configuration.
-4. Open [Google AI Studio API keys](https://aistudio.google.com/apikey). If needed, use **Dashboard → Projects → Import projects** to select your Cloud project. Create a separate key for the Gemini API using [Google's key guide](https://ai.google.dev/gemini-api/docs/api-key). Save it as `GEMINI_API_KEY` for server use only. Refresh the signed-in workspace or client portal to make the Gemini option available.
+4. Open [Google AI Studio API keys](https://aistudio.google.com/apikey). If needed, use **Dashboard → Projects → Import projects** to select your Cloud project. Create a separate key for the Gemini API using [Google's key guide](https://ai.google.dev/gemini-api/docs/api-key). Save it as `GEMINI_API_KEY` for server use only. Refresh the signed-in workspace or client portal to enable automatic replies.
 
-## Try Gemini navigation
+## Try a conversation
 
-After signing in, choose **Ask Linda → Use Gemini 3.5 Flash-Lite**. The option stays on for subsequent questions on this page until you uncheck it or reload. Each eligible question goes to Google and may incur a charge. The server sends the current question and static menu vocabulary to [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) with `store: false`. It does not attach chat history or database records. Some patterns, including SOS and common secret indicators, trigger local matching. These checks cannot identify all personal or confidential information.
+After signing in, choose **Ask Linda**. Try “Hey Linda, how are you?” Expect a conversational reply without a list of sections. Ask “Where should I plan next week’s shifts?” then “What if two of them overlap?” Choose **Shift schedule →**. In the client portal try “Where do I find my site report?” The button should focus the relevant control. Linda cannot see your records or act on your behalf.
 
-In Operations, ask “Where can I see which guards are scheduled next week?” Look for the **Gemini 3.5 Flash-Lite** label on the reply and choose **Shift schedule →**. Gemini can suggest up to three menu IDs. Linda checks them against the current interface and supplies the text and buttons locally. Keep credentials, staff records, location history and incident details out of prompts.
+**Chat privacy** explains what is shared. Each eligible message may incur a charge. The server sends that message, up to three recent eligible exchanges and static menu guidance to [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) with `store: false`. It does not attach database records. History stays in page memory between messages and is cleared on reset or page exit. SOS and common credential patterns stay local. Pattern checks cannot identify all confidential information. Leave private details out of chat.
 
-The DELL server allows one Gemini request at a time and ten per minute across both views. On failure Linda shows local suggestions. **Check Gemini billing (402)** turns off Gemini for this page. [Google documents 402](https://aistudio.google.com/docs/api-errors) as depleted prepaid credits. Check the key's project in [Google AI Studio billing](https://aistudio.google.com/billing). After resolving the balance, refresh the page and opt in again.
+The server accepts plain replies and up to three verified menu IDs. The interface checks each destination again before navigation. Generated answers can be inaccurate. Check the actual screen for current status. The server allows one request at a time and ten per minute across both views. Errors fall back to local replies. A billing error pauses provider calls on that page until refresh. [Google documents 402](https://aistudio.google.com/docs/api-errors) as depleted prepaid credits. Check the key’s project in [Google AI Studio billing](https://aistudio.google.com/billing).
 
 ## Check the map
 
@@ -44,3 +44,9 @@ All 541 backend script tests passed, including [Linda adapter checks](../backend
 ### Live retry on 23 December 2026
 
 At 08:12 UTC, Codex on DELL ran the Linda backend handler once with the sample scheduling question above. Google returned HTTP 200 with a completed `gemini-3.5-flash-lite` response. Linda validated both destinations in order, **Shift schedule** and **Post staffing**. This resolves the earlier provider check. The in-app browser was unavailable for this retry, so a live response followed by a button click in the signed-in interface still needs verification. The scoped Project Manager helper remained unavailable and no distinct reviewer has signed off.
+
+### Conversational Linda on 23 December 2026
+
+Codex implemented and tested the update on DELL. Live authenticated preview requests returned HTTP 200 for a greeting, shift planning, an overlap follow-up and thanks. The greeting and thanks returned no menu IDs. The follow-up retained the schedule topic. A portal answer initially claimed to have opened the report. After adding instructions and a wording check for common action claims, the live retest directed the user to Site report. This check cannot guarantee the accuracy of every reply.
+
+All 545 backend script tests passed. The in-app browser connection was unavailable, so visual verification of the updated chat and clicks remains pending. The scoped Project Manager helper was absent and independent review remains pending.

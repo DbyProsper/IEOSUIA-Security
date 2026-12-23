@@ -55,8 +55,9 @@ export const destinations = {
 };
 export const portalDestinations={site:'Contracted site',week:'Reporting week',view:'Site report',
   filter:'Approved activity',export:'Download report'};
+export const questionLimit=400,replyLimit=700,historyLimit=3;
 export function localOnly(text){
-  return /\b(sos|panic|distress|emergency|password|token|secret|credential|api key|dispatch help)\b|@|https?:|\d{3}|[a-z0-9_.-]{24}|[\r\n]/i.test(text);
+  return /\b(sos|panic|distress|emergency|passwords?|tokens?|secrets?|credentials?|api[ _-]?key|dispatch help|send help|immediate danger)\b|@|https?:|\d{3}|[a-z0-9_.-]{24}|[\r\n]/i.test(text);
 }
 const aliases = {
   overview:'home dashboard sign in login demo start',
@@ -100,7 +101,7 @@ const phrases = [
   [/\b(shift handover|hand over)\b/,'handover'],
   [/\b(time off|request leave)\b/,'leave']
 ];
-const hints = {
+export const hints = {
   incidents:'Choose an incident to see its case details and available evidence actions.',
   'incidents/new':'Open the incident form. You decide when to submit it.',
   alerts:'Select an alert to review its status and available acknowledgement actions.',
@@ -113,7 +114,15 @@ const hints = {
 const normalize = text=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function answer(input,pages) {
   const query=normalize(input);
-  const urgent=/\b(panic|sos|emergency|distress)\b/.test(query);
+  const urgent=/\b(panic|sos|emergency|distress|dispatch help|send help|immediate danger)\b/.test(query);
+  const greeting=query.replace(/^(?:(?:hi|hey|hello|good morning|good afternoon|good evening|linda|there)\b\s*)+/,'').trim();
+  if(query&&!greeting)return {text:'Hey! It’s good to hear from you. What’s on your mind?',choices:[]};
+  if(/^(how are you( doing)?|how s it going|how have you been)( today| linda)?$/.test(greeting))
+    return {text:'I’m doing well, thanks for asking! How’s your day going?',choices:[]};
+  if(/^(thanks|thank you|cheers)( so much| linda| a lot)?$/.test(greeting))
+    return {text:'You’re welcome! I’m here if you need anything else.',choices:[]};
+  if(/^(i m |i am |doing |pretty )?(good|well|fine|great|okay)( thanks)?$/.test(greeting))
+    return {text:'Glad to hear it! What would you like to work on today?',choices:[]};
   const words=[...new Set(query.split(' ').filter(t=>t.length>1 && !/^(i|me|my|to|it|go|in|on|an|the|where|can|is|do|how|please|show|take|find|open|for|want|need|with|linda)$/.test(t)))];
   const preferred=urgent?'sos':phrases.find(([regex])=>regex.test(query))?.[1];
   const stem=t=>t.replace(/s$/,'');
@@ -130,7 +139,7 @@ export function answer(input,pages) {
   const top=results[0];
   const choices=results.filter(r=>r.score>=top.score/2).slice(0,4).map(r=>r.p);
   const text=urgent?'This demo cannot send help or dispatch a response. For a real emergency, contact local emergency services.':
-    !top?'Try a page name or browse the shortcuts. I can guide you without changing records.':
+    !top?'Could you tell me a little more about what you’d like to do? I can help you find the right page.':
     choices.length>1?'Which of these pages do you need?':
     hints[top.p.id] || 'Choose '+top.p.label+' to continue.';
   return {text,choices};
@@ -163,30 +172,33 @@ function mountLinda() {
   ui.innerHTML='<link rel="stylesheet" href="/linda.css">'+
     '<button id="launcher" aria-expanded="false" aria-controls="panel"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 17a9 9 0 1 1 5 3l-6 1zM8 10h8m-8 4h5"/></svg>Ask Linda</button>'+
     '<div id="panel" hidden role="dialog" aria-label="Linda">'+
-    '<div class="top"><b aria-hidden="true">L</b><div>Linda<small>Navigation guide · Local</small></div>'+
+    '<div class="top"><b aria-hidden="true">L</b><div>Linda<small>Your AI assistant</small></div>'+
+    '<button id="shortcuts" aria-label="Open shortcuts" title="Shortcuts">☷</button>'+
     '<button id="reset" aria-label="Start over" title="Start over">↺</button><button id="close" aria-label="Close Linda">×</button></div>'+
     '<div id="log" role="log" aria-label="Conversation"></div>'+
-    '<label id="mode" hidden><input type="checkbox" id="ai"> Use Gemini 3.5 Flash-Lite</label>'+
-    '<form><input aria-label="Ask Linda a question" maxlength="180" autocomplete="off" placeholder="Where do I clock in?" required><button aria-label="Send question">↑</button></form>'+
-    '<small>Navigation only · Leave out private details</small></div>';
+    '<form><input aria-label="Ask Linda a question" autocomplete="off" placeholder="Message Linda…" required><button aria-label="Send question">↑</button></form>'+
+    '<small>Leave out private details. <button id="privacy" aria-expanded="false" aria-controls="notice">Chat privacy</button></small>'+
+    '<p id="notice" hidden></p></div>';
   const el=s=>ui.querySelector(s);
   const log=el('#log'), panel=el('#panel'), launcher=el('#launcher'), input=el('form input');
-  const ai=el('#ai'), model=document.querySelector('meta[name="linda-model"]')?.content;
-  el('#mode').hidden=!model;
-  let pending;
+  input.maxLength=questionLimit;
+  const model=document.querySelector('meta[name="linda-model"]')?.content;
+  const history=[];
+  let pending,paused=false;
+  el('#notice').textContent=model?
+    'Linda sends your message and up to three recent exchanges to Google for replies. Keep names, incident details and credentials out of chat. Start over clears this page’s conversation.':
+    'This page answers locally. Start over clears the conversation.';
+  el('#privacy').onclick=()=>{
+    const notice=el('#notice');
+    notice.hidden=!notice.hidden;
+    el('#privacy').setAttribute('aria-expanded',String(!notice.hidden));
+  };
   function cancel(){
     pending?.abort();
     pending=null;
     el('#waiting')?.remove();
     el('form button').disabled=false;
   }
-  ai.onchange=()=>{
-    cancel();
-    el('.top small').textContent=ai.checked?'Navigation guide · Gemini':'Navigation guide · Local';
-    el('#panel>small').textContent=ai.checked?'Questions go to Google. Leave out private details.':
-      'Navigation only · Leave out private details';
-  };
-  if(!nav)input.placeholder=landing?'How does it work?':'Where is my report?';
   function close(){
     cancel();
     panel.hidden=true;
@@ -217,14 +229,9 @@ function mountLinda() {
     while(log.childElementCount>24)log.firstChild.remove();
     return row;
   }
-  function reply(text,options,source){
+  function reply(text,options,menu=''){
     log.querySelectorAll('button').forEach(button=>button.remove());
     const row=message(text);
-    if(source){
-      const note=document.createElement('small');
-      note.textContent=source;
-      row.prepend(note);
-    }
     function add(label,click){
       const button=document.createElement('button');
       button.textContent=label;
@@ -232,14 +239,14 @@ function mountLinda() {
       row.append(button);
     }
     for(const p of options) add((landing&&!p.local&&p.id!=='overview'?'Sign in for ':'')+p.label+' →',()=>navigate(p.id));
-    if(options.length && nav){
+    if(menu==='shortcuts' && nav){
       add('Browse sections ›',()=>{
         message('Browse sections',true);
-        reply('Which part of the workspace do you need?',[]);
+        reply('Which part of the workspace do you need?',[],'sections');
         input.focus();
       });
     }
-    if(!options.length){
+    if(menu==='sections'){
       const items=pages();
       for(const group of new Set(items.map(p=>p.group).filter(Boolean))){
         add(group+' ›',()=>{
@@ -248,16 +255,23 @@ function mountLinda() {
           input.focus();
         });
       }
-      add('Show shortcuts',reset);
+      add('Show shortcuts',shortcuts);
     }
     log.scrollTop=Math.max(0,row.offsetTop-48);
   }
+  function shortcuts(){
+    const initial=nav?['maps','incidents','attendance']:landing?['workflow','platform','faq','overview']:null;
+    const welcome=landing?'Hi, I’m Linda! Want a quick tour or help finding a feature?':
+      nav?'Hi, I’m Linda! How can I help with your shift today?':'Hi, I’m Linda! What would you like to know about your site report?';
+    reply(log.childElementCount?'Here are a few places to start.':welcome,
+      pages().filter(p=>!initial||initial.includes(p.id)),'shortcuts');
+  }
   function reset(){
     cancel();
+    history.length=0;
     log.replaceChildren();
     input.value='';
-    const initial=nav?['maps','incidents','attendance']:landing?['workflow','platform','faq','overview']:null;
-    reply('Hi, I’m Linda. Ask me where to go, or choose a shortcut.',pages().filter(p=>!initial||initial.includes(p.id)));
+    shortcuts();
     input.focus();
   }
   launcher.onclick=()=>{
@@ -269,6 +283,7 @@ function mountLinda() {
   };
   el('#close').onclick=close;
   el('#reset').onclick=reset;
+  el('#shortcuts').onclick=()=>{cancel();shortcuts();input.focus();};
   ui.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.stopPropagation();close();}
   });
@@ -280,52 +295,46 @@ function mountLinda() {
     input.value='';
     const result=answer(query,pages());
     message(query,true);
-    if(!model||!ai.checked||localOnly(query)){
-      reply(result.text,result.choices,ai.checked?'Answered locally':'');
+    const wantsMenu=/^(show shortcuts|browse sections|shortcuts)$/i.test(query);
+    if(!model||paused||localOnly(query)||wantsMenu){
+      if(wantsMenu)shortcuts();
+      else reply(result.text,result.choices);
       input.focus();
       return;
     }
     const controller=pending=new AbortController();
     el('form button').disabled=true;
     log.querySelectorAll('button').forEach(button=>button.remove());
-    message('Finding the right page…').id='waiting';
+    message('Linda is typing…').id='waiting';
     log.scrollTop=log.scrollHeight;
-    let reason='Gemini unavailable',answered=false;
+    let answered=false;
     try{
       const response=await fetch('/api/preview/linda',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:query}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+        body:JSON.stringify({question:query,history}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
       const data=await response.json();
       if(controller.signal.aborted)return;
-      if(response.ok && data.model===model && Array.isArray(data.pages)){
+      if(response.ok && data.model===model && typeof data.reply==='string' && data.reply.trim() && Array.isArray(data.pages)){
         const current=pages();
         const choices=data.pages.map(id=>current.find(p=>p.id===id)).filter(Boolean);
-        if(choices.length){
+        if(choices.length===data.pages.length){
+          if(!localOnly(data.reply)){
+            history.push({question:query,reply:data.reply});
+            if(history.length>historyLimit)history.shift();
+          }
+          reply(data.reply,choices);
           answered=true;
-          reply(choices.length>1?'Which page would you like to open?':
-            hints[choices[0].id]||'Choose '+choices[0].label+' to continue.',choices,'Gemini 3.5 Flash-Lite');
-          return;
         }
-        reason='No Gemini match';
-      }else if(data.code==='PAYMENT_REQUIRED'){
-        reason='Check Gemini billing (402)';
-        ai.checked=false;
-        ai.disabled=true;
-        el('.top small').textContent='Navigation guide · Local';
-        el('#panel>small').textContent='Refresh after resolving Gemini billing to try again.';
-      }else reason=({LIMIT_REACHED:'Gemini quota reached',BUSY:'Linda is busy',KEY_REJECTED:'Gemini key rejected',
-        ACCESS_DENIED:'Gemini access denied',REQUEST_REJECTED:'Gemini request rejected',
-        AUTHENTICATION_REQUIRED:'Sign in again',TIMED_OUT:'Gemini timed out',MODEL_UNAVAILABLE:'Model unavailable',
-        UNCONFIRMED_MODEL:'Model unconfirmed'})[data.code]||reason;
+      }else if(data.code==='PAYMENT_REQUIRED')paused=true;
     }catch{/* Local suggestions remain available offline. */}
     finally{
       if(pending===controller){
         cancel();
-        if(!answered)reply(result.text,result.choices,reason+' · Local suggestions');
+        if(!answered)reply(result.text,result.choices);
         input.focus();
       }
     }
   };
-  window.addEventListener('pagehide',()=>{log.replaceChildren();input.value='';close();});
+  window.addEventListener('pagehide',()=>{history.length=0;log.replaceChildren();input.value='';close();});
 }
 
 if(typeof document!=='undefined')mountLinda();
