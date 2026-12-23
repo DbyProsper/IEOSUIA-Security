@@ -40,3 +40,7 @@ With the keys configured, Codex refreshed the expired fictional Alder reading on
 The first Linda submission selected the checkbox instead of the question input. Codex corrected the input selector and improved local matching for “scheduled”. A live question fell back to local suggestions. The provider diagnostic returned HTTP 402. A local provider simulation verified the model label, schedule button and 402 fallback. The signed-in DELL workspace opened Shift schedule from the sample question in local mode. A successful live Gemini reply remains unverified. No billing settings were changed.
 
 All 541 backend script tests passed, including [Linda adapter checks](../backend/scripts/linda-preview.test.mjs) with simulated responses. The scoped Project Manager helper was unavailable. Independent review and formal acceptance remain pending.
+
+### Live retry on 23 December 2026
+
+At 08:12 UTC, Codex on DELL ran the Linda backend handler once with the sample scheduling question above. Google returned HTTP 200 with a completed `gemini-3.5-flash-lite` response. Linda validated both destinations in order, **Shift schedule** and **Post staffing**. This resolves the earlier provider check. The in-app browser was unavailable for this retry, so a live response followed by a button click in the signed-in interface still needs verification. The scoped Project Manager helper remained unavailable and no distinct reviewer has signed off.
