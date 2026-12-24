@@ -15,17 +15,17 @@ function requireValid(ok) {
   if(!ok) throw new Error('MariaDB preview state mismatch');
 }
 
-export async function connectPreview(mode,password) {
+export async function connectPreview(mode,password,socketPath) {
   requireValid(['check','dell'].includes(mode) && /^[0-9A-F]{64}$/.test(password));
-  return mariadb.createConnection({host:'127.0.0.1',port:53406,database:'sec_preview_'+mode,
+  return mariadb.createConnection({...(socketPath?{socketPath}:{host:'127.0.0.1',port:53406}),database:'sec_preview_'+mode,
     user:'sec_'+mode,password,dateStrings:true,timezone:'+00:00',connectTimeout:3000,
     socketTimeout:0,queryTimeout:5000,allowLocalInfile:false,trace:false});
 }
 
 // The existing preview projects several related registers in memory. Keep one
 // writer per database and serialize version checks through commit and publish.
-export async function openJournal(mode,password) {
-  const db=await connectPreview(mode,password);
+export async function openJournal(mode,password,socketPath) {
+  const db=await connectPreview(mode,password,socketPath);
   const streams=new Map(),liveSamples=new Map();
   let failed=false,tail=Promise.resolve(),pending=0;
   db.on('error',()=>{ failed=true; });

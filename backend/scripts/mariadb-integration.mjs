@@ -482,7 +482,20 @@ try {
     await sync('supervisor-B',{key,body:{...body,decision:'exclude'},expected:409});
     await sync('supervisor-A',{key,body,expected:403});
     const headers=await appProof(shiftId,actor,null,null,await createAppKey());
-    assert.equal((await sync(actor.id,{headers,expected:403})).code,'WRONG_APP');
+    if(after.blocked==='EXPIRED') {
+      // An expired preview handset receives status only, even with a proof.
+      assert(after.expires<=Date.now());
+      const status=await sync(actor.id,{headers});
+      assert.equal(status.blocked,'EXPIRED');
+      assert.deepEqual(status.rows,[]);
+      assert.equal(status.delivery,null);
+      const event={id:randomUUID(),seq:2,at:Date.now(),kind:'clock'};
+      const upload={shiftId,device:actor.device,site:4,op:'sync',event};
+      const denied=await sync(actor.id,{body:upload,key:event.id,expected:403});
+      assert.equal(denied.code,'DEVICE_EXPIRED');
+    } else {
+      assert.equal((await sync(actor.id,{headers,expected:403})).code,'WRONG_APP');
+    }
   });
   await check('SEC-048 withdrawal, one-time disclosure and removal without sample copies',async()=>{
     const policy=(actor,options)=>request(api+'/location-policy',actor,options);
@@ -556,7 +569,12 @@ try {
     const g=await settings(),key=randomUUID(),other=await settings({},'settings-A-company_admin');
     const body={shiftId,org:'B',version:g.version,values:{...g.values,notices:!g.values.notices}};
     await settings({body:{...body,values:{...body.values,csv:!body.values.csv}},expected:403},'settings-B-company_admin');
+    const second=await signInPreview(origin);
+    assert.notEqual(second,cookie);
     const saved=await settings({body,key});
+    const shared=await request(api+'/settings','settings-B-company_owner',{headers:{cookie:second}});
+    assert.deepEqual(shared.values,body.values);
+    assert.deepEqual(shared.history[0],saved.receipt);
     await restart();
     const replay=await settings({body,key});
     assert(replay.replay);

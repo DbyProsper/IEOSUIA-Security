@@ -596,7 +596,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
       response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify(value));
     }
-    const dellMaps=storage?.auth && server.address().port===53400 && !planningKey;
+    const cloud=storage?.auth?.cloud;
+    if(cloud && !planningKey && !cloud.prepare(request,server.address().port))
+      return json(403,{error:'Unexpected preview origin'});
+    const dellMaps=!cloud && storage?.auth && server.address().port===53400 && !planningKey;
     // This separate loopback origin serves only the empty renderer. It has no
     // session cookies, keys, site coordinates or access to the workspace DOM.
     if(dellMaps && request.headers.host==='localhost:53400' && request.method==='GET' &&
@@ -828,7 +831,10 @@ export async function startOperationsPreview(port = 53309, shift = createOperati
           body=body.replace('</head>','<meta name="google-site-map" data-sites="'+[...anchors.keys()].join(',')+'" content="'+(enabled?'ready':'off')+
             '"><script type="module" src="/site-map.js"></script></head>');
         }
-        if(storage?.portalPort) body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:'+storage.portalPort+'/">Client portal ↗</a>');
+        if(storage?.portalPort) {
+          const portal=cloud?cloud.origin(storage.portalPort):'http://127.0.0.1:'+storage.portalPort;
+          body=body.replace('<!-- client-portal -->', '<a target="_blank" rel="noopener noreferrer" href="'+portal+'/">Client portal ↗</a>');
+        }
         if(storage) body=body.replace('</head>', '<meta name="device-epoch" content="'+storage.deviceEpoch+'"><meta name="mariadb-registers" content="overview inspections visitors equipment vehicles trips leave analytics notifications outbox qr billing subscriptions maps offline privacy sla readiness settings customers contracts posts zones staff staffing schedule attendance timesheets routes scans runs occurrence-book handover incidents custody investigations follow-ups sos alerts responses communications stream certifications"></head>');
         body = body.replace('</head>', '<meta name="operations-api" content="' + api + '"></head>');
       }

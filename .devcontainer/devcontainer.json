@@ -1,0 +1,13 @@
+{
+  "name": "IEOSUIA Security private preview",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "node",
+  "forwardPorts": [53400, 53402],
+  "portsAttributes": {
+    "53400": { "label": "Security workspace", "onAutoForward": "notify" },
+    "53402": { "label": "Client portal", "onAutoForward": "silent" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "postCreateCommand": "npm ci --prefix backend --ignore-scripts --no-audit --no-fund",
+  "postStartCommand": "bash .devcontainer/start.sh"
+}

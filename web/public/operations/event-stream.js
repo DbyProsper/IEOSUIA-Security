@@ -165,7 +165,7 @@ export function mountStream(root,{api,shiftId,storageStatus=()=>{},escapeText:es
     const receive = catchUp(state,scope);
     status('Connecting',resume ? 'Checking for missed events…' : '');
     const url = new URL(api + '/events',window.location.href);
-    url.protocol = 'ws:';
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.search = new URLSearchParams({session:scope.session,site:scope.site,shift:shiftId,after:state.cursor ?? ''});
     const ws = socket = new WebSocket(url);
     function watch() {

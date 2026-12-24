@@ -2,7 +2,11 @@
 
 Canonical identifier: SECURITY_OS. Source package identifier: SECURITY_OS.
 
-The repository includes the Security operations web preview, client portal, Linda, backend scripts, tests and MariaDB setup. Use fictional data only. Sign-in and role selection are simulated. Keep the preview on loopback.
+The repository includes the Security operations web preview, client portal, Linda, backend scripts, tests and MariaDB setup. Use fictional data only. Sign-in and role selection are simulated. Keep local listeners on loopback and any Codespaces forwarding private.
+
+## One private workspace for both computers
+
+Follow [Private Codespaces setup](docs/CODESPACES.md) to create one workspace under DbyProsper when included usage is available. Reopen that same workspace from both computers to share its MariaDB records. The Windows instructions below are an alternative for separate local previews.
 
 ## Open on another Windows PC
 

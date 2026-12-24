@@ -132,6 +132,7 @@ export function eventStreamPreview(shift,readForm,sessions = demoSessions(shift.
   function attach(server,auth) {
     let stopped=false;
     server.on('upgrade',(request,socket,head) => {
+      if(auth?.cloud && !auth.cloud.prepare(request,server.address().port)) return socket.destroy();
       if(!storage) return open(request,socket,head);
       if(!auth?.current(request)) return socket.destroy();
       socket.on('error',()=>socket.destroy());

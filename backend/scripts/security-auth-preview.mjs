@@ -19,7 +19,7 @@ const header=encode({typ:'JWT',alg:registration.algorithm,kid:'dell-ephemeral'})
 const publicFiles=new Map([['/linda.js','text/javascript'],['/linda.css','text/css'],['/platform.css','text/css'],['/platform.js','text/javascript'],['/shield.js','text/javascript'],['/welcome.css','text/css'],['/welcome.js','text/javascript'],['/session.js','text/javascript']]);
 publicFiles.set('/linda-guides.js','text/javascript');
 
-export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=false}={}) {
+export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=false,cloud}={}) {
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
   const flows=new Map(),codes=new Map(),sessions=new Map(),origins=new Set();
   let name;
@@ -29,7 +29,7 @@ export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=fal
     if(!testPorts && (!registration.redirectUris.includes(origin+'/auth/callback') ||
         !registration.postLogoutRedirectUris.includes(origin+'/'))) throw Error('Unregistered local callback');
     origins.add(origin);
-    name??='security_demo_'+port;
+    name??=(cloud?'__Host-':'')+'security_demo_'+port;
   }
   function resolve(identity) {
     const matches=links.filter(link=>sameSubject(link,identity));
@@ -39,7 +39,7 @@ export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=fal
     return req.headers.cookie?.split(/;\s*/).find(item=>item.startsWith(key+'='))?.slice(key.length+1);
   }
   function set(res,key,value,seconds) {
-    res.appendHeader('Set-Cookie',key+'='+value+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+seconds);
+    res.appendHeader('Set-Cookie',key+'='+value+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+seconds+(cloud?'; Secure':''));
   }
   function current(req) {
     const id=cookie(req,name),session=sessions.get(id);
@@ -149,5 +149,5 @@ export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=fal
     return html.replace('</head>','<script defer src="/session.js"></script></head>')
       .replace('<!-- session -->','<form class="logout" method="post" action="/auth/logout"><button type="submit">Sign out</button></form>');
   }
-  return {register,current,intercept,decorate};
+  return {register,current,intercept,decorate,cloud};
 }

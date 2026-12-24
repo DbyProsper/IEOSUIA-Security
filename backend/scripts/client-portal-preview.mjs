@@ -190,11 +190,13 @@ export async function startClientPreview(port=0,{db=portalExample(),clock=Date.n
       send(200,'text/plain',text);
     };
     async function serve() {
+      const cloud=storage?.auth?.cloud;
+      if(cloud && !cloud.prepare(req,server.address().port)) return denied();
       if(req.headers.host!=='127.0.0.1:'+server.address().port) return denied();
       if(storage?.auth) {
         res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("form-action 'none'","form-action 'self'"));
         if(await storage.auth.intercept(req,res,true)) return;
-        const dell=server.address().port===53402;
+        const dell=!cloud && server.address().port===53402;
         if(dell && req.url==='/api/preview/linda')
           return linda(req,(status,value)=>send(status,'application/json',JSON.stringify(value)),true);
         if(req.url==='/'){
