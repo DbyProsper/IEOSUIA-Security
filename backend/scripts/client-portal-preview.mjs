@@ -162,6 +162,7 @@ function clientAnalytics(db,actor,clock,{from,to,site}) {
 
 const assets=new Map([['/',['index.html','text/html']],['/portal.js',['portal.js','text/javascript']],
   ['/linda.js',['../operations/linda.js','text/javascript']],
+  ['/linda-guides.js',['../operations/linda-guides.js','text/javascript']],
   ['/linda.css',['../operations/linda.css','text/css']],
   ['/analytics.js',['../operations/analytics.js','text/javascript']],
   ['/analytics.css',['../operations/analytics.css','text/css']],

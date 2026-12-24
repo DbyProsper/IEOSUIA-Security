@@ -2,11 +2,64 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
 import {createLinda,model,suggest} from './linda-preview.mjs';
-import {answer,destinations} from '../../web/public/operations/linda.js';
+import {answer,destinations,guidance,guidedReply,portalDestinations} from '../../web/public/operations/linda.js';
 
 const question='Where can I see which guards are scheduled next week?';
 const key='fictional-server-key';
 const reply='You can see the whole week in Shift schedule.';
+const menu=Object.entries(destinations).map(([id,label])=>({id,label}));
+
+test('Task destinations have short ordered guides, without adding destinations to chat or emergency replies',()=>{
+  for(const id of [...Object.keys(destinations),...Object.keys(portalDestinations),'portal','platform','teams','workflow','faq','scans']){
+    if(id==='sos')continue;
+    const guide=guidance('Show me how',[{id}]);
+    assert.equal(guide.id,id);
+    assert.ok(guide.steps.length>=2 && guide.steps.length<=3,id);
+    assert.ok(guide.steps.every(s=>s.trim() && !/[<>]|https?:/i.test(s)),id);
+  }
+  for(const query of ['Hi Linda','Thanks','SOS','send help','How are you?'])
+    assert.equal(guidance(query,answer(query,menu).choices),undefined);
+  for(const id of ['constructor','toString','https://example.invalid'])assert.equal(guidance('go',[{id}]),undefined);
+});
+
+test('Local follow-ups change the schedule instructions and preserve the correct numbered step',()=>{
+  const walk=(q,last,pages=menu)=>guidance(q,answer(q,pages,last?.id).choices,last);
+  const first=walk('Where do I plan shifts for next week?');
+  assert.match(first.steps[1],/Next week/);
+  const next=walk('How can I tell if two of those overlap?',first);
+  assert.equal(next.id,'schedule');
+  assert.match(next.steps[1],/Unavailable guards/);
+  assert.match(next.steps[2],/Overlapping shift/);
+  const specific=walk('What does step 2 mean?',next);
+  assert.deepEqual(specific.steps,next.steps);
+  assert.equal(specific.highlight,2);
+  assert.equal(walk('What does step 2 mean?',next,menu.filter(p=>p.id!=='schedule')),undefined);
+  assert.equal(walk('What does step 2 mean?'),undefined);
+  assert.match(walk('Where can I clock in?',next).steps.join(' '),/Clock in/);
+  assert.match(walk('And how do I clock out?',next).steps.join(' '),/Clock out/);
+});
+
+test('Case follow-ups offer the guide for the primary allowed page only',()=>{
+  const cases=guidance('Where is the incident log?',menu.filter(p=>p.id==='incidents'));
+  const follow='What if one of those needs further investigation?';
+  assert.match(guidance(follow,answer(follow,menu,cases.id).choices,cases).steps.join(' '),/Assign investigator/);
+  assert.match(guidance('Show evidence',[{id:'incidents'},{id:'investigations'}]).steps.join(' '),/Chain of custody/);
+  assert.equal(guidance('Show evidence',[],cases),undefined);
+  assert.match(guidance('Where is my site report?',[{id:'view'}]).steps.join(' '),/Reporting week/);
+});
+
+test('A generated list cannot contradict the local steps or introduce nonexistent calendar markers',()=>{
+  const choices=[{id:'schedule',label:'Shift schedule'}];
+  const fabricated='1. Look for red conflict markers. 2. Adjust the timeline.';
+  const result=guidedReply('Do they overlap?',fabricated,choices);
+  assert.doesNotMatch(result.text,/red conflict|timeline/);
+  assert.match(result.guide.steps[1],/Unavailable guards/);
+  const follow=guidedReply('What does step 2 mean?',fabricated,choices,result.guide);
+  assert.match(follow.text,/vacancy/);
+  assert.equal(follow.guide.highlight,2);
+  assert.match(guidedReply('Step 9',fabricated,choices,result.guide).text,/only 3 steps/);
+  assert.equal(guidedReply('Hi','Hello there!',[],result.guide).text,'Hello there!');
+});
 const fake=(pages,override={},text=reply)=>Response.json({status:'completed',model,steps:[
   {type:'thought'},{type:'model_output',content:[{type:'text',text:JSON.stringify({reply:text,pages})}]}
 ],...override});

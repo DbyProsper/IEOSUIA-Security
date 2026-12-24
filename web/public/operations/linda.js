@@ -1,3 +1,4 @@
+import {guideFor,introduction} from './linda-guides.js';
 // Only catalog entries can become destinations. Text never becomes markup or a URL.
 // Public demo deep links. The signed-in menu remains the source for active pages.
 export const destinations = {
@@ -91,7 +92,8 @@ const phrases = [
   [/\b(new|create|report|file|raise|add|log) (an? )?incident\b/, 'incidents/new'],
   [/\b(clock|check|sign) (in|out)\b/, 'attendance'],
   [/\b(shift swap|swap shifts?|replacement)\b/, 'swaps'],
-  [/\b(scheduled|on duty|duty roster|shift planning|working next week)\b/,'schedule'],
+  [/\b(scheduled|on duty|duty roster|shift planning|plan shifts|working next week|overlaps?|overlapping|double booking)\b/,'schedule'],
+  [/\b(investigate|investigation|investigations)\b/,'investigations'],
   [/\b(incident|case) (log|history|details|evidence)\b/, 'incidents'],
   [/\b(patrol routes?|route setup|add checkpoints?)\b/,'routes'],
   [/\b(start (a )?patrol|scan|scanner)\b/,'runs'],
@@ -105,14 +107,14 @@ export const hints = {
   incidents:'Choose an incident to see its case details and available evidence actions.',
   'incidents/new':'Open the incident form. You decide when to submit it.',
   alerts:'Select an alert to review its status and available acknowledgement actions.',
-  attendance:'Select your shift to check the available clock actions.',
+  attendance:'Clock actions depend on your current published assignment and the time of your shift.',
   maps:'Choose a site and check the provider and reading time before using the map.',
   schedule:'Choose a site and week to review coverage and scheduling conflicts.',
   routes:'Select a site to review routes and ordered checkpoints.',
   handover:'Check open items and occurrence book entries before handing over.'
 };
 const normalize = text=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-export function answer(input,pages) {
+export function answer(input,pages,previousId) {
   const query=normalize(input);
   const urgent=/\b(panic|sos|emergency|distress|dispatch help|send help|immediate danger)\b/.test(query);
   const greeting=query.replace(/^(?:(?:hi|hey|hello|good morning|good afternoon|good evening|linda|there)\b\s*)+/,'').trim();
@@ -124,7 +126,8 @@ export function answer(input,pages) {
   if(/^(i m |i am |doing |pretty )?(good|well|fine|great|okay)( thanks)?$/.test(greeting))
     return {text:'Glad to hear it! What would you like to work on today?',choices:[]};
   const words=[...new Set(query.split(' ').filter(t=>t.length>1 && !/^(i|me|my|to|it|go|in|on|an|the|where|can|is|do|how|please|show|take|find|open|for|want|need|with|linda)$/.test(t)))];
-  const preferred=urgent?'sos':phrases.find(([regex])=>regex.test(query))?.[1];
+  const followUp=/^(?:and |what about |how about )?(?:then what|what next|what s next|how do i do (?:it|that)|show me (?:the )?steps|step [123]|what does step [123] mean|where is that|what if (?:it|that) .*)$/.test(query);
+  const preferred=urgent?'sos':phrases.find(([regex])=>regex.test(query))?.[1] ?? (followUp?previousId:null);
   const stem=t=>t.replace(/s$/,'');
   const results=pages.map(p=>{
     const label=normalize(p.label);
@@ -143,6 +146,23 @@ export function answer(input,pages) {
     choices.length>1?'Which of these pages do you need?':
     hints[top.p.id] || 'Choose '+top.p.label+' to continue.';
   return {text,choices};
+}
+
+// Keep the guide tied to the primary validated destination, including on a
+// numbered follow-up. Never include chat text or server-supplied markup in steps.
+export function guidance(query,choices,previous){
+  const id=choices[0]?.id;
+  if(!id || id==='sos')return;
+  const reference=normalize(query).match(/\bstep (\d+)\b/);
+  const reuse=previous?.id===id && (reference || /^(?:then what|what next|what s next|show me (?:the )?steps|where is that)$/.test(normalize(query)));
+  const guide=reuse?previous:guideFor(id,query);
+  if(!guide)return;
+  return {id,...guide,highlight:reference&&reuse?Number(reference[1]):0};
+}
+
+export function guidedReply(query,text,choices,previous){
+  const guide=guidance(query,choices,previous);
+  return {text:guide?introduction(guide,choices[0].label):text,guide};
 }
 
 function mountLinda() {
@@ -184,7 +204,7 @@ function mountLinda() {
   input.maxLength=questionLimit;
   const model=document.querySelector('meta[name="linda-model"]')?.content;
   const history=[];
-  let pending,paused=false;
+  let pending,paused=false,lastGuide;
   el('#notice').textContent=model?
     'Linda sends your message and up to three recent exchanges to Google for replies. Keep names, incident details and credentials out of chat. Start over clears this page’s conversation.':
     'This page answers locally. Start over clears the conversation.';
@@ -229,7 +249,7 @@ function mountLinda() {
     while(log.childElementCount>24)log.firstChild.remove();
     return row;
   }
-  function reply(text,options,menu=''){
+  function reply(text,options,menu='',guide){
     log.querySelectorAll('button').forEach(button=>button.remove());
     const row=message(text);
     function add(label,click){
@@ -238,7 +258,20 @@ function mountLinda() {
       button.onclick=click;
       row.append(button);
     }
-    for(const p of options) add((landing&&!p.local&&p.id!=='overview'?'Sign in for ':'')+p.label+' →',()=>navigate(p.id));
+    for(const p of options){
+      add((landing&&!p.local&&p.id!=='overview'?'Sign in for ':'')+p.label+' →',()=>navigate(p.id));
+      if(guide?.id===p.id){
+        const list=document.createElement('ol');
+        list.setAttribute('aria-label',p.label+' steps');
+        for(const [i,step] of guide.steps.entries()){
+          const item=document.createElement('li');
+          item.textContent=step;
+          if(i+1===guide.highlight)item.setAttribute('aria-current','step');
+          list.append(item);
+        }
+        row.append(list);
+      }
+    }
     if(menu==='shortcuts' && nav){
       add('Browse sections ›',()=>{
         message('Browse sections',true);
@@ -257,7 +290,19 @@ function mountLinda() {
       }
       add('Show shortcuts',shortcuts);
     }
-    log.scrollTop=Math.max(0,row.offsetTop-48);
+    log.scrollTop=Math.max(0,row.offsetTop-(guide?12:48));
+  }
+  function respond(query,raw,choices,online=false){
+    const {guide,text}=guidedReply(query,raw,choices,lastGuide);
+    if(guide)lastGuide=guide;
+    if(online && !localOnly(text)){
+      // Only eligible exchanges go back to the provider. Keep the actual list
+      // available for questions like “what does step 2 mean?”.
+      const context=guide?[text,choices[0].label,...guide.steps.map((s,i)=>(i+1)+'. '+s)].join(' '):text;
+      history.push({question:query,reply:context.length<=replyLimit&&!localOnly(context)?context:text});
+      if(history.length>historyLimit)history.shift();
+    }
+    reply(text,choices,'',guide);
   }
   function shortcuts(){
     const initial=nav?['maps','incidents','attendance']:landing?['workflow','platform','faq','overview']:null;
@@ -268,6 +313,7 @@ function mountLinda() {
   }
   function reset(){
     cancel();
+    lastGuide=undefined;
     history.length=0;
     log.replaceChildren();
     input.value='';
@@ -293,12 +339,22 @@ function mountLinda() {
     const query=input.value.trim();
     if(!query||pending)return;
     input.value='';
-    const result=answer(query,pages());
+    const currentPages=pages();
+    const result=answer(query,currentPages,lastGuide?.id);
+    // A direct reference to a numbered step can be resolved exactly here,
+    // even when the previous exchange was local. Recheck the current menu.
+    const referenced=lastGuide && /^(?:what (?:does|is) |(?:please )?(?:explain|show me|repeat) )?step \d{1,2}(?: mean)?$/.test(normalize(query))
+      && currentPages.find(p=>p.id===lastGuide.id);
     message(query,true);
+    if(referenced){
+      respond(query,'',[referenced]);
+      input.focus();
+      return;
+    }
     const wantsMenu=/^(show shortcuts|browse sections|shortcuts)$/i.test(query);
     if(!model||paused||localOnly(query)||wantsMenu){
       if(wantsMenu)shortcuts();
-      else reply(result.text,result.choices);
+      else respond(query,result.text,result.choices);
       input.focus();
       return;
     }
@@ -317,11 +373,7 @@ function mountLinda() {
         const current=pages();
         const choices=data.pages.map(id=>current.find(p=>p.id===id)).filter(Boolean);
         if(choices.length===data.pages.length){
-          if(!localOnly(data.reply)){
-            history.push({question:query,reply:data.reply});
-            if(history.length>historyLimit)history.shift();
-          }
-          reply(data.reply,choices);
+          respond(query,data.reply,choices,true);
           answered=true;
         }
       }else if(data.code==='PAYMENT_REQUIRED')paused=true;
@@ -329,12 +381,12 @@ function mountLinda() {
     finally{
       if(pending===controller){
         cancel();
-        if(!answered)reply(result.text,result.choices);
+        if(!answered)respond(query,result.text,result.choices);
         input.focus();
       }
     }
   };
-  window.addEventListener('pagehide',()=>{history.length=0;log.replaceChildren();input.value='';close();});
+  window.addEventListener('pagehide',()=>{lastGuide=undefined;history.length=0;log.replaceChildren();input.value='';close();});
 }
 
 if(typeof document!=='undefined')mountLinda();

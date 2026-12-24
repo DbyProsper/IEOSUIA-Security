@@ -17,6 +17,7 @@ const account={iss:registration.issuer,account_type:'fixture',sub:'9fd96dc7-7434
 export const demoLink=Object.freeze({...account,localId:'desk-preview',enabled:true});
 const header=encode({typ:'JWT',alg:registration.algorithm,kid:'dell-ephemeral'});
 const publicFiles=new Map([['/linda.js','text/javascript'],['/linda.css','text/css'],['/platform.css','text/css'],['/platform.js','text/javascript'],['/shield.js','text/javascript'],['/welcome.css','text/css'],['/welcome.js','text/javascript'],['/session.js','text/javascript']]);
+publicFiles.set('/linda-guides.js','text/javascript');
 
 export function createPreviewAuth({clock=Date.now,links=[demoLink],testPorts=false}={}) {
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});

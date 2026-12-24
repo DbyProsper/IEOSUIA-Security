@@ -184,6 +184,7 @@ const assets = new Map([
   ['site-evidence.js','text/javascript'],
   ['site-investigations.js','text/javascript'],
   ['linda.js', 'text/javascript'],
+  ['linda-guides.js', 'text/javascript'],
   ['linda.css', 'text/css'],
   ['workspace.js', 'text/javascript'],
   ['evidence.js', 'text/javascript'],

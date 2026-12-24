@@ -17,7 +17,9 @@ Edit only `.local/google.json` in the repository root. This local plaintext file
 
 ## Try a conversation
 
-After signing in, choose **Ask Linda**. Try “Hey Linda, how are you?” Expect a conversational reply without a list of sections. Ask “Where should I plan next week’s shifts?” then “What if two of them overlap?” Choose **Shift schedule →**. In the client portal try “Where do I find my site report?” The button should focus the relevant control. Linda cannot see your records or act on your behalf.
+After signing in, choose **Ask Linda**. Try “Hey Linda, how are you?” Expect a conversational reply without a list of sections. Ask “Where should I plan next week’s shifts?” then “What if two of them overlap?” Choose **Shift schedule →**. Reopen Linda and ask “What does step 2 mean?” Look for the highlighted step about **Unavailable guards** and an explanation of when that list appears. In the client portal try “Where do I find my site report?” The button should focus the relevant control. Linda cannot see your records or act on your behalf.
+
+For guided tasks Linda shows two or three numbered steps under the first suggested button. The app uses [local English instructions](../web/public/operations/linda-guides.js) for these replies, including when the model picks the destination. General conversation can use the model’s wording. Direct references such as “Explain step 2” stay local and highlight the matching step in the last available guide. Recent eligible exchanges can include the steps shown. **Start over** clears both the guide and the conversation.
 
 **Chat privacy** explains what is shared. Each eligible message may incur a charge. The server sends that message, up to three recent eligible exchanges and static menu guidance to [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) with `store: false`. It does not attach database records. History stays in page memory between messages and is cleared on reset or page exit. SOS and common credential patterns stay local. Pattern checks cannot identify all confidential information. Leave private details out of chat.
 
@@ -58,3 +60,11 @@ Codex tested the conversational update in a separate Chrome tab on DELL using th
 On reconnect, Chrome reported a refused connection. Codex restarted the existing local preview and continued in a fresh demo session. Linda suggested Incident log and understood a follow-up about investigating one of those incidents after navigation. Start over cleared the visible messages and restored the initial shortcuts.
 
 Codex clicked four suggested buttons and verified the page headings and routes for Shift schedule (`#schedule`), Attendance (`#attendance`), Incident log (Site incidents, `#incidents`) and Investigations (`#investigations`). No operational records were changed. The interface does not identify the provider for each reply. Independent review remains pending.
+
+### Step-by-step walkthrough on 24 December 2026
+
+Codex implemented and tested the guides in a separate Chrome tab on DELL. The landing page offered sign-in for Shift schedule and opened the selected page after demo sign-in. The first signed-in overlap reply paired the guide with conflicting generated instructions about red markers. Codex changed guided replies to use a single local set of instructions and added a regression test. On replay the greeting remained conversational, the schedule question showed the planning steps, and the overlap follow-up showed one list. “What does step 2 mean?” explained when the unavailable list appears and highlighted step 2.
+
+The Attendance button opened the correct page. Reopening Linda preserved the clock-in instructions, and “And when I finish my shift?” brought up clock-out steps. Start over restored the greeting and shortcuts. The Incident log button opened Site incidents with Assigned site, Cases and Status history visible. A follow-up about investigating one of those cases offered Investigations and opened the page with Queue and Actions. No operational records were changed.
+
+All 549 backend script tests passed, including the guide and follow-up checks. Chrome covered the examples above. The portal guide was checked by automated tests only. Individual provider calls were not verified in Chrome. The scoped Project Manager helper was unavailable on DELL. Independent review and formal acceptance remain pending.
