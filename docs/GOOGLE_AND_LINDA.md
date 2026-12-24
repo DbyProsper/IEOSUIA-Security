@@ -50,3 +50,11 @@ At 08:12 UTC, Codex on DELL ran the Linda backend handler once with the sample s
 Codex implemented and tested the update on DELL. Live authenticated preview requests returned HTTP 200 for a greeting, shift planning, an overlap follow-up and thanks. The greeting and thanks returned no menu IDs. The follow-up retained the schedule topic. A portal answer initially claimed to have opened the report. After adding instructions and a wording check for common action claims, the live retest directed the user to Site report. This check cannot guarantee the accuracy of every reply.
 
 All 545 backend script tests passed. The in-app browser connection was unavailable, so visual verification of the updated chat and clicks remains pending. The scoped Project Manager helper was absent and independent review remains pending.
+
+### Chrome walkthrough on 24 December 2026
+
+Codex tested the conversational update in a separate Chrome tab on DELL using the local Operations desk demo. Linda answered “Hey Linda, how are you?” with a greeting and a question about the shift. No provider checkbox or unrelated shortcuts appeared. After navigating to Shift schedule and reopening the chat, Linda understood “How can I tell if two of those overlap?” as a scheduling conflict. She identified the page but gave no steps for finding an overlap. Switching to clock-in returned Attendance.
+
+On reconnect, Chrome reported a refused connection. Codex restarted the existing local preview and continued in a fresh demo session. Linda suggested Incident log and understood a follow-up about investigating one of those incidents after navigation. Start over cleared the visible messages and restored the initial shortcuts.
+
+Codex clicked four suggested buttons and verified the page headings and routes for Shift schedule (`#schedule`), Attendance (`#attendance`), Incident log (Site incidents, `#incidents`) and Investigations (`#investigations`). No operational records were changed. The interface does not identify the provider for each reply. Independent review remains pending.
